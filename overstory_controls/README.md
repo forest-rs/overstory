@@ -1,0 +1,24 @@
+# Overstory Controls
+
+Rich, reusable controls for Overstory applications.
+
+## Fence
+
+This crate owns reusable control semantics, retained composition, accessibility,
+and a neutral fallback presentation; it explicitly does not own application
+workflow, domain models, asynchronous execution, persistence, networking, or a
+visual look.
+
+Controls in this crate use only Overstory's public API. When a control needs a
+reusable deterministic mechanism, that mechanism belongs in a separate
+`understory_*` crate and remains independent from Overstory elements, input
+events, templates, accessibility, and styling.
+
+```rust
+use overstory::{TextResources, Ui};
+use overstory_controls::StatusIndicator;
+
+let mut ui = Ui::with_text_resources(&TextResources::empty());
+let root = ui.root();
+let _status = ui.append(root, StatusIndicator::in_progress("Indexing workspace"));
+```

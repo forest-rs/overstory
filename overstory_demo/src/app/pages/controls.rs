@@ -1,0 +1,58 @@
+use super::super::*;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ControlsPage;
+
+impl View for ControlsPage {
+    type Output = ();
+
+    fn build(self, stage: &mut ChildUi<'_>) -> Self::Output {
+        stage.with_child(
+            Panel::new().layout(
+                Layout::row(18.0)
+                    .wrap()
+                    .fill_width()
+                    .alignment(LayoutAlignment::new().align_items(LayoutAlign::Start)),
+            ),
+            |row| {
+                row.demo_responsive_card("LIVE STATUS", PAGE_CARD_WIDTH, |card| {
+                    card.add(caption(
+                        "The control owns status and live-region semantics; the application owns \
+                         the work being reported.",
+                    ));
+                    let indicator = card
+                        .add(StatusIndicator::in_progress("Indexing workspace").font_size(15.0));
+                    card.add(Button::new("Advance status").font_size(14.0).on_activate(
+                        move |ui, _event| {
+                            let next = match status_indicator_state(ui, indicator) {
+                                Some(StatusIndicatorState::InProgress) => {
+                                    StatusIndicatorState::Success
+                                }
+                                _ => StatusIndicatorState::InProgress,
+                            };
+                            let text = match next {
+                                StatusIndicatorState::Success => "Index complete",
+                                _ => "Indexing workspace",
+                            };
+                            let _ = set_status_indicator_state(ui, indicator, next);
+                            let _ = set_status_indicator_text(ui, indicator, text);
+                        },
+                    ));
+                });
+
+                row.demo_responsive_card("SEMANTIC STATES", PAGE_CARD_WIDTH, |card| {
+                    card.add(StatusIndicator::new("Waiting for work"));
+                    card.add(StatusIndicator::info("3 updates available"));
+                    card.add(StatusIndicator::in_progress("Uploading artifacts"));
+                    card.add(StatusIndicator::success("Checks passed"));
+                    card.add(StatusIndicator::warning("Storage is nearly full"));
+                    card.add(StatusIndicator::error("Deployment failed"));
+                    card.add(caption(
+                        "These are semantic states, not appearance variants. A look may style them \
+                         without changing control behavior.",
+                    ));
+                });
+            },
+        );
+    }
+}

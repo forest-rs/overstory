@@ -32,6 +32,10 @@ use overstory::{
     realized_list_item_index, remove_tab_view_page, selected_list_index, set_progress_value,
     set_text_input_text, text_input_text, theme,
 };
+use overstory_controls::{
+    StatusIndicator, StatusIndicatorState, StatusIndicatorStyleTokens, StatusIndicatorTokens,
+    set_status_indicator_state, set_status_indicator_text, status_indicator_state,
+};
 use overstory_svg::{HitParams, SvgElementTree, SvgImportOptions};
 use peniko::kurbo::{Point, Vec2};
 use peniko::{Brush, Color};
@@ -108,6 +112,7 @@ pub fn run() -> overstory_app::HostResult<()> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum DemoPage {
     Overview,
+    Controls,
     Workbench,
     Inputs,
     Disclosure,
@@ -124,8 +129,9 @@ enum DemoPage {
 }
 
 impl DemoPage {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::Overview,
+        Self::Controls,
         Self::Workbench,
         Self::Inputs,
         Self::Disclosure,
@@ -148,25 +154,27 @@ impl DemoPage {
     fn index(self) -> usize {
         match self {
             Self::Overview => 0,
-            Self::Workbench => 1,
-            Self::Inputs => 2,
-            Self::Disclosure => 3,
-            Self::Systems => 4,
-            Self::Selection => 5,
-            Self::Outline => 6,
-            Self::Layout => 7,
-            Self::Anchoring => 8,
-            Self::BoxModel => 9,
-            Self::Transcript => 10,
-            Self::Svg => 11,
-            Self::Typography => 12,
-            Self::Motion => 13,
+            Self::Controls => 1,
+            Self::Workbench => 2,
+            Self::Inputs => 3,
+            Self::Disclosure => 4,
+            Self::Systems => 5,
+            Self::Selection => 6,
+            Self::Outline => 7,
+            Self::Layout => 8,
+            Self::Anchoring => 9,
+            Self::BoxModel => 10,
+            Self::Transcript => 11,
+            Self::Svg => 12,
+            Self::Typography => 13,
+            Self::Motion => 14,
         }
     }
 
     fn nav_label(self) -> &'static str {
         match self {
             Self::Overview => "Overview",
+            Self::Controls => "Rich Controls",
             Self::Workbench => "Workbench",
             Self::Inputs => "Inputs",
             Self::Disclosure => "Disclosure",
@@ -186,6 +194,7 @@ impl DemoPage {
     fn title(self) -> &'static str {
         match self {
             Self::Overview => "Overstory Control Gallery",
+            Self::Controls => "Rich External Controls",
             Self::Workbench => "Styling & Theming Workbench",
             Self::Inputs => "Inputs and Command Surfaces",
             Self::Disclosure => "Disclosure Containers",
@@ -206,6 +215,9 @@ impl DemoPage {
         match self {
             Self::Overview => {
                 "A focused gallery for retained controls, routed input, style, timers, and composition."
+            }
+            Self::Controls => {
+                "Controls authored through Overstory's public extension seams, with semantic state and accessibility built in."
             }
             Self::Workbench => {
                 "Drive a live control's properties, swap its template, and re-skin the accent token \u{2014} every edit flows through the real binding, style, and theme paths."

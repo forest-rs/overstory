@@ -11,6 +11,7 @@ members = [
     "looks/system6",
     "overstory",
     "overstory_app",
+    "overstory_controls",
     "overstory_demo",
     "overstory_demo_uikit",
     "overstory_devtools",
@@ -39,6 +40,7 @@ repository = "https://github.com/forest-rs/overstory"
 # Overstory workspace crates.
 overstory = { default-features = false, path = "overstory", version = "0.0.1" }
 overstory_app = { default-features = false, path = "overstory_app", version = "0.0.1" }
+overstory_controls = { default-features = false, path = "overstory_controls", version = "0.0.1" }
 overstory_demo = { default-features = false, path = "overstory_demo", version = "0.0.1" }
 overstory_devtools = { path = "overstory_devtools", version = "0.0.1" }
 overstory_host = { path = "overstory_host", version = "0.0.1" }

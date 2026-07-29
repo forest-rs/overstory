@@ -82,6 +82,7 @@ pub(super) const CLASS_SRGB_SWATCH: &str = ".srgb-swatch";
 pub(super) struct DemoTokens {
     pub(super) classes: DemoClasses,
     pub(super) resources: DemoResources,
+    pub(super) status_indicator: StatusIndicatorTokens,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -217,6 +218,9 @@ impl overstory::StyleTokenSet for DemoStyleTokens {
                 title_fg: vocabulary.resource_key(RESOURCE_DEMO_TITLE_FG),
                 focus_border: vocabulary.resource_key(RESOURCE_DEMO_FOCUS_BORDER),
             },
+            status_indicator: <StatusIndicatorStyleTokens as overstory::StyleTokenSet>::resolve(
+                vocabulary,
+            ),
         }
     }
 }
@@ -647,6 +651,14 @@ pub(super) fn demo_cascade(properties: &BuiltInProperties, tokens: DemoTokens) -
             StyleBuilder::new()
                 .set_resource(properties.foreground, resources.body_fg)
                 .set(properties.font_size, 14.0_f64)
+                .build(),
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            text_class_selector(tokens.status_indicator.label),
+            StyleBuilder::new()
+                .set_resource(properties.foreground, resources.body_fg)
+                .set(properties.font_size, 15.0_f64)
                 .build(),
         )
         .push_rule(
