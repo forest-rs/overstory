@@ -1,7 +1,8 @@
 use kurbo::{Point, Size};
 use overstory_controls::{
-    ActionChipStyleTokens, StatusIndicatorStyleTokens, StructuredRowRegion,
-    StructuredRowStyleTokens, structured_row_region,
+    ActionChipStyleTokens, FilterChipGroupStyleTokens, StatusIndicatorStyleTokens,
+    StructuredRowRegion, StructuredRowStyleTokens, filter_chip, filter_chip_selected_keys,
+    structured_row_region,
 };
 use understory_property::DependencyObjectExt;
 
@@ -391,6 +392,28 @@ fn rich_controls_page_exercises_external_controls() {
         &ui,
         stage,
         "Retry requested",
+    ));
+
+    let filter_tokens = ui.style_tokens::<FilterChipGroupStyleTokens>();
+    let filters = find_by_type(&ui, stage, filter_tokens.type_tag)
+        .expect("rich controls page should contain a filter chip group");
+    assert_eq!(
+        filter_chip_selected_keys(&ui, filters).expect("filter group should be queryable"),
+        ["backend"],
+    );
+    let docs = filter_chip(&ui, filters, "docs").expect("filter group should retain the docs chip");
+    assert!(
+        ui.synthesize_click(docs, Point::ZERO).handled,
+        "filter chip should use ordinary checkbox interaction",
+    );
+    assert_eq!(
+        filter_chip_selected_keys(&ui, filters).expect("filter group should remain queryable"),
+        ["backend", "docs"],
+    );
+    assert!(subtree_contains_text_fragment(
+        &ui,
+        stage,
+        "Active filters: Backend, Docs",
     ));
 
     let row_tokens = ui.style_tokens::<StructuredRowStyleTokens>();

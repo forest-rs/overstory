@@ -38,6 +38,28 @@ let _retry = ui.append(
 );
 ```
 
+Keyed multi-select filters reuse canonical checkbox behavior while keeping
+selection mechanics independent from the UI:
+
+```rust
+use overstory::{TextResources, Ui};
+use overstory_controls::{
+    FilterChipGroup, FilterChipOption, filter_chip_selected_keys,
+    install_default_styles,
+};
+
+let mut ui = Ui::with_text_resources(&TextResources::empty());
+install_default_styles(&mut ui);
+let root = ui.root();
+let filters = ui.append(
+    root,
+    FilterChipGroup::new("Filter by area")
+        .option(FilterChipOption::new("backend", "Backend").selected(true))
+        .chip("ui", "UI"),
+);
+assert_eq!(filter_chip_selected_keys(&ui, filters).unwrap(), ["backend"]);
+```
+
 Compound controls use scoped semantic-region authoring:
 
 ```rust

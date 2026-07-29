@@ -25,6 +25,7 @@ members = [
     "overstory_svg",
     "overstory_transcript",
     "overstory_wind_tunnel",
+    "understory_filter_selection",
 ]
 
 [workspace.package]
@@ -55,6 +56,7 @@ overstory_look_system6 = { path = "looks/system6", version = "0.0.1" }
 overstory_presenter_wgpu = { path = "overstory_presenter_wgpu", version = "0.0.1" }
 overstory_svg = { path = "overstory_svg", version = "0.0.1" }
 overstory_transcript = { path = "overstory_transcript", version = "0.0.1" }
+understory_filter_selection = { default-features = false, path = "understory_filter_selection", version = "0.0.1" }
 
 # Core data deps
 accesskit = { default-features = false, version = "0.24.0" }

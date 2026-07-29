@@ -93,6 +93,46 @@ impl View for ControlsPage {
                         },
                     );
                 });
+
+                row.demo_responsive_card("FILTER CHIPS", PAGE_CARD_WIDTH, |card| {
+                    card.add(caption(
+                        "Each chip remains a real checkbox while the group owns stable keys and \
+                         selected-filter policy.",
+                    ));
+                    let result = card.add(StatusIndicator::info("Active filters: Backend"));
+                    card.add(
+                        FilterChipGroup::new("Filter build work by area")
+                            .option(FilterChipOption::new("backend", "Backend").selected(true))
+                            .chip("ui", "UI")
+                            .chip("docs", "Docs")
+                            .option(FilterChipOption::new("archived", "Archived").disabled())
+                            .on_selection_changed(move |ui, event| {
+                                let text = if event.selected_keys.is_empty() {
+                                    String::from("No active filters")
+                                } else {
+                                    let labels: Vec<_> = event
+                                        .selected_keys
+                                        .iter()
+                                        .map(|key| match key.as_str() {
+                                            "backend" => "Backend",
+                                            "ui" => "UI",
+                                            "docs" => "Docs",
+                                            "archived" => "Archived",
+                                            _ => "Other",
+                                        })
+                                        .collect();
+                                    format!("Active filters: {}", labels.join(", "))
+                                };
+                                let state = if event.selected_keys.is_empty() {
+                                    StatusIndicatorState::Neutral
+                                } else {
+                                    StatusIndicatorState::Info
+                                };
+                                let _ = set_status_indicator_state(ui, result, state);
+                                let _ = set_status_indicator_text(ui, result, text);
+                            }),
+                    );
+                });
             },
         );
 
