@@ -3,6 +3,18 @@
 
 use super::*;
 
+#[derive(Debug)]
+struct ExternalControlState {
+    value: u32,
+}
+
+impl Widget for ExternalControlState {}
+
+#[derive(Debug)]
+struct OtherControlState;
+
+impl Widget for OtherControlState {}
+
 #[test]
 fn new_ui_has_root() {
     let ui = Ui::new();
@@ -11,6 +23,42 @@ fn new_ui_has_root() {
     assert_eq!(ui.len(), 1);
     assert_eq!(ui.get(root).unwrap().parent(), None);
     assert!(ui.get(root).unwrap().children().is_empty());
+}
+
+#[test]
+fn typed_widget_state_supports_external_control_authoring() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let control = ui.append_widget(root, Box::new(ExternalControlState { value: 7 }));
+
+    assert_eq!(
+        ui.widget_state::<ExternalControlState>(control)
+            .map(|state| state.value),
+        Some(7),
+    );
+    assert!(
+        ui.widget_state::<OtherControlState>(control).is_none(),
+        "typed access should reject another widget type",
+    );
+    assert!(
+        ui.widget_state::<ExternalControlState>(root).is_none(),
+        "anonymous elements should have no widget state",
+    );
+
+    ui.widget_state_mut::<ExternalControlState>(control)
+        .expect("state should remain available")
+        .value = 11;
+    assert_eq!(
+        ui.widget_state::<ExternalControlState>(control)
+            .map(|state| state.value),
+        Some(11),
+    );
+
+    ui.remove(control);
+    assert!(
+        ui.widget_state::<ExternalControlState>(control).is_none(),
+        "stale element ids should not expose widget state",
+    );
 }
 
 #[test]
