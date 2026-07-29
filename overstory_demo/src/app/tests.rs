@@ -1,7 +1,7 @@
 use kurbo::{Point, Size};
 use overstory_controls::{
-    StatusIndicatorStyleTokens, StructuredRowRegion, StructuredRowStyleTokens,
-    structured_row_region,
+    ActionChipStyleTokens, StatusIndicatorStyleTokens, StructuredRowRegion,
+    StructuredRowStyleTokens, structured_row_region,
 };
 use understory_property::DependencyObjectExt;
 
@@ -379,6 +379,19 @@ fn rich_controls_page_exercises_external_controls() {
         status_indicator_state(&ui, indicator),
         Some(StatusIndicatorState::Success),
     );
+
+    let action_tokens = ui.style_tokens::<ActionChipStyleTokens>();
+    let action = find_by_class_id(&ui, stage, action_tokens.class)
+        .expect("rich controls page should contain an action chip");
+    assert!(
+        ui.synthesize_click(action, Point::ZERO).handled,
+        "action chip should use ordinary button activation",
+    );
+    assert!(subtree_contains_text_fragment(
+        &ui,
+        stage,
+        "Retry requested",
+    ));
 
     let row_tokens = ui.style_tokens::<StructuredRowStyleTokens>();
     let row = find_by_type(&ui, stage, row_tokens.type_tag)

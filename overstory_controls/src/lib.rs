@@ -29,10 +29,15 @@
 
 extern crate alloc;
 
+mod action_chip;
 mod status_indicator;
 mod structured_row;
 mod styles;
 
+pub use action_chip::{
+    ActionChip, ActionChipStyleTokens, ActionChipTokens, action_chip_label, is_action_chip,
+    set_action_chip_label,
+};
 pub use status_indicator::{
     StatusAnnouncement, StatusIndicator, StatusIndicatorState, StatusIndicatorStyleTokens,
     StatusIndicatorTokens, set_status_indicator_state, set_status_indicator_text,
@@ -47,10 +52,10 @@ pub use styles::{default_style_cascade, install_default_styles, remove_default_s
 /// Common imports for authoring UIs with this crate's controls.
 pub mod prelude {
     pub use crate::{
-        StatusAnnouncement, StatusIndicator, StatusIndicatorState, StructuredRow,
-        StructuredRowChildUiExt, StructuredRowDensity, StructuredRowRegion, install_default_styles,
-        set_status_indicator_state, set_status_indicator_text, status_indicator_label,
-        status_indicator_marker, status_indicator_state, status_indicator_text,
-        structured_row_region,
+        ActionChip, StatusAnnouncement, StatusIndicator, StatusIndicatorState, StructuredRow,
+        StructuredRowChildUiExt, StructuredRowDensity, StructuredRowRegion, action_chip_label,
+        install_default_styles, is_action_chip, set_action_chip_label, set_status_indicator_state,
+        set_status_indicator_text, status_indicator_label, status_indicator_marker,
+        status_indicator_state, status_indicator_text, structured_row_region,
     };
 }

@@ -33,7 +33,7 @@ use overstory::{
     set_text_input_text, text_input_text, theme,
 };
 use overstory_controls::{
-    StatusIndicator, StatusIndicatorState, StructuredRow, StructuredRowChildUiExt,
+    ActionChip, StatusIndicator, StatusIndicatorState, StructuredRow, StructuredRowChildUiExt,
     StructuredRowDensity, install_default_styles, set_status_indicator_state,
     set_status_indicator_text, status_indicator_state,
 };

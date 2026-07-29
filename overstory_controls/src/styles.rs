@@ -3,15 +3,16 @@
 
 //! Theme-aware default presentation for this crate's controls.
 
+use overstory::pseudos::{PSEUDO_DISABLED, PSEUDO_FOCUS_VISIBLE, PSEUDO_HOVER, PSEUDO_PRESSED};
 use overstory::{
     BuiltInProperties, FontWeight, LayoutAlign, LayoutAlignment, LayoutContainer, LayoutJustify,
     LayoutSize, Selector, SelectorStep, StyleBuilder, StyleCascade, StyleCascadeBuilder,
-    StyleOrigin, SurfaceStyleExt, TYPE_TEXT, Ui, theme,
+    StyleOrigin, SurfaceStyleExt, TYPE_BUTTON, TYPE_TEXT, Ui, theme,
 };
 
 use crate::{
-    StatusIndicatorStyleTokens, StatusIndicatorTokens, StructuredRowStyleTokens,
-    StructuredRowTokens,
+    ActionChipStyleTokens, ActionChipTokens, StatusIndicatorStyleTokens, StatusIndicatorTokens,
+    StructuredRowStyleTokens, StructuredRowTokens,
 };
 
 #[derive(Debug)]
@@ -55,16 +56,47 @@ pub fn remove_default_styles(ui: &mut Ui) -> bool {
 /// compose the rules themselves.
 #[must_use]
 pub fn default_style_cascade(ui: &mut Ui) -> StyleCascade {
+    let action_chip = ui.style_tokens::<ActionChipStyleTokens>();
     let status = ui.style_tokens::<StatusIndicatorStyleTokens>();
     let row = ui.style_tokens::<StructuredRowStyleTokens>();
-    build_default_style_cascade(ui.properties(), status, row)
+    build_default_style_cascade(ui.properties(), action_chip, status, row)
 }
 
 fn build_default_style_cascade(
     properties: &BuiltInProperties,
+    action_chip: ActionChipTokens,
     status: StatusIndicatorTokens,
     row: StructuredRowTokens,
 ) -> StyleCascade {
+    let action_chip_idle = StyleBuilder::new()
+        .background_resource(properties, theme::CONTROL_BG)
+        .border_brush_resource(properties, theme::CONTROL_BORDER)
+        .border_width(properties, 1.0)
+        .corner_radius(properties, 14.0)
+        .padding_xy(properties, 14.0, 7.0)
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .set(properties.font_size, 13.0_f64)
+        .set(properties.font_weight, FontWeight::BOLD)
+        .build();
+    let action_chip_hover = StyleBuilder::new()
+        .background_resource(properties, theme::CONTROL_HOVER_BG)
+        .border_brush_resource(properties, theme::CONTROL_HOVER_BORDER)
+        .build();
+    let action_chip_pressed = StyleBuilder::new()
+        .background_resource(properties, theme::ACCENT_PRESSED_BG)
+        .border_brush_resource(properties, theme::ACCENT_PRESSED_BG)
+        .set_resource(properties.foreground, theme::ON_ACCENT_FG)
+        .build();
+    let action_chip_focused = StyleBuilder::new()
+        .border_brush_resource(properties, theme::FOCUS_RING_BORDER)
+        .border_width(properties, 2.0)
+        .build();
+    let action_chip_disabled = StyleBuilder::new()
+        .background_resource(properties, theme::TRACK_BG)
+        .border_brush_resource(properties, theme::CONTROL_BORDER)
+        .set_resource(properties.foreground, theme::ON_SURFACE_MUTED_FG)
+        .build();
+
     let status_root = StyleBuilder::new()
         .set_resource(properties.foreground, theme::ON_SURFACE_FG)
         .set(properties.font_size, 14.0_f64)
@@ -118,6 +150,31 @@ fn build_default_style_cascade(
         .build();
 
     let mut builder = StyleCascadeBuilder::new()
+        .push_rule(
+            StyleOrigin::Base,
+            action_chip_selector(action_chip, None),
+            action_chip_idle,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            action_chip_selector(action_chip, Some(PSEUDO_HOVER)),
+            action_chip_hover,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            action_chip_selector(action_chip, Some(PSEUDO_PRESSED)),
+            action_chip_pressed,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            action_chip_selector(action_chip, Some(PSEUDO_FOCUS_VISIBLE)),
+            action_chip_focused,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            action_chip_selector(action_chip, Some(PSEUDO_DISABLED)),
+            action_chip_disabled,
+        )
         .push_rule(
             StyleOrigin::Base,
             Selector::single(SelectorStep::type_tag(status.type_tag)),
@@ -194,6 +251,17 @@ fn build_default_style_cascade(
     builder.build()
 }
 
+fn action_chip_selector(
+    tokens: ActionChipTokens,
+    pseudo: Option<overstory::PseudoClassId>,
+) -> Selector {
+    let mut step = SelectorStep::type_tag(TYPE_BUTTON).with_class(tokens.class);
+    if let Some(pseudo) = pseudo {
+        step = step.with_pseudo(pseudo);
+    }
+    Selector::single(step)
+}
+
 fn centered_alignment() -> LayoutAlignment {
     LayoutAlignment::new()
         .justify_content(LayoutJustify::Center)
@@ -218,8 +286,8 @@ fn status_marker_selector(
 mod tests {
     use super::*;
     use crate::{
-        StatusIndicator, StatusIndicatorState, StructuredRow, set_status_indicator_state,
-        status_indicator_marker,
+        ActionChip, StatusIndicator, StatusIndicatorState, StructuredRow,
+        set_status_indicator_state, status_indicator_marker,
     };
     use overstory::{TextResources, theme};
 
@@ -265,6 +333,17 @@ mod tests {
             ui.resolved_value(row, background).as_ref(),
             ui.theme()
                 .get::<Option<overstory::Brush>>(theme::CONTROL_BG),
+        );
+
+        let chip = ui.append(root, ActionChip::new("Retry"));
+        assert_eq!(
+            ui.resolved_value(chip, background).as_ref(),
+            ui.theme()
+                .get::<Option<overstory::Brush>>(theme::CONTROL_BG),
+        );
+        assert_eq!(
+            ui.resolved_value(chip, ui.properties().surface.padding_widths.left),
+            Some(14.0),
         );
     }
 

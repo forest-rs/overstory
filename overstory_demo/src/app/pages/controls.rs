@@ -62,6 +62,48 @@ impl View for ControlsPage {
                     .alignment(LayoutAlignment::new().align_items(LayoutAlign::Start)),
             ),
             |row| {
+                row.demo_responsive_card("ACTION CHIPS", PAGE_CARD_WIDTH, |card| {
+                    card.add(caption(
+                        "Short contextual commands use the same focus, keyboard, disabled, and \
+                         accessibility behavior as ordinary buttons.",
+                    ));
+                    let result = card.add(StatusIndicator::new("Choose an action"));
+                    card.with_child(
+                        Panel::new().layout(Layout::row(10.0).wrap().fill_width().align_center()),
+                        |chips| {
+                            chips.add(ActionChip::new("Retry").on_activate(move |ui, _event| {
+                                let _ = set_status_indicator_state(
+                                    ui,
+                                    result,
+                                    StatusIndicatorState::InProgress,
+                                );
+                                let _ = set_status_indicator_text(ui, result, "Retry requested");
+                            }));
+                            chips.add(ActionChip::new("Open logs").on_activate(
+                                move |ui, _event| {
+                                    let _ = set_status_indicator_state(
+                                        ui,
+                                        result,
+                                        StatusIndicatorState::Info,
+                                    );
+                                    let _ = set_status_indicator_text(ui, result, "Opening logs");
+                                },
+                            ));
+                            chips.add(ActionChip::new("Unavailable").disabled());
+                        },
+                    );
+                });
+            },
+        );
+
+        stage.with_child(
+            Panel::new().layout(
+                Layout::row(18.0)
+                    .wrap()
+                    .fill_width()
+                    .alignment(LayoutAlignment::new().align_items(LayoutAlign::Start)),
+            ),
+            |row| {
                 row.demo_responsive_card("STRUCTURED ROWS", PAGE_CARD_WIDTH, |card| {
                     card.with_child(StructuredRow::new(), |row| {
                         row.leading(|leading| {
