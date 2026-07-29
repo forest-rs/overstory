@@ -23,6 +23,21 @@ let root = ui.root();
 let _status = ui.append(root, StatusIndicator::in_progress("Indexing workspace"));
 ```
 
+One-shot contextual actions reuse Overstory's canonical button mechanics:
+
+```rust
+use overstory::{TextResources, Ui};
+use overstory_controls::{ActionChip, install_default_styles};
+
+let mut ui = Ui::with_text_resources(&TextResources::empty());
+install_default_styles(&mut ui);
+let root = ui.root();
+let _retry = ui.append(
+    root,
+    ActionChip::new("Retry").on_activate(|_ui, _event| {}),
+);
+```
+
 Compound controls use scoped semantic-region authoring:
 
 ```rust
