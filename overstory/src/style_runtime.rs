@@ -14,6 +14,9 @@
 //! - Keep theming resource resolution separate from control construction so
 //!   themes can swap without rebuilding the element tree.
 
+use alloc::vec::Vec;
+use core::any::TypeId;
+
 use smallvec::SmallVec;
 use understory_property::{PropertyId, PropertyRegistry};
 use understory_style::{
@@ -53,6 +56,11 @@ pub(crate) struct StyleRuntime {
     /// controls keep their default templates, part styles, and baseline
     /// property values.
     framework_cascade: StyleCascade,
+    /// Default styles installed by external control libraries.
+    ///
+    /// Registration order is stable. These layers sit after framework
+    /// defaults and before the application cascade.
+    library_cascades: Vec<(TypeId, StyleCascade)>,
     /// App-authored stylesheet layered after framework defaults.
     app_cascade: StyleCascade,
     /// Combined selector cascade used to resolve styled property values.
@@ -75,9 +83,11 @@ pub(crate) struct StyleRuntime {
 impl StyleRuntime {
     pub(crate) fn new(framework_cascade: StyleCascade) -> Self {
         let app_cascade = StyleCascadeBuilder::new().build();
-        let cascade = compose_cascades(&framework_cascade, &app_cascade);
+        let library_cascades = Vec::new();
+        let cascade = compose_cascades(&framework_cascade, &library_cascades, &app_cascade);
         Self {
             framework_cascade,
+            library_cascades,
             app_cascade,
             cascade,
             theme: VariantTheme::default(),
@@ -105,8 +115,53 @@ impl StyleRuntime {
 
     pub(crate) fn set_cascade(&mut self, cascade: StyleCascade) {
         self.app_cascade = cascade;
-        self.cascade = compose_cascades(&self.framework_cascade, &self.app_cascade);
+        self.rebuild_cascade();
         self.match_states.clear();
+    }
+
+    pub(crate) fn set_library_cascade<L: 'static>(&mut self, cascade: StyleCascade) {
+        let library = TypeId::of::<L>();
+        if let Some((_, existing)) = self
+            .library_cascades
+            .iter_mut()
+            .find(|(candidate, _)| *candidate == library)
+        {
+            *existing = cascade;
+        } else {
+            self.library_cascades.push((library, cascade));
+        }
+        self.rebuild_cascade();
+        self.match_states.clear();
+    }
+
+    pub(crate) fn remove_library_cascade<L: 'static>(&mut self) -> bool {
+        let library = TypeId::of::<L>();
+        let Some(index) = self
+            .library_cascades
+            .iter()
+            .position(|(candidate, _)| *candidate == library)
+        else {
+            return false;
+        };
+        self.library_cascades.remove(index);
+        self.rebuild_cascade();
+        self.match_states.clear();
+        true
+    }
+
+    pub(crate) fn has_library_cascade<L: 'static>(&self) -> bool {
+        let library = TypeId::of::<L>();
+        self.library_cascades
+            .iter()
+            .any(|(candidate, _)| *candidate == library)
+    }
+
+    fn rebuild_cascade(&mut self) {
+        self.cascade = compose_cascades(
+            &self.framework_cascade,
+            &self.library_cascades,
+            &self.app_cascade,
+        );
     }
 
     pub(crate) fn set_theme(&mut self, theme: impl Into<VariantTheme>) {
@@ -214,9 +269,14 @@ fn push_sorted_unique(targets: &mut SmallVec<[PropertyId; 4]>, target: PropertyI
     }
 }
 
-fn compose_cascades(framework: &StyleCascade, app: &StyleCascade) -> StyleCascade {
-    StyleCascadeBuilder::new()
-        .push_cascade(framework)
-        .push_cascade(app)
-        .build()
+fn compose_cascades(
+    framework: &StyleCascade,
+    libraries: &[(TypeId, StyleCascade)],
+    app: &StyleCascade,
+) -> StyleCascade {
+    let mut builder = StyleCascadeBuilder::new().push_cascade(framework);
+    for (_, library) in libraries {
+        builder = builder.push_cascade(library);
+    }
+    builder.push_cascade(app).build()
 }

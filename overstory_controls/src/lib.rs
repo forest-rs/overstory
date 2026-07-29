@@ -8,9 +8,9 @@
 //! # Fence
 //!
 //! This crate owns reusable control semantics, retained composition,
-//! accessibility, and a neutral fallback presentation; it explicitly does not
-//! own application workflow, domain models, asynchronous execution,
-//! persistence, networking, or a visual look.
+//! accessibility, and theme-aware default presentation; it explicitly does
+//! not own application workflow, domain models, asynchronous execution,
+//! persistence, or networking.
 //!
 //! Controls in this crate use only Overstory's public API. Reusable
 //! deterministic mechanisms belong in separate `understory_*` crates and stay
@@ -19,9 +19,10 @@
 //!
 //! ```
 //! use overstory::{TextResources, Ui};
-//! use overstory_controls::StatusIndicator;
+//! use overstory_controls::{StatusIndicator, install_default_styles};
 //!
 //! let mut ui = Ui::with_text_resources(&TextResources::empty());
+//! install_default_styles(&mut ui);
 //! let root = ui.root();
 //! let _status = ui.append(root, StatusIndicator::success("Index complete"));
 //! ```
@@ -30,23 +31,26 @@ extern crate alloc;
 
 mod status_indicator;
 mod structured_row;
+mod styles;
 
 pub use status_indicator::{
     StatusAnnouncement, StatusIndicator, StatusIndicatorState, StatusIndicatorStyleTokens,
     StatusIndicatorTokens, set_status_indicator_state, set_status_indicator_text,
-    status_indicator_label, status_indicator_state, status_indicator_text,
+    status_indicator_label, status_indicator_marker, status_indicator_state, status_indicator_text,
 };
 pub use structured_row::{
     StructuredRow, StructuredRowChildUiExt, StructuredRowDensity, StructuredRowRegion,
     StructuredRowStyleTokens, StructuredRowTokens, structured_row_region,
 };
+pub use styles::{default_style_cascade, install_default_styles, remove_default_styles};
 
 /// Common imports for authoring UIs with this crate's controls.
 pub mod prelude {
     pub use crate::{
         StatusAnnouncement, StatusIndicator, StatusIndicatorState, StructuredRow,
-        StructuredRowChildUiExt, StructuredRowDensity, StructuredRowRegion,
+        StructuredRowChildUiExt, StructuredRowDensity, StructuredRowRegion, install_default_styles,
         set_status_indicator_state, set_status_indicator_text, status_indicator_label,
-        status_indicator_state, status_indicator_text, structured_row_region,
+        status_indicator_marker, status_indicator_state, status_indicator_text,
+        structured_row_region,
     };
 }

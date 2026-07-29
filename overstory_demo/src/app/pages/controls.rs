@@ -20,8 +20,7 @@ impl View for ControlsPage {
                         "The control owns status and live-region semantics; the application owns \
                          the work being reported.",
                     ));
-                    let indicator = card
-                        .add(StatusIndicator::in_progress("Indexing workspace").font_size(15.0));
+                    let indicator = card.add(StatusIndicator::in_progress("Indexing workspace"));
                     card.add(Button::new("Advance status").font_size(14.0).on_activate(
                         move |ui, _event| {
                             let next = match status_indicator_state(ui, indicator) {
@@ -48,15 +47,25 @@ impl View for ControlsPage {
                     card.add(StatusIndicator::warning("Storage is nearly full"));
                     card.add(StatusIndicator::error("Deployment failed"));
                     card.add(caption(
-                        "These are semantic states, not appearance variants. A look may style them \
-                         without changing control behavior.",
+                        "Each state has a useful themed default. Application styles can override \
+                         it without changing control behavior.",
                     ));
                 });
+            },
+        );
 
+        stage.with_child(
+            Panel::new().layout(
+                Layout::row(18.0)
+                    .wrap()
+                    .fill_width()
+                    .alignment(LayoutAlignment::new().align_items(LayoutAlign::Start)),
+            ),
+            |row| {
                 row.demo_responsive_card("STRUCTURED ROWS", PAGE_CARD_WIDTH, |card| {
                     card.with_child(StructuredRow::new(), |row| {
                         row.leading(|leading| {
-                            leading.add(StatusIndicator::in_progress("Running"));
+                            leading.add(Badge::with_text("CI"));
                         });
                         row.primary(|primary| {
                             primary.add(control_label("Build release artifacts"));
@@ -67,8 +76,16 @@ impl View for ControlsPage {
                         row.metadata(|metadata| {
                             metadata.add(caption("2m 14s"));
                         });
+                        row.status(|status| {
+                            status.add(StatusIndicator::in_progress("Running"));
+                        });
                         row.trailing(|trailing| {
-                            trailing.add(Button::new("Details").font_size(13.0));
+                            trailing.add(
+                                Button::new("Details")
+                                    .font_size(13.0)
+                                    .padding_xy(14.0, 8.0)
+                                    .corner_radius(8.0),
+                            );
                         });
                     });
 

@@ -259,6 +259,10 @@ pub const MOTION_COLOR_SPACE: ResourceKey = ResourceKey::new(24);
 pub const MOTION_HUE_DIRECTION: ResourceKey = ResourceKey::new(25);
 /// Default alpha interpolation space for color transitions.
 pub const MOTION_ALPHA_SPACE: ResourceKey = ResourceKey::new(26);
+/// Warning-state surface color shared by semantic controls.
+pub const WARNING_BG: ResourceKey = ResourceKey::new(27);
+/// Error-state surface color shared by semantic controls.
+pub const ERROR_BG: ResourceKey = ResourceKey::new(28);
 
 const DEFAULT_MOTION_FAST_DURATION: TimerDuration = millis(70);
 const DEFAULT_MOTION_NORMAL_DURATION: TimerDuration = millis(90);
@@ -314,7 +318,9 @@ pub fn dark_theme_builder() -> ThemeBuilder {
             .set(TEXT_CARET_BG, opt_solid(0xf4, 0xf4, 0xf7, 0xff))
             .set(TEXT_SELECTION_BG, opt_solid(0x4d, 0x81, 0xf2, 0x66))
             .set(SLIDER_MAJOR_TICK_BG, opt_solid(0xc8, 0xc8, 0xd2, 0xff))
-            .set(SLIDER_MINOR_TICK_BG, opt_solid(0x78, 0x78, 0x84, 0xff)),
+            .set(SLIDER_MINOR_TICK_BG, opt_solid(0x78, 0x78, 0x84, 0xff))
+            .set(WARNING_BG, opt_solid(0xc5, 0x82, 0x20, 0xff))
+            .set(ERROR_BG, opt_solid(0xc9, 0x4a, 0x5d, 0xff)),
     )
 }
 
@@ -351,7 +357,9 @@ pub fn light_theme_builder() -> ThemeBuilder {
             .set(TEXT_CARET_BG, opt_solid(0x16, 0x1a, 0x24, 0xff))
             .set(TEXT_SELECTION_BG, opt_solid(0x2f, 0x62, 0xd6, 0x44))
             .set(SLIDER_MAJOR_TICK_BG, opt_solid(0x61, 0x68, 0x78, 0xff))
-            .set(SLIDER_MINOR_TICK_BG, opt_solid(0xa2, 0xa9, 0xb7, 0xff)),
+            .set(SLIDER_MINOR_TICK_BG, opt_solid(0xa2, 0xa9, 0xb7, 0xff))
+            .set(WARNING_BG, opt_solid(0xb8, 0x6b, 0x10, 0xff))
+            .set(ERROR_BG, opt_solid(0xbc, 0x35, 0x4d, 0xff)),
     )
 }
 
@@ -1973,6 +1981,8 @@ mod tests {
         assert!(light.contains(CONTROL_HOVER_BG));
         assert!(light.contains(TEXT_SELECTION_BG));
         assert!(light.contains(SLIDER_MAJOR_TICK_BG));
+        assert!(light.contains(WARNING_BG));
+        assert!(light.contains(ERROR_BG));
     }
 
     #[test]
