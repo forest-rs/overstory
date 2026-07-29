@@ -1,8 +1,9 @@
 use kurbo::{Point, Size};
 use overstory_controls::{
-    ActionChipStyleTokens, FilterChipGroupStyleTokens, StatusIndicatorStyleTokens,
-    StructuredRowRegion, StructuredRowStyleTokens, filter_chip, filter_chip_selected_keys,
-    structured_row_region,
+    ActionChipStyleTokens, EmptyStateRegion, EmptyStateStyleTokens, FilterChipGroupStyleTokens,
+    StatusIndicatorStyleTokens, StructuredRowRegion, StructuredRowStyleTokens,
+    empty_state_description, empty_state_region, empty_state_title, filter_chip,
+    filter_chip_selected_keys, structured_row_region,
 };
 use understory_property::DependencyObjectExt;
 
@@ -431,6 +432,30 @@ fn rich_controls_page_exercises_external_controls() {
     assert!(
         find_by_type(&ui, trailing, TYPE_BUTTON).is_some(),
         "trailing actions should remain ordinary retained controls",
+    );
+
+    let empty_tokens = ui.style_tokens::<EmptyStateStyleTokens>();
+    let empty = find_by_type(&ui, stage, empty_tokens.type_tag)
+        .expect("rich controls page should contain an empty state");
+    assert_eq!(
+        empty_state_title(&ui, empty).as_deref(),
+        Some("No deployments"),
+    );
+    let empty_actions = empty_state_region(&ui, empty, EmptyStateRegion::Actions)
+        .expect("empty state should expose its action region");
+    let check_again = find_by_type(&ui, empty_actions, TYPE_BUTTON)
+        .expect("empty state demo should contain a recovery action");
+    assert!(
+        ui.synthesize_click(check_again, Point::ZERO).handled,
+        "empty state recovery action should be interactive",
+    );
+    assert_eq!(
+        empty_state_title(&ui, empty).as_deref(),
+        Some("Still no deployments"),
+    );
+    assert_eq!(
+        empty_state_description(&ui, empty).as_deref(),
+        Some("Checked again just now. Nothing is waiting to ship."),
     );
 }
 

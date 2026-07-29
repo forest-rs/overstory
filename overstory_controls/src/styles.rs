@@ -10,14 +10,14 @@ use overstory::{
     BuiltInProperties, FontWeight, LayoutAlign, LayoutAlignment, LayoutContainer, LayoutJustify,
     LayoutSize, LayoutSpacing, PART_CHECK_BOX_BOX, PART_CHECK_BOX_LABEL, PART_CHECK_BOX_MARK,
     PartTag, PseudoClassId, Selector, SelectorStep, StyleBuilder, StyleCascade,
-    StyleCascadeBuilder, StyleOrigin, SurfaceStyleExt, TYPE_BUTTON, TYPE_CHECK_BOX, TYPE_TEXT, Ui,
-    theme,
+    StyleCascadeBuilder, StyleOrigin, SurfaceStyleExt, TYPE_BUTTON, TYPE_CHECK_BOX, TYPE_TEXT,
+    TextAlign, Ui, theme,
 };
 
 use crate::{
-    ActionChipStyleTokens, ActionChipTokens, FilterChipGroupStyleTokens, FilterChipGroupTokens,
-    StatusIndicatorStyleTokens, StatusIndicatorTokens, StructuredRowStyleTokens,
-    StructuredRowTokens,
+    ActionChipStyleTokens, ActionChipTokens, EmptyStateStyleTokens, EmptyStateTokens,
+    FilterChipGroupStyleTokens, FilterChipGroupTokens, StatusIndicatorStyleTokens,
+    StatusIndicatorTokens, StructuredRowStyleTokens, StructuredRowTokens,
 };
 
 #[derive(Debug)]
@@ -62,15 +62,24 @@ pub fn remove_default_styles(ui: &mut Ui) -> bool {
 #[must_use]
 pub fn default_style_cascade(ui: &mut Ui) -> StyleCascade {
     let action_chip = ui.style_tokens::<ActionChipStyleTokens>();
+    let empty_state = ui.style_tokens::<EmptyStateStyleTokens>();
     let filter_chip = ui.style_tokens::<FilterChipGroupStyleTokens>();
     let status = ui.style_tokens::<StatusIndicatorStyleTokens>();
     let row = ui.style_tokens::<StructuredRowStyleTokens>();
-    build_default_style_cascade(ui.properties(), action_chip, filter_chip, status, row)
+    build_default_style_cascade(
+        ui.properties(),
+        action_chip,
+        empty_state,
+        filter_chip,
+        status,
+        row,
+    )
 }
 
 fn build_default_style_cascade(
     properties: &BuiltInProperties,
     action_chip: ActionChipTokens,
+    empty_state: EmptyStateTokens,
     filter_chip: FilterChipGroupTokens,
     status: StatusIndicatorTokens,
     row: StructuredRowTokens,
@@ -102,6 +111,35 @@ fn build_default_style_cascade(
         .background_resource(properties, theme::TRACK_BG)
         .border_brush_resource(properties, theme::CONTROL_BORDER)
         .set_resource(properties.foreground, theme::ON_SURFACE_MUTED_FG)
+        .build();
+
+    let empty_state_root = StyleBuilder::new()
+        .background_resource(properties, theme::CONTROL_BG)
+        .border_brush_resource(properties, theme::CONTROL_BORDER)
+        .border_width(properties, 1.0)
+        .corner_radius(properties, 16.0)
+        .padding_xy(properties, 24.0, 22.0)
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .build();
+    let empty_state_emblem = StyleBuilder::new()
+        .background_resource(properties, theme::ACCENT_BG)
+        .corner_radius(properties, 28.0)
+        .build();
+    let empty_state_emblem_text = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_ACCENT_FG)
+        .set(properties.font_size, 24.0_f64)
+        .set(properties.font_weight, FontWeight::BOLD)
+        .build();
+    let empty_state_title = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .set(properties.font_size, 20.0_f64)
+        .set(properties.font_weight, FontWeight::BOLD)
+        .set(properties.text_align, TextAlign::Center)
+        .build();
+    let empty_state_description = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_MUTED_FG)
+        .set(properties.font_size, 14.0_f64)
+        .set(properties.text_align, TextAlign::Center)
         .build();
 
     let filter_chip_idle = StyleBuilder::new()
@@ -247,6 +285,33 @@ fn build_default_style_cascade(
             StyleOrigin::Base,
             action_chip_selector(action_chip, Some(PSEUDO_DISABLED)),
             action_chip_disabled,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::type_tag(empty_state.type_tag)),
+            empty_state_root,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(
+                SelectorStep::type_tag(empty_state.emblem_type).with_class(empty_state.emblem),
+            ),
+            empty_state_emblem,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            text_class_selector(empty_state.emblem_text),
+            empty_state_emblem_text,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            text_class_selector(empty_state.title),
+            empty_state_title,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            text_class_selector(empty_state.description),
+            empty_state_description,
         )
         .push_rule(
             StyleOrigin::Base,
@@ -465,8 +530,9 @@ fn status_marker_selector(tokens: StatusIndicatorTokens, pseudo: PseudoClassId) 
 mod tests {
     use super::*;
     use crate::{
-        ActionChip, FilterChipGroup, FilterChipOption, StatusIndicator, StatusIndicatorState,
-        StructuredRow, filter_chip, set_status_indicator_state, status_indicator_marker,
+        ActionChip, EmptyState, EmptyStateRegion, FilterChipGroup, FilterChipOption,
+        StatusIndicator, StatusIndicatorState, StructuredRow, empty_state_region, filter_chip,
+        set_status_indicator_state, status_indicator_marker,
     };
     use overstory::{TextResources, theme};
 
@@ -551,6 +617,26 @@ mod tests {
         assert_eq!(
             ui.resolved_value(mark, ui.properties().foreground).as_ref(),
             ui.theme().get::<overstory::Brush>(theme::ON_SURFACE_FG),
+        );
+
+        let empty = ui.append(
+            root,
+            EmptyState::new("No deployments").description("Create one to get started."),
+        );
+        let illustration = empty_state_region(&ui, empty, EmptyStateRegion::Illustration)
+            .expect("empty state should retain its illustration");
+        let emblem = ui
+            .get(illustration)
+            .and_then(|element| element.children().first().copied())
+            .expect("empty state should include its default emblem");
+        assert_eq!(
+            ui.resolved_value(empty, background).as_ref(),
+            ui.theme()
+                .get::<Option<overstory::Brush>>(theme::CONTROL_BG),
+        );
+        assert_eq!(
+            ui.resolved_value(emblem, background).as_ref(),
+            ui.theme().get::<Option<overstory::Brush>>(theme::ACCENT_BG),
         );
     }
 

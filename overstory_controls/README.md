@@ -80,3 +80,26 @@ ui.with_child(root, StructuredRow::new(), |row| {
     });
 });
 ```
+
+Empty-content messaging keeps recovery actions as ordinary controls:
+
+```rust
+use overstory::{Button, TextResources, Ui};
+use overstory_controls::{
+    EmptyState, EmptyStateChildUiExt, install_default_styles,
+};
+
+let mut ui = Ui::with_text_resources(&TextResources::empty());
+install_default_styles(&mut ui);
+let root = ui.root();
+ui.with_child(
+    root,
+    EmptyState::new("No deployments")
+        .description("Create a deployment to see its status here."),
+    |empty| {
+        empty.actions(|actions| {
+            actions.add(Button::new("Create deployment"));
+        });
+    },
+);
+```

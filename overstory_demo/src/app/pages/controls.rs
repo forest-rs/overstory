@@ -195,5 +195,45 @@ impl View for ControlsPage {
                 });
             },
         );
+
+        stage.with_child(
+            Panel::new().layout(
+                Layout::row(18.0)
+                    .wrap()
+                    .fill_width()
+                    .alignment(LayoutAlignment::new().align_items(LayoutAlign::Start)),
+            ),
+            |row| {
+                row.demo_responsive_card("EMPTY STATE", PAGE_CARD_WIDTH, |card| {
+                    card.with_child(
+                        EmptyState::new("No deployments")
+                            .description("Create a deployment to see its status and history here."),
+                        |empty| {
+                            let state = empty.parent();
+                            empty.actions(|actions| {
+                                actions.add(ActionChip::new("Check again").on_activate(
+                                    move |ui, _event| {
+                                        let _ = set_empty_state_title(
+                                            ui,
+                                            state,
+                                            "Still no deployments",
+                                        );
+                                        let _ = set_empty_state_description(
+                                            ui,
+                                            state,
+                                            "Checked again just now. Nothing is waiting to ship.",
+                                        );
+                                    },
+                                ));
+                            });
+                        },
+                    );
+                    card.add(caption(
+                        "The control owns empty-content structure and copy; ordinary retained \
+                         controls own recovery actions.",
+                    ));
+                });
+            },
+        );
     }
 }
