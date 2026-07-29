@@ -14,6 +14,7 @@ cargo run -p overstory_demo
 
 The demo currently shows:
 
+- external `overstory_controls` with interactive semantic-state scenarios;
 - text input, buttons, checkboxes, toggle switches, sliders, progress bars, and
   spinners;
 - list selection and scrolling;

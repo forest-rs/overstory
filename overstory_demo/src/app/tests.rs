@@ -352,6 +352,32 @@ fn gallery_pages_stay_inside_initial_window_width() {
 }
 
 #[test]
+fn rich_controls_page_exercises_live_status_state() {
+    let mut ui = build_ui();
+    let stage = stage_element(&ui);
+    show_demo_page(&mut ui, stage, DemoPage::Controls);
+
+    let tokens = ui.style_tokens::<StatusIndicatorStyleTokens>();
+    let indicator = find_by_type(&ui, stage, tokens.type_tag)
+        .expect("rich controls page should contain a status indicator");
+    assert_eq!(
+        status_indicator_state(&ui, indicator),
+        Some(StatusIndicatorState::InProgress),
+    );
+
+    let advance = find_by_type(&ui, stage, TYPE_BUTTON)
+        .expect("rich controls page should contain a status action");
+    assert!(
+        ui.synthesize_click(advance, Point::ZERO).handled,
+        "status action should be interactive",
+    );
+    assert_eq!(
+        status_indicator_state(&ui, indicator),
+        Some(StatusIndicatorState::Success),
+    );
+}
+
+#[test]
 fn selection_page_renderer_rows_invoke_real_context_menus() {
     use ui_events::keyboard::{Code, Key, KeyboardEvent, NamedKey};
 

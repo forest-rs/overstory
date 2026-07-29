@@ -1,5 +1,6 @@
 mod anchoring;
 mod box_model;
+mod controls;
 mod disclosure;
 mod inputs;
 mod layout;
@@ -50,6 +51,7 @@ pub(super) fn show_demo_page_themed(
         stage.view(PageHeader(page));
         match page {
             DemoPage::Overview => stage.view(overview::OverviewPage),
+            DemoPage::Controls => stage.view(controls::ControlsPage),
             DemoPage::Workbench => stage.view(workbench::WorkbenchPage::new(Rc::clone(shell))),
             DemoPage::Inputs => stage.view(inputs::InputsPage),
             DemoPage::Disclosure => stage.view(disclosure::DisclosurePage),

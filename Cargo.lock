@@ -2275,6 +2275,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "overstory_controls"
+version = "0.0.1"
+dependencies = [
+ "overstory",
+]
+
+[[package]]
 name = "overstory_demo"
 version = "0.0.1"
 dependencies = [
@@ -2282,6 +2289,7 @@ dependencies = [
  "kurbo",
  "overstory",
  "overstory_app",
+ "overstory_controls",
  "overstory_devtools",
  "overstory_svg",
  "overstory_transcript",

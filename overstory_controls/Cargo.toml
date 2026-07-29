@@ -1,0 +1,19 @@
+[package]
+name = "overstory_controls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Rich, reusable controls for Overstory applications."
+publish = false
+
+[features]
+default = []
+std = ["overstory/std"]
+
+[dependencies]
+overstory.workspace = true
+
+[lints]
+workspace = true
