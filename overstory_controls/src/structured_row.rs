@@ -160,9 +160,12 @@ impl StructuredRowTokens {
 ///
 /// ```
 /// use overstory::{Text, TextResources, Ui};
-/// use overstory_controls::{StructuredRow, StructuredRowChildUiExt};
+/// use overstory_controls::{
+///     StructuredRow, StructuredRowChildUiExt, install_default_styles,
+/// };
 ///
 /// let mut ui = Ui::with_text_resources(&TextResources::empty());
+/// install_default_styles(&mut ui);
 /// let root = ui.root();
 /// ui.with_child(root, StructuredRow::new(), |row| {
 ///     row.primary(|primary| {

@@ -1,5 +1,8 @@
 use kurbo::{Point, Size};
-use overstory_controls::{StructuredRowRegion, StructuredRowStyleTokens, structured_row_region};
+use overstory_controls::{
+    StatusIndicatorStyleTokens, StructuredRowRegion, StructuredRowStyleTokens,
+    structured_row_region,
+};
 use understory_property::DependencyObjectExt;
 
 use super::pages::show_demo_page;

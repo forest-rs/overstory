@@ -635,6 +635,52 @@ fn default_cascade_styles_root_surface_and_text_foreground() {
 }
 
 #[test]
+fn library_cascade_layers_between_framework_and_application_styles() {
+    use crate::{TYPE_TEXT, Text};
+    use understory_style::Selector;
+    use understory_style::{SelectorStep, StyleBuilder, StyleCascadeBuilder};
+
+    struct TestLibrary;
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let text = ui.append(root, Text::new("library styled").class(".library-text"));
+    let class = ui
+        .style_vocabulary()
+        .class_id_by_name(".library-text")
+        .expect("class should be registered by element authoring");
+    let selector = Selector::single(SelectorStep::type_tag(TYPE_TEXT).with_class(class));
+    let font_size = ui.properties().font_size;
+    let library = StyleCascadeBuilder::new()
+        .push_rule(
+            StyleOrigin::Base,
+            selector.clone(),
+            StyleBuilder::new().set(font_size, 17.0_f64).build(),
+        )
+        .build();
+    ui.set_library_cascade::<TestLibrary>(library);
+
+    assert!(ui.has_library_cascade::<TestLibrary>());
+    assert_eq!(ui.resolved_value(text, font_size), Some(17.0));
+
+    let app = StyleCascadeBuilder::new()
+        .push_rule(
+            StyleOrigin::Base,
+            selector,
+            StyleBuilder::new().set(font_size, 19.0_f64).build(),
+        )
+        .build();
+    ui.set_cascade(app);
+    assert_eq!(ui.resolved_value(text, font_size), Some(19.0));
+
+    ui.set_cascade(StyleCascadeBuilder::new().build());
+    assert_eq!(ui.resolved_value(text, font_size), Some(17.0));
+    assert!(ui.remove_library_cascade::<TestLibrary>());
+    assert!(!ui.has_library_cascade::<TestLibrary>());
+    assert_ne!(ui.resolved_value(text, font_size), Some(17.0));
+}
+
+#[test]
 fn text_style_resolution_carries_font_feature_settings() {
     let mut ui = Ui::new();
     let root = ui.root();

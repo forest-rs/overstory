@@ -33,8 +33,8 @@ use overstory::{
     set_text_input_text, text_input_text, theme,
 };
 use overstory_controls::{
-    StatusIndicator, StatusIndicatorState, StatusIndicatorStyleTokens, StatusIndicatorTokens,
-    StructuredRow, StructuredRowChildUiExt, StructuredRowDensity, set_status_indicator_state,
+    StatusIndicator, StatusIndicatorState, StructuredRow, StructuredRowChildUiExt,
+    StructuredRowDensity, install_default_styles, set_status_indicator_state,
     set_status_indicator_text, status_indicator_state,
 };
 use overstory_svg::{HitParams, SvgElementTree, SvgImportOptions};
@@ -320,6 +320,7 @@ fn apply_demo_theme(ui: &mut Ui, shell: &DemoShellState) {
 /// timers.
 pub fn build_ui() -> Ui {
     let mut ui = Ui::new();
+    install_default_styles(&mut ui);
     let tokens = ui.style_tokens::<DemoStyleTokens>();
     let shell = Rc::new(DemoShellState::new(tokens.resources));
     apply_demo_theme(&mut ui, &shell);

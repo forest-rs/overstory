@@ -85,6 +85,8 @@ impl StyleTokenSet for BuiltInStyleTokens {
         bindings.resource(theme::MOTION_COLOR_SPACE, "motion.color-space");
         bindings.resource(theme::MOTION_HUE_DIRECTION, "motion.hue-direction");
         bindings.resource(theme::MOTION_ALPHA_SPACE, "motion.alpha-space");
+        bindings.resource(theme::WARNING_BG, "warning.bg");
+        bindings.resource(theme::ERROR_BG, "error.bg");
 
         bindings.type_tag(TYPE_GENERIC, "Panel");
         bindings.type_tag(TYPE_ROOT, "Root");

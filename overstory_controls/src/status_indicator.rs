@@ -4,9 +4,9 @@
 //! Compact semantic status text.
 //!
 //! `StatusIndicator` owns status semantics, live-region behavior, and the
-//! retained label that presents the status. It explicitly does not own the
-//! operation whose status is shown, progress measurement, retry behavior, or
-//! visual look policy.
+//! retained marker and label that present the status. It explicitly does not
+//! own the operation whose status is shown, progress measurement, or retry
+//! behavior.
 
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -18,6 +18,9 @@ use overstory::{
 };
 
 const TYPE_NAME: &str = "OverstoryControls.StatusIndicator";
+const MARKER_TYPE_NAME: &str = "OverstoryControls.StatusIndicatorMarker";
+const MARKER_CLASS_NAME: &str = ".status-indicator-marker";
+const MARKER_LABEL_CLASS_NAME: &str = ".status-indicator-marker-label";
 const LABEL_CLASS_NAME: &str = ".status-indicator-label";
 const INFO_PSEUDO_NAME: &str = ":info";
 const BUSY_PSEUDO_NAME: &str = ":busy";
@@ -45,6 +48,19 @@ pub enum StatusIndicatorState {
     Warning,
     /// Work failed or entered an error state.
     Error,
+}
+
+impl StatusIndicatorState {
+    const fn marker_text(self) -> &'static str {
+        match self {
+            Self::Neutral => "•",
+            Self::Info => "i",
+            Self::InProgress => "↻",
+            Self::Success => "✓",
+            Self::Warning => "!",
+            Self::Error => "×",
+        }
+    }
 }
 
 /// Accessibility announcement policy for a [`StatusIndicator`].
@@ -83,6 +99,12 @@ pub struct StatusIndicatorStyleTokens;
 pub struct StatusIndicatorTokens {
     /// Global selector identity for the status indicator.
     pub type_tag: TypeTag,
+    /// Global selector identity for the retained visual marker.
+    pub marker_type: TypeTag,
+    /// Class attached to the retained visual marker.
+    pub marker: ClassId,
+    /// Class attached to the marker's decorative text.
+    pub marker_label: ClassId,
     /// Class attached to the retained text label.
     pub label: ClassId,
     /// Pseudoclass for [`StatusIndicatorState::Info`].
@@ -103,6 +125,9 @@ impl StyleTokenSet for StatusIndicatorStyleTokens {
     fn resolve(vocabulary: &mut StyleVocabulary) -> Self::Resolved {
         StatusIndicatorTokens {
             type_tag: vocabulary.type_tag(TYPE_NAME),
+            marker_type: vocabulary.type_tag(MARKER_TYPE_NAME),
+            marker: vocabulary.class_id(MARKER_CLASS_NAME),
+            marker_label: vocabulary.class_id(MARKER_LABEL_CLASS_NAME),
             label: vocabulary.class_id(LABEL_CLASS_NAME),
             info: vocabulary.pseudo_class_id(INFO_PSEUDO_NAME),
             busy: vocabulary.pseudo_class_id(BUSY_PSEUDO_NAME),
@@ -117,6 +142,9 @@ impl StatusIndicatorTokens {
     fn from_existing(vocabulary: &StyleVocabulary) -> Option<Self> {
         Some(Self {
             type_tag: vocabulary.type_tag_by_name(TYPE_NAME)?,
+            marker_type: vocabulary.type_tag_by_name(MARKER_TYPE_NAME)?,
+            marker: vocabulary.class_id_by_name(MARKER_CLASS_NAME)?,
+            marker_label: vocabulary.class_id_by_name(MARKER_LABEL_CLASS_NAME)?,
             label: vocabulary.class_id_by_name(LABEL_CLASS_NAME)?,
             info: vocabulary.pseudo_class_id_by_name(INFO_PSEUDO_NAME)?,
             busy: vocabulary.pseudo_class_id_by_name(BUSY_PSEUDO_NAME)?,
@@ -142,12 +170,12 @@ impl StatusIndicatorTokens {
     }
 }
 
-/// Builder for compact semantic status text.
+/// Builder for a compact semantic status.
 ///
-/// The neutral fallback presentation is an ordinary retained
-/// [`Text`] label. The root exposes a stable type tag and semantic state
-/// pseudoclasses so applications and future looks can add markers, color, or
-/// motion without changing control behavior.
+/// [`crate::install_default_styles`] gives the retained marker and label a
+/// theme-aware default presentation. Stable type tags, classes, and semantic
+/// state pseudoclasses let application styles override that presentation
+/// without changing control behavior.
 pub struct StatusIndicator {
     text: String,
     state: StatusIndicatorState,
@@ -170,7 +198,7 @@ impl StatusIndicator {
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
         let mut element = ElementConfig::default();
-        element.set_layout(Layout::row(6.0).align_center());
+        element.set_layout(Layout::row(8.0).align_center());
         Self {
             text: text.into(),
             state: StatusIndicatorState::Neutral,
@@ -238,6 +266,17 @@ impl AppendSpec for StatusIndicator {
         if let Some(pseudo) = tokens.pseudo_for(self.state) {
             ui.add_pseudo(indicator, pseudo);
         }
+        let marker = ui.append_widget(
+            indicator,
+            Box::new(StatusIndicatorMarkerWidget {
+                type_tag: tokens.marker_type,
+            }),
+        );
+        ui.add_class(marker, tokens.marker);
+        ui.append(
+            marker,
+            Text::new(self.state.marker_text()).class(tokens.marker_label),
+        );
         ui.append(indicator, Text::new(self.text).class(tokens.label));
         indicator
     }
@@ -282,6 +321,42 @@ impl Widget for StatusIndicatorWidget {
         if element.pseudos().contains(&self.tokens.busy) {
             node.set_busy();
         }
+    }
+
+    fn is_hit_test_visible(&self, _element: &Element) -> bool {
+        false
+    }
+
+    fn is_hit_test_subtree_visible(&self, _element: &Element) -> bool {
+        false
+    }
+}
+
+#[derive(Debug)]
+struct StatusIndicatorMarkerWidget {
+    type_tag: TypeTag,
+}
+
+impl Widget for StatusIndicatorMarkerWidget {
+    fn type_tag(&self) -> Option<TypeTag> {
+        Some(self.type_tag)
+    }
+
+    fn accessibility_role(
+        &self,
+        _element: &Element,
+        _ctx: &AccessibilityContext<'_>,
+    ) -> Option<Role> {
+        Some(Role::GenericContainer)
+    }
+
+    fn configure_accessibility(
+        &self,
+        _element: &Element,
+        _ctx: &AccessibilityContext<'_>,
+        node: &mut Node,
+    ) {
+        node.set_hidden();
     }
 
     fn is_hit_test_visible(&self, _element: &Element) -> bool {
@@ -354,7 +429,33 @@ pub fn set_status_indicator_state(
     if let Some(pseudo) = desired {
         ui.add_pseudo(indicator, pseudo);
     }
+    if let Some(marker) = status_indicator_marker(ui, indicator)
+        && let Some(label) = ui
+            .get(marker)
+            .and_then(|element| element.children().first())
+            .copied()
+    {
+        ui.set_local(
+            label,
+            ui.properties().text,
+            String::from(state.marker_text()),
+        );
+    }
     true
+}
+
+/// Returns the retained visual marker inside `indicator`.
+#[must_use]
+pub fn status_indicator_marker(ui: &Ui, indicator: ElementId) -> Option<ElementId> {
+    let tokens = StatusIndicatorTokens::from_existing(ui.style_vocabulary())?;
+    status_indicator_element(ui, indicator, tokens)?
+        .children()
+        .iter()
+        .copied()
+        .find(|child| {
+            ui.get(*child)
+                .is_some_and(|element| element.classes().contains(&tokens.marker))
+        })
 }
 
 /// Returns the retained label element inside `indicator`.
@@ -363,8 +464,12 @@ pub fn status_indicator_label(ui: &Ui, indicator: ElementId) -> Option<ElementId
     let tokens = StatusIndicatorTokens::from_existing(ui.style_vocabulary())?;
     status_indicator_element(ui, indicator, tokens)?
         .children()
-        .first()
+        .iter()
         .copied()
+        .find(|child| {
+            ui.get(*child)
+                .is_some_and(|element| element.classes().contains(&tokens.label))
+        })
 }
 
 /// Returns the resolved displayed text of `indicator`.
@@ -424,6 +529,18 @@ mod tests {
             status_indicator_text(&ui, indicator).as_deref(),
             Some("Indexing workspace")
         );
+        let marker =
+            status_indicator_marker(&ui, indicator).expect("indicator should retain a marker");
+        let marker_label = ui
+            .get(marker)
+            .and_then(|element| element.children().first())
+            .copied()
+            .expect("marker should retain decorative text");
+        assert_eq!(
+            ui.resolved_value(marker_label, ui.properties().text)
+                .as_deref(),
+            Some("↻"),
+        );
         assert!(!set_status_indicator_state(
             &mut ui,
             indicator,
@@ -447,6 +564,11 @@ mod tests {
             status_indicator_text(&ui, indicator).as_deref(),
             Some("Index complete")
         );
+        assert_eq!(
+            ui.resolved_value(marker_label, ui.properties().text)
+                .as_deref(),
+            Some("✓"),
+        );
     }
 
     #[test]
@@ -460,8 +582,9 @@ mod tests {
         assert_eq!(status.live(), Some(Live::Polite));
         assert!(status.is_live_atomic());
         assert!(status.is_busy());
-        let label = node_with_role(&update, Role::Label);
+        let label = node_with_value(&update, "Indexing workspace");
         assert_eq!(label.value(), Some("Indexing workspace"));
+        assert!(node_with_role(&update, Role::GenericContainer).is_hidden());
 
         assert!(set_status_indicator_state(
             &mut ui,
@@ -488,6 +611,10 @@ mod tests {
             Some(TYPE_NAME)
         );
         assert_eq!(
+            ui.style_vocabulary().type_name(tokens.marker_type),
+            Some(MARKER_TYPE_NAME)
+        );
+        assert_eq!(
             ui.style_vocabulary().pseudo_name(tokens.warning),
             Some(WARNING_PSEUDO_NAME)
         );
@@ -500,6 +627,15 @@ mod tests {
             .find(|(_, node)| node.role() == role)
             .map(|(_, node)| node)
             .expect("node with role should exist")
+    }
+
+    fn node_with_value<'a>(update: &'a TreeUpdate, value: &str) -> &'a Node {
+        update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.value() == Some(value))
+            .map(|(_, node)| node)
+            .expect("node with value should exist")
     }
 
     fn test_ui() -> Ui {

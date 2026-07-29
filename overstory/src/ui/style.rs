@@ -53,6 +53,41 @@ impl Ui {
     /// state *transitions*, not first-time styling.
     pub fn set_cascade(&mut self, cascade: StyleCascade) {
         self.style.set_cascade(cascade);
+        self.restyle_after_cascade_change();
+    }
+
+    /// Installs or replaces the default style cascade for control library `L`.
+    ///
+    /// Library cascades are ordered after Overstory's framework defaults and
+    /// before the application cascade installed with [`Self::set_cascade`].
+    /// Reinstalling the same marker type replaces its existing layer without
+    /// changing the registration order.
+    ///
+    /// Use a private zero-sized marker type for `L` so independently authored
+    /// libraries cannot replace one another accidentally.
+    pub fn set_library_cascade<L: 'static>(&mut self, cascade: StyleCascade) {
+        self.style.set_library_cascade::<L>(cascade);
+        self.restyle_after_cascade_change();
+    }
+
+    /// Removes the style cascade registered for control library `L`.
+    ///
+    /// Returns `false` when no layer was registered for that marker type.
+    pub fn remove_library_cascade<L: 'static>(&mut self) -> bool {
+        if !self.style.remove_library_cascade::<L>() {
+            return false;
+        }
+        self.restyle_after_cascade_change();
+        true
+    }
+
+    /// Returns whether control library `L` currently has a style layer.
+    #[must_use]
+    pub fn has_library_cascade<L: 'static>(&self) -> bool {
+        self.style.has_library_cascade::<L>()
+    }
+
+    fn restyle_after_cascade_change(&mut self) {
         let ids = collect_preorder(self, self.root());
         for id in ids {
             self.style_one(id);

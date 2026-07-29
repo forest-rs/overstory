@@ -1,0 +1,276 @@
+// Copyright 2026 the Overstory Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! Theme-aware default presentation for this crate's controls.
+
+use overstory::{
+    BuiltInProperties, FontWeight, LayoutAlign, LayoutAlignment, LayoutContainer, LayoutJustify,
+    LayoutSize, Selector, SelectorStep, StyleBuilder, StyleCascade, StyleCascadeBuilder,
+    StyleOrigin, SurfaceStyleExt, TYPE_TEXT, Ui, theme,
+};
+
+use crate::{
+    StatusIndicatorStyleTokens, StatusIndicatorTokens, StructuredRowStyleTokens,
+    StructuredRowTokens,
+};
+
+#[derive(Debug)]
+struct OverstoryControlsStyleLibrary;
+
+/// Installs this crate's theme-aware default control styles.
+///
+/// The installation is idempotent. Defaults sit after Overstory's built-in
+/// control styles and before the application cascade installed with
+/// [`Ui::set_cascade`], so ordinary app rules remain authoritative.
+///
+/// Call this once while setting up a [`Ui`]:
+///
+/// ```
+/// use overstory::{TextResources, Ui};
+/// use overstory_controls::install_default_styles;
+///
+/// let mut ui = Ui::with_text_resources(&TextResources::empty());
+/// install_default_styles(&mut ui);
+/// ```
+pub fn install_default_styles(ui: &mut Ui) {
+    if ui.has_library_cascade::<OverstoryControlsStyleLibrary>() {
+        return;
+    }
+    let cascade = default_style_cascade(ui);
+    ui.set_library_cascade::<OverstoryControlsStyleLibrary>(cascade);
+}
+
+/// Removes this crate's installed default styles.
+///
+/// Returns `false` when [`install_default_styles`] has not been called or the
+/// styles were already removed.
+pub fn remove_default_styles(ui: &mut Ui) -> bool {
+    ui.remove_library_cascade::<OverstoryControlsStyleLibrary>()
+}
+
+/// Builds this crate's default style cascade using `ui`'s style vocabulary.
+///
+/// Most applications should use [`install_default_styles`]. This lower-level
+/// function is available for tools and design systems that need to inspect or
+/// compose the rules themselves.
+#[must_use]
+pub fn default_style_cascade(ui: &mut Ui) -> StyleCascade {
+    let status = ui.style_tokens::<StatusIndicatorStyleTokens>();
+    let row = ui.style_tokens::<StructuredRowStyleTokens>();
+    build_default_style_cascade(ui.properties(), status, row)
+}
+
+fn build_default_style_cascade(
+    properties: &BuiltInProperties,
+    status: StatusIndicatorTokens,
+    row: StructuredRowTokens,
+) -> StyleCascade {
+    let status_root = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .set(properties.font_size, 14.0_f64)
+        .build();
+    let status_marker = StyleBuilder::new()
+        .background_resource(properties, theme::TRACK_BG)
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .corner_radius(properties, 10.0)
+        .set(properties.layout_container, LayoutContainer::row())
+        .set(properties.layout_size, LayoutSize::logical(20.0, 20.0))
+        .set(properties.layout_alignment, centered_alignment())
+        .build();
+    let status_marker_label = StyleBuilder::new()
+        .set(properties.font_size, 12.0_f64)
+        .set(properties.font_weight, FontWeight::BOLD)
+        .build();
+    let status_label = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .set(properties.font_size, 14.0_f64)
+        .build();
+
+    let row_root = StyleBuilder::new()
+        .background_resource(properties, theme::CONTROL_BG)
+        .border_brush_resource(properties, theme::CONTROL_BORDER)
+        .border_width(properties, 1.0)
+        .corner_radius(properties, 12.0)
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .set(properties.font_size, 14.0_f64)
+        .build();
+    let comfortable_row = StyleBuilder::new()
+        .padding_xy(properties, 14.0, 12.0)
+        .build();
+    let compact_row = StyleBuilder::new()
+        .padding_xy(properties, 12.0, 9.0)
+        .build();
+    let row_primary = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .set(properties.font_size, 15.0_f64)
+        .set(properties.font_weight, FontWeight::BOLD)
+        .build();
+    let row_secondary = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_MUTED_FG)
+        .set(properties.font_size, 13.0_f64)
+        .build();
+    let row_metadata = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_MUTED_FG)
+        .set(properties.font_size, 12.0_f64)
+        .build();
+    let row_status = StyleBuilder::new()
+        .set(properties.font_size, 13.0_f64)
+        .build();
+
+    let mut builder = StyleCascadeBuilder::new()
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::type_tag(status.type_tag)),
+            status_root,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::type_tag(status.marker_type).with_class(status.marker)),
+            status_marker,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            text_class_selector(status.marker_label),
+            status_marker_label,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            text_class_selector(status.label),
+            status_label,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::type_tag(row.type_tag)),
+            row_root,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::type_tag(row.type_tag).with_pseudo(row.comfortable)),
+            comfortable_row,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::type_tag(row.type_tag).with_pseudo(row.compact)),
+            compact_row,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::class(row.primary)),
+            row_primary,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::class(row.secondary)),
+            row_secondary,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::class(row.metadata)),
+            row_metadata,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            Selector::single(SelectorStep::class(row.status)),
+            row_status,
+        );
+
+    for (pseudo, background) in [
+        (status.info, theme::ACCENT_BG),
+        (status.busy, theme::ACCENT_BG),
+        (status.success, theme::SUCCESS_BG),
+        (status.warning, theme::WARNING_BG),
+        (status.error, theme::ERROR_BG),
+    ] {
+        builder = builder.push_rule(
+            StyleOrigin::Base,
+            status_marker_selector(status, pseudo),
+            StyleBuilder::new()
+                .background_resource(properties, background)
+                .set_resource(properties.foreground, theme::ON_ACCENT_FG)
+                .build(),
+        );
+    }
+
+    builder.build()
+}
+
+fn centered_alignment() -> LayoutAlignment {
+    LayoutAlignment::new()
+        .justify_content(LayoutJustify::Center)
+        .align_items(LayoutAlign::Center)
+}
+
+fn text_class_selector(class: overstory::ClassId) -> Selector {
+    Selector::single(SelectorStep::type_tag(TYPE_TEXT).with_class(class))
+}
+
+fn status_marker_selector(
+    tokens: StatusIndicatorTokens,
+    pseudo: overstory::PseudoClassId,
+) -> Selector {
+    Selector::from([
+        SelectorStep::type_tag(tokens.type_tag).with_pseudo(pseudo),
+        SelectorStep::type_tag(tokens.marker_type).with_class(tokens.marker),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        StatusIndicator, StatusIndicatorState, StructuredRow, set_status_indicator_state,
+        status_indicator_marker,
+    };
+    use overstory::{TextResources, theme};
+
+    #[test]
+    fn installation_is_idempotent_and_removable() {
+        let mut ui = test_ui();
+
+        install_default_styles(&mut ui);
+        install_default_styles(&mut ui);
+        assert!(ui.has_library_cascade::<OverstoryControlsStyleLibrary>());
+        assert!(remove_default_styles(&mut ui));
+        assert!(!remove_default_styles(&mut ui));
+    }
+
+    #[test]
+    fn semantic_markers_and_rows_resolve_theme_aware_defaults() {
+        let mut ui = test_ui();
+        install_default_styles(&mut ui);
+        let root = ui.root();
+        let indicator = ui.append(root, StatusIndicator::warning("Storage is nearly full"));
+        let marker =
+            status_indicator_marker(&ui, indicator).expect("indicator should retain a marker");
+        let background = ui.properties().surface.background;
+
+        assert_eq!(
+            ui.resolved_value(marker, background).as_ref(),
+            ui.theme()
+                .get::<Option<overstory::Brush>>(theme::WARNING_BG),
+        );
+
+        assert!(set_status_indicator_state(
+            &mut ui,
+            indicator,
+            StatusIndicatorState::Error,
+        ));
+        assert_eq!(
+            ui.resolved_value(marker, background).as_ref(),
+            ui.theme().get::<Option<overstory::Brush>>(theme::ERROR_BG),
+        );
+
+        let row = ui.append(root, StructuredRow::new());
+        assert_eq!(
+            ui.resolved_value(row, background).as_ref(),
+            ui.theme()
+                .get::<Option<overstory::Brush>>(theme::CONTROL_BG),
+        );
+    }
+
+    fn test_ui() -> Ui {
+        let mut ui = Ui::with_text_resources(&TextResources::empty());
+        ui.set_theme(theme::default_theme());
+        ui
+    }
+}
