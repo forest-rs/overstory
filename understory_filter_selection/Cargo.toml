@@ -1,0 +1,15 @@
+[package]
+name = "understory_filter_selection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic keyed multi-selection mechanics for filter controls."
+publish = false
+
+[features]
+default = []
+
+[lints]
+workspace = true

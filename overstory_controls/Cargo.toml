@@ -14,6 +14,7 @@ std = ["overstory/std"]
 
 [dependencies]
 overstory.workspace = true
+understory_filter_selection.workspace = true
 
 [lints]
 workspace = true

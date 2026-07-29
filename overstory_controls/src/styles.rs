@@ -3,16 +3,21 @@
 
 //! Theme-aware default presentation for this crate's controls.
 
-use overstory::pseudos::{PSEUDO_DISABLED, PSEUDO_FOCUS_VISIBLE, PSEUDO_HOVER, PSEUDO_PRESSED};
+use overstory::pseudos::{
+    PSEUDO_CHECKED, PSEUDO_DISABLED, PSEUDO_FOCUS_VISIBLE, PSEUDO_HOVER, PSEUDO_PRESSED,
+};
 use overstory::{
     BuiltInProperties, FontWeight, LayoutAlign, LayoutAlignment, LayoutContainer, LayoutJustify,
-    LayoutSize, Selector, SelectorStep, StyleBuilder, StyleCascade, StyleCascadeBuilder,
-    StyleOrigin, SurfaceStyleExt, TYPE_BUTTON, TYPE_TEXT, Ui, theme,
+    LayoutSize, LayoutSpacing, PART_CHECK_BOX_BOX, PART_CHECK_BOX_LABEL, PART_CHECK_BOX_MARK,
+    PartTag, PseudoClassId, Selector, SelectorStep, StyleBuilder, StyleCascade,
+    StyleCascadeBuilder, StyleOrigin, SurfaceStyleExt, TYPE_BUTTON, TYPE_CHECK_BOX, TYPE_TEXT, Ui,
+    theme,
 };
 
 use crate::{
-    ActionChipStyleTokens, ActionChipTokens, StatusIndicatorStyleTokens, StatusIndicatorTokens,
-    StructuredRowStyleTokens, StructuredRowTokens,
+    ActionChipStyleTokens, ActionChipTokens, FilterChipGroupStyleTokens, FilterChipGroupTokens,
+    StatusIndicatorStyleTokens, StatusIndicatorTokens, StructuredRowStyleTokens,
+    StructuredRowTokens,
 };
 
 #[derive(Debug)]
@@ -57,14 +62,16 @@ pub fn remove_default_styles(ui: &mut Ui) -> bool {
 #[must_use]
 pub fn default_style_cascade(ui: &mut Ui) -> StyleCascade {
     let action_chip = ui.style_tokens::<ActionChipStyleTokens>();
+    let filter_chip = ui.style_tokens::<FilterChipGroupStyleTokens>();
     let status = ui.style_tokens::<StatusIndicatorStyleTokens>();
     let row = ui.style_tokens::<StructuredRowStyleTokens>();
-    build_default_style_cascade(ui.properties(), action_chip, status, row)
+    build_default_style_cascade(ui.properties(), action_chip, filter_chip, status, row)
 }
 
 fn build_default_style_cascade(
     properties: &BuiltInProperties,
     action_chip: ActionChipTokens,
+    filter_chip: FilterChipGroupTokens,
     status: StatusIndicatorTokens,
     row: StructuredRowTokens,
 ) -> StyleCascade {
@@ -94,6 +101,72 @@ fn build_default_style_cascade(
     let action_chip_disabled = StyleBuilder::new()
         .background_resource(properties, theme::TRACK_BG)
         .border_brush_resource(properties, theme::CONTROL_BORDER)
+        .set_resource(properties.foreground, theme::ON_SURFACE_MUTED_FG)
+        .build();
+
+    let filter_chip_idle = StyleBuilder::new()
+        .background_resource(properties, theme::CONTROL_BG)
+        .border_brush_resource(properties, theme::CONTROL_BORDER)
+        .border_width(properties, 1.0)
+        .corner_radius(properties, 16.0)
+        .padding_xy(properties, 12.0, 7.0)
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .set(properties.font_size, 13.0_f64)
+        .set(properties.font_weight, FontWeight::BOLD)
+        .set(properties.layout_container, LayoutContainer::row())
+        .set(properties.layout_spacing, LayoutSpacing::gap(6.0))
+        .set(
+            properties.layout_alignment,
+            LayoutAlignment::new().align_items(LayoutAlign::Center),
+        )
+        .build();
+    let filter_chip_hover = StyleBuilder::new()
+        .background_resource(properties, theme::CONTROL_HOVER_BG)
+        .border_brush_resource(properties, theme::CONTROL_HOVER_BORDER)
+        .build();
+    let filter_chip_checked = StyleBuilder::new()
+        .background_resource(properties, theme::ACCENT_BG)
+        .border_brush_resource(properties, theme::ACCENT_BG)
+        .set_resource(properties.foreground, theme::ON_ACCENT_FG)
+        .build();
+    let filter_chip_checked_hover = StyleBuilder::new()
+        .background_resource(properties, theme::ACCENT_PRESSED_BG)
+        .border_brush_resource(properties, theme::ACCENT_PRESSED_BG)
+        .build();
+    let filter_chip_focused = StyleBuilder::new()
+        .border_brush_resource(properties, theme::FOCUS_RING_BORDER)
+        .border_width(properties, 2.0)
+        .build();
+    let filter_chip_disabled = StyleBuilder::new()
+        .background_resource(properties, theme::TRACK_BG)
+        .border_brush_resource(properties, theme::CONTROL_BORDER)
+        .set_resource(properties.foreground, theme::ON_SURFACE_MUTED_FG)
+        .build();
+    let filter_chip_box = StyleBuilder::new()
+        .background_resource(properties, theme::CONTROL_BG)
+        .border_brush_resource(properties, theme::CONTROL_BORDER)
+        .border_width(properties, 1.0)
+        .corner_radius(properties, 8.0)
+        .set(properties.layout_size, LayoutSize::logical(16.0, 16.0))
+        .build();
+    let filter_chip_box_checked = StyleBuilder::new()
+        .background_resource(properties, theme::CONTROL_BG)
+        .border_brush_resource(properties, theme::CONTROL_BG)
+        .build();
+    let filter_chip_mark = StyleBuilder::new()
+        .set(properties.font_size, 11.0_f64)
+        .set(properties.font_weight, FontWeight::BOLD)
+        .build();
+    let filter_chip_mark_checked = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .build();
+    let filter_chip_label = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_SURFACE_FG)
+        .build();
+    let filter_chip_label_checked = StyleBuilder::new()
+        .set_resource(properties.foreground, theme::ON_ACCENT_FG)
+        .build();
+    let filter_chip_label_disabled = StyleBuilder::new()
         .set_resource(properties.foreground, theme::ON_SURFACE_MUTED_FG)
         .build();
 
@@ -177,6 +250,81 @@ fn build_default_style_cascade(
         )
         .push_rule(
             StyleOrigin::Base,
+            filter_chip_selector(filter_chip, &[]),
+            filter_chip_idle,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_selector(filter_chip, &[PSEUDO_HOVER]),
+            filter_chip_hover,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_selector(filter_chip, &[PSEUDO_CHECKED]),
+            filter_chip_checked,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_selector(filter_chip, &[PSEUDO_CHECKED, PSEUDO_HOVER]),
+            filter_chip_checked_hover,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_selector(filter_chip, &[PSEUDO_FOCUS_VISIBLE]),
+            filter_chip_focused,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_selector(filter_chip, &[PSEUDO_DISABLED]),
+            filter_chip_disabled,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_part_selector(filter_chip, &[], PART_CHECK_BOX_BOX),
+            filter_chip_box,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_part_selector(filter_chip, &[PSEUDO_CHECKED], PART_CHECK_BOX_BOX),
+            filter_chip_box_checked,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_nested_part_selector(
+                filter_chip,
+                &[],
+                PART_CHECK_BOX_BOX,
+                PART_CHECK_BOX_MARK,
+            ),
+            filter_chip_mark,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_nested_part_selector(
+                filter_chip,
+                &[PSEUDO_CHECKED],
+                PART_CHECK_BOX_BOX,
+                PART_CHECK_BOX_MARK,
+            ),
+            filter_chip_mark_checked,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_part_selector(filter_chip, &[], PART_CHECK_BOX_LABEL),
+            filter_chip_label,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_part_selector(filter_chip, &[PSEUDO_CHECKED], PART_CHECK_BOX_LABEL),
+            filter_chip_label_checked,
+        )
+        .push_rule(
+            StyleOrigin::Base,
+            filter_chip_part_selector(filter_chip, &[PSEUDO_DISABLED], PART_CHECK_BOX_LABEL),
+            filter_chip_label_disabled,
+        )
+        .push_rule(
+            StyleOrigin::Base,
             Selector::single(SelectorStep::type_tag(status.type_tag)),
             status_root,
         )
@@ -251,15 +399,49 @@ fn build_default_style_cascade(
     builder.build()
 }
 
-fn action_chip_selector(
-    tokens: ActionChipTokens,
-    pseudo: Option<overstory::PseudoClassId>,
-) -> Selector {
+fn action_chip_selector(tokens: ActionChipTokens, pseudo: Option<PseudoClassId>) -> Selector {
     let mut step = SelectorStep::type_tag(TYPE_BUTTON).with_class(tokens.class);
     if let Some(pseudo) = pseudo {
         step = step.with_pseudo(pseudo);
     }
     Selector::single(step)
+}
+
+fn filter_chip_selector(tokens: FilterChipGroupTokens, pseudos: &[PseudoClassId]) -> Selector {
+    let mut step = SelectorStep::type_tag(TYPE_CHECK_BOX).with_class(tokens.chip);
+    for pseudo in pseudos {
+        step = step.with_pseudo(*pseudo);
+    }
+    Selector::single(step)
+}
+
+fn filter_chip_part_selector(
+    tokens: FilterChipGroupTokens,
+    pseudos: &[PseudoClassId],
+    part: PartTag,
+) -> Selector {
+    let mut owner = SelectorStep::type_tag(TYPE_CHECK_BOX).with_class(tokens.chip);
+    for pseudo in pseudos {
+        owner = owner.with_pseudo(*pseudo);
+    }
+    Selector::from([owner, SelectorStep::part_tag(part)])
+}
+
+fn filter_chip_nested_part_selector(
+    tokens: FilterChipGroupTokens,
+    pseudos: &[PseudoClassId],
+    parent: PartTag,
+    child: PartTag,
+) -> Selector {
+    let mut owner = SelectorStep::type_tag(TYPE_CHECK_BOX).with_class(tokens.chip);
+    for pseudo in pseudos {
+        owner = owner.with_pseudo(*pseudo);
+    }
+    Selector::from([
+        owner,
+        SelectorStep::part_tag(parent),
+        SelectorStep::part_tag(child),
+    ])
 }
 
 fn centered_alignment() -> LayoutAlignment {
@@ -272,10 +454,7 @@ fn text_class_selector(class: overstory::ClassId) -> Selector {
     Selector::single(SelectorStep::type_tag(TYPE_TEXT).with_class(class))
 }
 
-fn status_marker_selector(
-    tokens: StatusIndicatorTokens,
-    pseudo: overstory::PseudoClassId,
-) -> Selector {
+fn status_marker_selector(tokens: StatusIndicatorTokens, pseudo: PseudoClassId) -> Selector {
     Selector::from([
         SelectorStep::type_tag(tokens.type_tag).with_pseudo(pseudo),
         SelectorStep::type_tag(tokens.marker_type).with_class(tokens.marker),
@@ -286,8 +465,8 @@ fn status_marker_selector(
 mod tests {
     use super::*;
     use crate::{
-        ActionChip, StatusIndicator, StatusIndicatorState, StructuredRow,
-        set_status_indicator_state, status_indicator_marker,
+        ActionChip, FilterChipGroup, FilterChipOption, StatusIndicator, StatusIndicatorState,
+        StructuredRow, filter_chip, set_status_indicator_state, status_indicator_marker,
     };
     use overstory::{TextResources, theme};
 
@@ -344,6 +523,34 @@ mod tests {
         assert_eq!(
             ui.resolved_value(chip, ui.properties().surface.padding_widths.left),
             Some(14.0),
+        );
+
+        let filters = ui.append(
+            root,
+            FilterChipGroup::new("Filter by area")
+                .option(FilterChipOption::new("backend", "Backend").selected(true)),
+        );
+        let backend = filter_chip(&ui, filters, "backend").expect("filter chip should be retained");
+        let mark = ui
+            .slot(backend, overstory::SLOT_CHECK_BOX_MARK)
+            .expect("filter chip should retain the canonical check mark");
+        assert_eq!(
+            ui.resolved_value(backend, background).as_ref(),
+            ui.theme().get::<Option<overstory::Brush>>(theme::ACCENT_BG),
+        );
+        assert_eq!(
+            ui.resolved_value(backend, ui.properties().surface.padding_widths.left),
+            Some(12.0),
+        );
+        assert_eq!(
+            ui.resolved_value(mark, ui.properties().foreground).as_ref(),
+            ui.theme().get::<overstory::Brush>(theme::ON_SURFACE_FG),
+        );
+
+        ui.set_theme(theme::light_theme());
+        assert_eq!(
+            ui.resolved_value(mark, ui.properties().foreground).as_ref(),
+            ui.theme().get::<overstory::Brush>(theme::ON_SURFACE_FG),
         );
     }
 

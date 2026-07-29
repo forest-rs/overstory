@@ -2279,6 +2279,7 @@ name = "overstory_controls"
 version = "0.0.1"
 dependencies = [
  "overstory",
+ "understory_filter_selection",
 ]
 
 [[package]]
@@ -3716,6 +3717,10 @@ source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4
 dependencies = [
  "kurbo",
 ]
+
+[[package]]
+name = "understory_filter_selection"
+version = "0.0.1"
 
 [[package]]
 name = "understory_focus"
