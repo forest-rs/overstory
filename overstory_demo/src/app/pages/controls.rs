@@ -52,6 +52,48 @@ impl View for ControlsPage {
                          without changing control behavior.",
                     ));
                 });
+
+                row.demo_responsive_card("STRUCTURED ROWS", PAGE_CARD_WIDTH, |card| {
+                    card.with_child(StructuredRow::new(), |row| {
+                        row.leading(|leading| {
+                            leading.add(StatusIndicator::in_progress("Running"));
+                        });
+                        row.primary(|primary| {
+                            primary.add(control_label("Build release artifacts"));
+                        });
+                        row.secondary(|secondary| {
+                            secondary.add(caption("linux-x64 · 18 of 24 packages"));
+                        });
+                        row.metadata(|metadata| {
+                            metadata.add(caption("2m 14s"));
+                        });
+                        row.trailing(|trailing| {
+                            trailing.add(Button::new("Details").font_size(13.0));
+                        });
+                    });
+
+                    card.with_child(
+                        StructuredRow::new().density(StructuredRowDensity::Compact),
+                        |row| {
+                            row.primary(|primary| {
+                                primary.add(control_label("Cache"));
+                            });
+                            row.secondary(|secondary| {
+                                secondary.add(caption("Shared build cache"));
+                            });
+                            row.status(|status| {
+                                status.add(StatusIndicator::success("Healthy"));
+                            });
+                            row.metadata(|metadata| {
+                                metadata.add(caption("84% hit"));
+                            });
+                        },
+                    );
+                    card.add(caption(
+                        "Each region accepts ordinary retained content; the row owns only stable \
+                         structure and density.",
+                    ));
+                });
             },
         );
     }

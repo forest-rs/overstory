@@ -34,7 +34,8 @@ use overstory::{
 };
 use overstory_controls::{
     StatusIndicator, StatusIndicatorState, StatusIndicatorStyleTokens, StatusIndicatorTokens,
-    set_status_indicator_state, set_status_indicator_text, status_indicator_state,
+    StructuredRow, StructuredRowChildUiExt, StructuredRowDensity, set_status_indicator_state,
+    set_status_indicator_text, status_indicator_state,
 };
 use overstory_svg::{HitParams, SvgElementTree, SvgImportOptions};
 use peniko::kurbo::{Point, Vec2};

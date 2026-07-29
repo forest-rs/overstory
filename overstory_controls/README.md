@@ -22,3 +22,21 @@ let mut ui = Ui::with_text_resources(&TextResources::empty());
 let root = ui.root();
 let _status = ui.append(root, StatusIndicator::in_progress("Indexing workspace"));
 ```
+
+Compound controls use scoped semantic-region authoring:
+
+```rust
+use overstory::{Text, TextResources, Ui};
+use overstory_controls::{StructuredRow, StructuredRowChildUiExt};
+
+let mut ui = Ui::with_text_resources(&TextResources::empty());
+let root = ui.root();
+ui.with_child(root, StructuredRow::new(), |row| {
+    row.primary(|primary| {
+        primary.add(Text::new("Build documentation"));
+    });
+    row.metadata(|metadata| {
+        metadata.add(Text::new("2 min"));
+    });
+});
+```
