@@ -1,4 +1,5 @@
 use kurbo::{Point, Size};
+use overstory_controls::{StructuredRowRegion, StructuredRowStyleTokens, structured_row_region};
 use understory_property::DependencyObjectExt;
 
 use super::pages::show_demo_page;
@@ -352,7 +353,7 @@ fn gallery_pages_stay_inside_initial_window_width() {
 }
 
 #[test]
-fn rich_controls_page_exercises_live_status_state() {
+fn rich_controls_page_exercises_external_controls() {
     let mut ui = build_ui();
     let stage = stage_element(&ui);
     show_demo_page(&mut ui, stage, DemoPage::Controls);
@@ -374,6 +375,23 @@ fn rich_controls_page_exercises_live_status_state() {
     assert_eq!(
         status_indicator_state(&ui, indicator),
         Some(StatusIndicatorState::Success),
+    );
+
+    let row_tokens = ui.style_tokens::<StructuredRowStyleTokens>();
+    let row = find_by_type(&ui, stage, row_tokens.type_tag)
+        .expect("rich controls page should contain a structured row");
+    let primary = structured_row_region(&ui, row, StructuredRowRegion::Primary)
+        .expect("structured row should expose its primary region");
+    let trailing = structured_row_region(&ui, row, StructuredRowRegion::Trailing)
+        .expect("structured row should expose its trailing region");
+    assert!(subtree_contains_text_fragment(
+        &ui,
+        primary,
+        "Build release artifacts",
+    ));
+    assert!(
+        find_by_type(&ui, trailing, TYPE_BUTTON).is_some(),
+        "trailing actions should remain ordinary retained controls",
     );
 }
 

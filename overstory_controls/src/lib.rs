@@ -29,18 +29,24 @@
 extern crate alloc;
 
 mod status_indicator;
+mod structured_row;
 
 pub use status_indicator::{
     StatusAnnouncement, StatusIndicator, StatusIndicatorState, StatusIndicatorStyleTokens,
     StatusIndicatorTokens, set_status_indicator_state, set_status_indicator_text,
     status_indicator_label, status_indicator_state, status_indicator_text,
 };
+pub use structured_row::{
+    StructuredRow, StructuredRowChildUiExt, StructuredRowDensity, StructuredRowRegion,
+    StructuredRowStyleTokens, StructuredRowTokens, structured_row_region,
+};
 
 /// Common imports for authoring UIs with this crate's controls.
 pub mod prelude {
     pub use crate::{
-        StatusAnnouncement, StatusIndicator, StatusIndicatorState, set_status_indicator_state,
-        set_status_indicator_text, status_indicator_label, status_indicator_state,
-        status_indicator_text,
+        StatusAnnouncement, StatusIndicator, StatusIndicatorState, StructuredRow,
+        StructuredRowChildUiExt, StructuredRowDensity, StructuredRowRegion,
+        set_status_indicator_state, set_status_indicator_text, status_indicator_label,
+        status_indicator_state, status_indicator_text, structured_row_region,
     };
 }
