@@ -94,7 +94,7 @@ fn clean_compute_layout_skips_widget_layout_work() {
         count: Rc<Cell<u32>>,
     }
 
-    impl crate::Widget for LayoutProbe {
+    impl Widget for LayoutProbe {
         fn realize_elements(
             &mut self,
             _ctx: &mut crate::ElementRealizeContext<'_>,
@@ -144,7 +144,7 @@ fn layout_stabilization_exhaustion_preserves_layout_work() {
     #[derive(Debug)]
     struct OscillatingLayout;
 
-    impl crate::Widget for OscillatingLayout {
+    impl Widget for OscillatingLayout {
         fn arrange(&mut self, _ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
             crate::ArrangeResult::LAYOUT_CHANGED
         }

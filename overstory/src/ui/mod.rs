@@ -61,7 +61,7 @@ use crate::text::{TextEngine, TextLayoutCacheStats, TextResources};
 use crate::timeline_properties::TimelinePropertyRegistry;
 use crate::timeline_runtime::TimelineRuntime;
 use crate::timer_runtime::TimerRuntime;
-use crate::widget::RootWidget;
+use crate::widget::{RootWidget, Widget};
 
 mod bindings;
 mod context_menus;
@@ -421,6 +421,26 @@ impl Ui {
             self.inspection_changes.record_tree_update(id);
         }
         self.elements.get_mut(id)
+    }
+
+    /// Returns typed widget state for an element.
+    ///
+    /// This is an authoring primitive for external control crates. Application
+    /// code should normally prefer the control's semantic query functions over
+    /// depending on its retained widget type directly.
+    #[must_use]
+    pub fn widget_state<T: Widget>(&self, id: ElementId) -> Option<&T> {
+        self.get(id)?.widget()?.downcast_ref::<T>()
+    }
+
+    /// Returns mutable typed widget state for an element.
+    ///
+    /// This is an authoring primitive for external control crates. Application
+    /// code should normally prefer the control's semantic mutation functions,
+    /// which can preserve the control's invariants and notifications.
+    #[must_use]
+    pub fn widget_state_mut<T: Widget>(&mut self, id: ElementId) -> Option<&mut T> {
+        self.get_mut(id)?.widget_mut()?.downcast_mut::<T>()
     }
 
     /// Marks every channel in `set` dirty for `id` in the tracker.
