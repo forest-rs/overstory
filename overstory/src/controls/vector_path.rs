@@ -14,6 +14,10 @@
 //!   path presentation/lowering path shared and styleable.
 //! - Add source metadata, path hit testing, and shape-specific accessibility
 //!   only after repeated importer/control needs make those boundaries clear.
+//!
+//! `VectorPath` is currently a passive drawing leaf. Attach interaction to an
+//! owning control or viewport and perform geometry-aware picking there; the
+//! path's layout rectangle does not participate in pointer hit testing.
 
 use alloc::boxed::Box;
 
@@ -140,6 +144,10 @@ impl Widget for VectorPathWidget {
         node.set_hidden();
     }
 
+    fn is_hit_test_visible(&self, _element: &Element) -> bool {
+        false
+    }
+
     fn present(
         &self,
         _element: &Element,
@@ -154,8 +162,9 @@ impl Widget for VectorPathWidget {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Panel;
     use imaging::record::{Command, Draw, Scene};
-    use kurbo::Size;
+    use kurbo::{Point, Size};
     use peniko::Color;
 
     #[test]
@@ -187,5 +196,30 @@ mod tests {
             matches!(scene.draw_op(*id), Draw::Fill { .. })
         });
         assert!(saw_fill, "vector path should emit a fill draw");
+    }
+
+    #[test]
+    fn vector_path_does_not_mask_its_interactive_owner() {
+        let mut ui = Ui::new();
+        let root = ui.root();
+        ui.set_layout(root, Layout::new().logical_size(20.0, 20.0));
+        let owner = ui.append(
+            root,
+            Panel::new().layout(Layout::new().logical_size(20.0, 20.0)),
+        );
+
+        let mut path = kurbo::BezPath::new();
+        path.move_to((0.0, 0.0));
+        path.line_to((20.0, 20.0));
+        ui.append(
+            owner,
+            VectorPath::new(path)
+                .stroke(PathStroke::new(Color::WHITE, 2.0))
+                .layout(Layout::new().logical_size(20.0, 20.0)),
+        );
+
+        ui.compute_layout(Size::new(20.0, 20.0));
+
+        assert_eq!(ui.hit_test(Point::new(10.0, 10.0)), Some(owner));
     }
 }
