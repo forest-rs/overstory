@@ -370,6 +370,42 @@ fn element_endpoint_supports_app_element_bind_map() {
 }
 
 #[test]
+fn chained_bindings_propagate_through_properties_without_invalidation_channels() {
+    use understory_property::PropertyMetadataBuilder;
+
+    let mut ui = Ui::new();
+    let signal = ui.registry_mut().register(
+        "Test.BindingSignal",
+        PropertyMetadataBuilder::new(0_u32).build(),
+    );
+    let root = ui.root();
+    let first = ui.insert_child(root);
+    let second = ui.insert_child(root);
+    let third = ui.insert_child(root);
+
+    ui.set_local(first, signal, 1);
+    ui.bind(
+        Ui::element_endpoint(first, signal),
+        Ui::element_endpoint(second, signal),
+    )
+    .expect("first binding registers");
+    ui.bind(
+        Ui::element_endpoint(second, signal),
+        Ui::element_endpoint(third, signal),
+    )
+    .expect("second binding registers");
+    ui.flush_bindings();
+    assert_eq!(ui.get(third).unwrap().get_local_value(signal), Some(&1));
+
+    ui.set_local(first, signal, 9);
+    let report = ui.flush_bindings();
+
+    assert_eq!(report.forward().evaluated_bindings(), 2);
+    assert_eq!(ui.get(second).unwrap().get_local_value(signal), Some(&9));
+    assert_eq!(ui.get(third).unwrap().get_local_value(signal), Some(&9));
+}
+
+#[test]
 fn flush_bindings_respects_local_precedence() {
     // If the target has a user `Local` value, the binding's
     // `TemplateBinding` write should be shadowed — `Local` outranks

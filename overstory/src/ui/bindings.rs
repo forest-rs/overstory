@@ -494,11 +494,12 @@ impl BindingHost<BindingOwner, LocalValueSource> for Ui {
                 if refresh == TemplateRefreshPolicy::DoNotRefreshTemplate {
                     self.binding_retemplates.push(id);
                 }
-                if channels.is_empty() {
-                    BindingWrite::unchanged()
-                } else {
-                    BindingWrite::changed(channels)
-                }
+                // Erased property writes conservatively report the property's
+                // full channel set because the store cannot compare typed old
+                // and new values. A successful write is therefore changed even
+                // when the property has no invalidation channels; otherwise an
+                // ordinary A -> B -> C binding chain would stop at B.
+                BindingWrite::changed(channels)
             }
             BindingOwner::LocalState(id) => {
                 if self.binding_sources.set_local_erased(id, value) {
