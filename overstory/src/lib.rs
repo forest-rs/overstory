@@ -257,8 +257,8 @@ pub use controls::viewport::{TYPE_VIEWPORT, Viewport};
 pub use controls::zstack::{StackAlignment, TYPE_ZSTACK, ZStack};
 pub use cursor_icon::CursorIcon;
 pub use diagnostics::{
-    ChannelMarkStats, LayoutOutcome, LayoutStabilizationCause, LayoutStabilizationPhase,
-    UiFrameStats, UiFrameTimings, UiRendererTimings,
+    BindingWorkStats, ChannelMarkStats, LayoutOutcome, LayoutStabilizationCause,
+    LayoutStabilizationPhase, UiFrameStats, UiFrameTimings, UiRendererTimings,
 };
 pub use element::{Element, ElementId};
 pub use element_ref::{ElementRef, ElementRefSpecExt, ReferencedSpec};

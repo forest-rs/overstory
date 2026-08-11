@@ -468,6 +468,13 @@ fn try_flush_bindings_reports_type_mismatch() {
         error.error(),
         BindingError::SourceTypeMismatch { .. }
     ));
+
+    let stats = ui.frame_stats().binding_work;
+    assert_eq!(stats.drains, 1);
+    assert_eq!(stats.successful_drains, 0);
+    assert_eq!(stats.failed_drains, 1);
+    assert_eq!(stats.forward_evaluated, 0);
+    assert_eq!(stats.forward_changed, 0);
 }
 
 #[test]
@@ -533,6 +540,48 @@ fn local_state_binding_updates_element_text() {
 }
 
 #[test]
+fn automatic_binding_drains_are_recorded_in_frame_stats() {
+    use crate::{BindingSpecExt, Text, ValueBinding};
+    use alloc::format;
+
+    let mut ui = Ui::new();
+    let source = ui.local_state(2_u32);
+    let root = ui.root();
+    let first = ui.append(
+        root,
+        Text::new("").bind_text(source.map(|value| format!("{value}"))),
+    );
+    let text = ui.properties().text;
+    let second = ui.append(
+        root,
+        Text::new("").bind_text(
+            ValueBinding::from_endpoint(Ui::element_endpoint(first, text))
+                .map(|value| format!("derived {value}")),
+        ),
+    );
+    ui.compute_layout(Size::new(200.0, 80.0));
+    assert_eq!(
+        ui.resolve_value_for(ui.get(second).unwrap(), text),
+        "derived 2"
+    );
+    ui.reset_frame_stats();
+
+    assert!(source.set(&mut ui, 7));
+    ui.compute_layout(Size::new(200.0, 80.0));
+
+    let stats = ui.frame_stats().binding_work;
+    assert!(stats.drains >= 1);
+    assert_eq!(stats.failed_drains, 0);
+    assert_eq!(stats.forward_evaluated, 2);
+    assert_eq!(stats.forward_changed, 2);
+    assert_eq!(stats.forward_skipped_missing_source, 0);
+    assert_eq!(
+        ui.resolve_value_for(ui.get(second).unwrap(), text),
+        "derived 7"
+    );
+}
+
+#[test]
 fn two_way_binding_writes_control_changes_back_to_local_state() {
     let mut ui = Ui::new();
     let amount = ui.local_state(0.25_f64);
@@ -547,12 +596,21 @@ fn two_way_binding_writes_control_changes_back_to_local_state() {
             .and_then(|element| element.get_local_value(value)),
         Some(&0.25),
     );
+    ui.reset_frame_stats();
 
     ui.set_local(target, value, 0.75);
     let report = ui.flush_bindings();
 
     assert_eq!(report.reverse_writes(), 1);
     assert_eq!(amount.get(&ui), Some(0.75));
+    let stats = ui.frame_stats().binding_work;
+    assert_eq!(stats.drains, 1);
+    assert_eq!(stats.successful_drains, 1);
+    assert_eq!(stats.failed_drains, 0);
+    assert_eq!(stats.reverse_evaluated, 1);
+    assert_eq!(stats.reverse_changed, 1);
+    assert_eq!(stats.reverse_skipped_missing_target, 0);
+    assert_eq!(stats.reverse_rejected, 0);
 }
 
 #[test]

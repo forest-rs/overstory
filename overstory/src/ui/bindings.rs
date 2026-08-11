@@ -444,6 +444,10 @@ impl Ui {
         for owner in core::mem::take(&mut self.binding_retemplates) {
             self.retemplate_if_needed(owner);
         }
+        match &result {
+            Ok(report) => self.frame_stats.binding_work.record(report, false),
+            Err(error) => self.frame_stats.binding_work.record(error.report(), true),
+        }
         result.map_err(Box::new)
     }
 

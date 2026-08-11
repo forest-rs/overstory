@@ -13,6 +13,7 @@ use crate::channels::{ARRANGE, BINDING, COMPOSE, GEOMETRY, LAYOUT, PAINT, STYLE,
 use crate::element::ElementId;
 use crate::text::TextLayoutCacheStats;
 use frameclock::{FrameDemand, FrameTimingSummary};
+use understory_property_binding::TwoWayReport;
 
 /// Outcome of one bounded layout-stabilization attempt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -118,6 +119,55 @@ impl ChannelMarkStats {
     }
 }
 
+/// Binding evaluations and writes observed while driving one UI frame.
+///
+/// Counts accumulate across every binding drain since
+/// [`Ui::reset_frame_stats`](crate::Ui::reset_frame_stats), including drains
+/// run automatically by layout and paint. A failed drain still records work
+/// completed before the error because binding writes are not rolled back.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BindingWorkStats {
+    /// Number of binding drain calls.
+    pub drains: usize,
+    /// Number of drains that completed without a binding evaluation error.
+    pub successful_drains: usize,
+    /// Number of drains that stopped on a binding evaluation error.
+    pub failed_drains: usize,
+    /// Forward binding evaluators that ran.
+    pub forward_evaluated: usize,
+    /// Forward target writes that changed observable values.
+    pub forward_changed: usize,
+    /// Forward evaluations skipped because their source was missing.
+    pub forward_skipped_missing_source: usize,
+    /// Reverse write-back evaluators that ran.
+    pub reverse_evaluated: usize,
+    /// Reverse writes that changed observable values.
+    pub reverse_changed: usize,
+    /// Reverse writes skipped because their target was missing.
+    pub reverse_skipped_missing_target: usize,
+    /// Reverse writes rejected by conversion or target type checks.
+    pub reverse_rejected: usize,
+}
+
+impl BindingWorkStats {
+    pub(crate) fn record<K>(&mut self, report: &TwoWayReport<K>, failed: bool) {
+        self.drains += 1;
+        if failed {
+            self.failed_drains += 1;
+        } else {
+            self.successful_drains += 1;
+        }
+        let forward = report.forward();
+        self.forward_evaluated += forward.evaluated_bindings();
+        self.forward_changed += forward.changed_bindings();
+        self.forward_skipped_missing_source += forward.skipped_missing_source();
+        self.reverse_evaluated += report.reverse_writes();
+        self.reverse_changed += report.reverse_changed();
+        self.reverse_skipped_missing_target += report.reverse_skipped_missing_target();
+        self.reverse_rejected += report.reverse_rejected();
+    }
+}
+
 /// Counters collected while driving one UI frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct UiFrameStats {
@@ -151,6 +201,8 @@ pub struct UiFrameStats {
     pub elements: usize,
     /// Invalidation-channel marks observed since the last reset.
     pub channel_marks: ChannelMarkStats,
+    /// Binding drains, evaluations, writes, skips, and rejections.
+    pub binding_work: BindingWorkStats,
     /// Roots drained from the `STYLE` channel.
     pub style_roots: usize,
     /// Elements whose selector match state was recomputed.
