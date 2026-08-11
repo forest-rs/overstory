@@ -18,6 +18,8 @@
 //! `VectorPath` is currently a passive drawing leaf. Attach interaction to an
 //! owning control or viewport and perform geometry-aware picking there; the
 //! path's layout rectangle does not participate in pointer hit testing.
+//! Update retained drawing intent with [`Ui::set_vector_path_primitive`]; the
+//! element's identity, layout, and place in the retained tree remain stable.
 
 use alloc::boxed::Box;
 
@@ -159,6 +161,35 @@ impl Widget for VectorPathWidget {
     }
 }
 
+impl Ui {
+    /// Replaces the resolved drawing intent for a retained [`VectorPath`].
+    ///
+    /// The element's identity, layout, classes, and retained-tree position are
+    /// preserved. A changed primitive marks only the paint pipeline; vector
+    /// paths are passive drawing leaves, so their path outline does not define
+    /// layout or hit-test geometry.
+    ///
+    /// Returns `true` when `id` names a live `VectorPath` and its primitive
+    /// changed. Returns `false` for an identical primitive, a stale id, or an
+    /// element of another widget type.
+    pub fn set_vector_path_primitive(&mut self, id: ElementId, primitive: PathPrimitive) -> bool {
+        let changed = {
+            let Some(widget) = self.widget_state_mut::<VectorPathWidget>(id) else {
+                return false;
+            };
+            if widget.primitive == primitive {
+                return false;
+            }
+            widget.primitive = primitive;
+            true
+        };
+        if changed {
+            self.mark_channels(id, crate::channels::PAINT.into_set());
+        }
+        changed
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,5 +252,57 @@ mod tests {
         ui.compute_layout(Size::new(20.0, 20.0));
 
         assert_eq!(ui.hit_test(Point::new(10.0, 10.0)), Some(owner));
+    }
+
+    #[test]
+    fn vector_path_primitive_updates_in_place_and_suppresses_no_ops() {
+        let mut ui = Ui::new();
+        let root = ui.root();
+        ui.set_layout(root, Layout::new().logical_size(20.0, 20.0));
+        let initial = PathPrimitive::new(line_path((1.0, 1.0), (5.0, 5.0)))
+            .stroke(PathStroke::new(Color::WHITE, 1.0));
+        let path = ui.append(
+            root,
+            VectorPath::from_primitive(initial).layout(Layout::new().logical_size(20.0, 20.0)),
+        );
+        ui.compute_layout(Size::new(20.0, 20.0));
+        ui.reset_frame_stats();
+
+        let next = PathPrimitive::new(line_path((2.0, 3.0), (18.0, 17.0)))
+            .stroke(PathStroke::new(Color::WHITE, 2.0));
+        assert!(ui.set_vector_path_primitive(path, next.clone()));
+        assert_eq!(ui.len(), 2, "updating drawing intent preserves identity");
+        assert_eq!(ui.frame_stats().channel_marks.paint, 1);
+        assert_eq!(
+            ui.widget_state_mut::<VectorPathWidget>(path)
+                .map(|widget| &widget.primitive),
+            Some(&next),
+        );
+
+        ui.reset_frame_stats();
+        assert!(!ui.set_vector_path_primitive(path, next));
+        assert_eq!(ui.frame_stats().channel_marks.paint, 0);
+    }
+
+    #[test]
+    fn vector_path_primitive_update_rejects_stale_and_wrong_type_ids() {
+        let mut ui = Ui::new();
+        let panel = ui.append(ui.root(), Panel::new());
+        let stale = ui.append(
+            ui.root(),
+            VectorPath::new(line_path((0.0, 0.0), (1.0, 1.0))),
+        );
+        ui.remove(stale);
+
+        let primitive = PathPrimitive::new(line_path((2.0, 2.0), (3.0, 3.0)));
+        assert!(!ui.set_vector_path_primitive(panel, primitive.clone()));
+        assert!(!ui.set_vector_path_primitive(stale, primitive));
+    }
+
+    fn line_path(from: (f64, f64), to: (f64, f64)) -> kurbo::BezPath {
+        let mut path = kurbo::BezPath::new();
+        path.move_to(from);
+        path.line_to(to);
+        path
     }
 }
