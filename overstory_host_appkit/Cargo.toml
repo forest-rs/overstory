@@ -11,7 +11,7 @@ publish = false
 [features]
 classic-vello = ["overstory_presenter_wgpu/classic-vello"]
 default = []
-footfall = ["overstory_host/footfall"]
+footfall = ["overstory_host/footfall", "overstory_presenter_wgpu/footfall"]
 
 [dependencies]
 overstory = { features = ["std"], workspace = true }

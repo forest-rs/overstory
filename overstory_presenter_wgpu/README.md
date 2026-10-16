@@ -25,7 +25,7 @@ This crate owns the backend work that starts after a native host has created
 a [`wgpu::Surface`]: adapter/device selection, surface configuration,
 rendering a prepared Overstory scene through `imaging_vello_gpu` (the
 default) or `imaging_vello`, blitting that offscreen texture into the
-presentation surface, and reporting CPU timings.
+presentation surface, and reporting CPU and optional GPU timings.
 
 It explicitly does not own native windows, event loops, input translation,
 accessibility, timers, frame scheduling, or platform-specific surface
@@ -50,14 +50,44 @@ The `classic-vello` feature switches the default to
 `RendererBackend::VelloResearch` (Vello 0.12). This also applies to
 `--all-features`. An explicit `descriptor.renderer` overrides the default.
 
-`WgpuPresenterDescriptor` gained a `renderer` field. Update struct literals
-with `..WgpuPresenterDescriptor::new(label)` or set the field explicitly.
+The `renderer` and `gpu_profiling` fields on `WgpuPresenterDescriptor` can
+be set explicitly or inherited with `..WgpuPresenterDescriptor::new(label)`.
 Existing `present_scene` callers remain valid.
 
 Vello GPU rendering and the final blit share one command encoder and
 submission. Vello Research submits its own rendering commands before the
 blit. `UiRendererTimings::blit` measures CPU time encoding the blit.
 The total includes submission and presentation overhead.
+
+## GPU profiling
+
+Enable the `gpu-profiling` feature and set `descriptor.gpu_profiling = true`.
+Use `present_scene_for_frame` to associate delayed measurements with a host
+frame. The native hosts do this automatically with their `footfall` feature.
+
+The presenter measures the final blit on devices with pass timestamps.
+Vello GPU rendering gets a separate interval when encoder timestamps are
+available. Metal on the tested Mac supports only the blit measurement.
+Vello Research submits internally, so its rendering time is unavailable.
+Missing measurements stay absent. GPU clock intervals have no calibrated
+offset to the CPU timeline and do not tell us when the drawable appeared.
+
+The presenter polls automatically before rendering. An idle host should call
+`poll_gpu_profiles` while `needs_gpu_poll()` is true. The presenter resolves
+queries in a separate submission after queue completion to avoid stale
+end-of-fragment timestamps on Metal. Up to eight frames can be pending,
+including at most one waiting for queue completion. A busy profiler skips
+queries and lets rendering proceed.
+
+Footfall records CPU phase scopes, GPU duration histograms and messages with
+the original frame stream, generation and index. `renderer.gpu_query_skipped`
+counts skipped measurements. Queue completion latency includes polling delay.
+
+On a GPU machine, check rendered pixels and frame attribution with
+
+```sh
+cargo test -p overstory_presenter_wgpu --features gpu-profiling --lib -- --include-ignored
+```
 
 ## Minimum Supported Rust Version (MSRV)
 

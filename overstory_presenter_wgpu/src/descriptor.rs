@@ -13,6 +13,9 @@ pub struct WgpuPresenterDescriptor<'a> {
     /// Scene renderer. Defaults to [`RendererBackend::VelloGpu`], or
     /// [`RendererBackend::VelloResearch`] when `classic-vello` is enabled.
     pub renderer: RendererBackend,
+    /// Collect asynchronous GPU timestamp queries when `gpu-profiling` is
+    /// compiled in and the adapter supports them. Defaults to `false`.
+    pub gpu_profiling: bool,
 }
 
 impl<'a> WgpuPresenterDescriptor<'a> {
@@ -24,6 +27,7 @@ impl<'a> WgpuPresenterDescriptor<'a> {
             power_preference: wgpu::PowerPreference::default(),
             force_fallback_adapter: false,
             renderer: RendererBackend::default(),
+            gpu_profiling: false,
         }
     }
 }

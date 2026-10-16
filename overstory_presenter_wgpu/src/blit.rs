@@ -152,7 +152,12 @@ impl BlitState {
         self.offscreen.as_ref().map(|target| &target.view)
     }
 
-    pub(crate) fn blit(&self, encoder: &mut wgpu::CommandEncoder, output: &wgpu::TextureView) {
+    pub(crate) fn blit(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        output: &wgpu::TextureView,
+        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) {
         let Some(target) = self.offscreen.as_ref() else {
             return;
         };
@@ -169,7 +174,7 @@ impl BlitState {
                     },
                 })],
                 depth_stencil_attachment: None,
-                timestamp_writes: None,
+                timestamp_writes,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });

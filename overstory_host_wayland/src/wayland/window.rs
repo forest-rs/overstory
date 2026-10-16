@@ -196,6 +196,10 @@ impl App {
 
     /// Drains completed frame callbacks and renders any frame they make due.
     fn pump_frames(&mut self, qh: &QueueHandle<Self>) -> HostResult<()> {
+        #[cfg(feature = "footfall")]
+        if let Some(presenter) = self.presenter.as_mut() {
+            let _ = presenter.poll_gpu_profiles()?;
+        }
         while let Some(tick) = self.ticker.poll_tick() {
             let opportunity = frameclock_wayland::frame_opportunity(
                 tick,
@@ -279,7 +283,14 @@ impl App {
             let _feedback = presentation.feedback(wl_surface, qh, ());
         }
 
-        match presenter.present_scene(prepared.scene()) {
+        #[cfg(feature = "footfall")]
+        let present = match prepared.frame_number() {
+            Some(number) => presenter.present_scene_for_frame(prepared.scene(), number.into()),
+            None => presenter.present_scene(prepared.scene()),
+        };
+        #[cfg(not(feature = "footfall"))]
+        let present = presenter.present_scene(prepared.scene());
+        match present {
             Ok(WgpuPresentResult::Presented(timings)) => {
                 host.record_frame_submission(timings, FrameSubmission::deferred(self.clock.now()));
             }
@@ -366,10 +377,21 @@ impl App {
     /// bounds the wait so a queued UI timer or the next queued frame start fires
     /// on time. The host is consulted in its own monotonic clock domain.
     fn wakeup_timeout(&self, now: u64) -> Option<Timespec> {
-        self.host
+        let wait = self
+            .host
             .as_ref()
-            .and_then(|host| host.duration_until_next_wakeup_at(now))
-            .and_then(|wait| Timespec::try_from(wait).ok())
+            .and_then(|host| host.duration_until_next_wakeup_at(now));
+        let wait = if self
+            .presenter
+            .as_ref()
+            .is_some_and(WgpuPresenter::needs_gpu_poll)
+        {
+            let poll = core::time::Duration::from_millis(4);
+            Some(wait.map_or(poll, |wait| wait.min(poll)))
+        } else {
+            wait
+        };
+        wait.and_then(|wait| Timespec::try_from(wait).ok())
     }
 }
 
@@ -432,7 +454,10 @@ where
         surface,
         physical_width,
         physical_height,
-        WgpuPresenterDescriptor::new("overstory_host_wayland"),
+        WgpuPresenterDescriptor {
+            gpu_profiling: cfg!(feature = "footfall"),
+            ..WgpuPresenterDescriptor::new("overstory_host_wayland")
+        },
     )?;
     app.presenter = Some(presenter);
 
