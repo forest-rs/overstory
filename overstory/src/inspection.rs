@@ -4,7 +4,7 @@
 //! Plain data snapshots for Overstory devtools and inspectors.
 //!
 //! Inspection snapshots describe the current retained UI state. They are
-//! intentionally separate from Spoor telemetry: Spoor records what happened
+//! intentionally separate from Footfall telemetry: Footfall records what happened
 //! over time, while these rows describe what exists now.
 
 use alloc::string::String;

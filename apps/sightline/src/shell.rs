@@ -110,7 +110,7 @@ fn build_top_bar(shell: &mut ChildUi<'_>, tokens: SightlineTokens, state: &AppSt
                 Select::new()
                     .items([
                         ChoiceOption::new("Local samples"),
-                        ChoiceOption::new("Discover Spoor sessions"),
+                        ChoiceOption::new("Discover Footfall sessions"),
                         ChoiceOption::new("Open capture"),
                     ])
                     .selected_index(0)

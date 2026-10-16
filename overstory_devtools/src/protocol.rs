@@ -1,47 +1,42 @@
 // Copyright 2026 the Overstory Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Overstory inspection payloads carried by Spoor live-session messages.
+//! Same-process Overstory inspection messages.
 //!
-//! Spoor owns request ids, stream ids, and generic response/stream envelopes.
-//! This module owns the Overstory-specific payloads that talk about element
-//! trees, property details, selection, and inspection deltas.
+//! This module owns local request correlation, subscriptions, element trees,
+//! property details, selection, and inspection deltas. It owns no telemetry
+//! transport or network protocol.
 
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 
+use crate::{DevtoolsSnapshot, ElementOutlineRow, PropertyGrid};
 use overstory::UiFrameStats;
 use overstory::inspection::{
     CompositionInspectionSnapshot, ElementInspectionRow, OverlayInspectionSnapshot,
     TimelineInspectionSnapshot, UiStorageInspectionSnapshot,
 };
 use overstory::{ElementId, OutlineNodeKey, OutlineViewNode};
-use spoor_session::{
-    SessionMethod, SessionRequest, SessionRequestId, SessionResponse, SessionStreamId,
-    SessionStreamItem, SessionStreamStart,
-};
-
-use crate::{DevtoolsSnapshot, ElementOutlineRow, PropertyGrid};
 
 /// Domain used for Overstory inspection live-session methods.
 pub const INSPECTION_DOMAIN: &str = "overstory.inspection";
 
-/// Builds a Spoor live-session method in the Overstory inspection domain.
+/// Builds a same-process inspection method in the Overstory inspection domain.
 #[must_use]
-pub fn inspection_method(name: impl Into<String>) -> SessionMethod {
-    SessionMethod::new(INSPECTION_DOMAIN, name)
+pub fn inspection_method(name: impl Into<String>) -> InspectionMethod {
+    InspectionMethod::new(INSPECTION_DOMAIN, name)
 }
 
-/// Builds the Spoor stream-start row for an accepted inspection subscription.
+/// Builds the inspection stream-start row for an accepted inspection subscription.
 #[must_use]
 pub fn inspection_stream_start(
-    request_id: Option<SessionRequestId>,
-    stream_id: SessionStreamId,
+    request_id: Option<InspectionRequestId>,
+    stream_id: InspectionStreamId,
     subscription: InspectionSubscription,
 ) -> LiveInspectionStreamStart {
-    SessionStreamStart::new(
+    LiveInspectionStreamStart::new(
         request_id,
         stream_id,
         inspection_method("updates"),
@@ -52,17 +47,202 @@ pub fn inspection_stream_start(
     )
 }
 
-/// Spoor live-session request carrying an Overstory inspection payload.
-pub type LiveInspectionRequest = SessionRequest<InspectionRequest>;
+/// Correlates a same-process inspection request with its response.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InspectionRequestId(u64);
 
-/// Spoor live-session response carrying an Overstory inspection payload.
-pub type LiveInspectionResponse = SessionResponse<InspectionResponse>;
+impl InspectionRequestId {
+    /// Creates an id allocated by the inspection client.
+    #[must_use]
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+}
 
-/// Spoor live-session stream-start row carrying an Overstory inspection payload.
-pub type LiveInspectionStreamStart = SessionStreamStart<InspectionResponse>;
+/// Identifies a subscription within one inspection session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InspectionStreamId(u64);
 
-/// Spoor live-session stream item carrying an Overstory inspection payload.
-pub type LiveInspectionStreamItem = SessionStreamItem<InspectionStreamItem>;
+impl InspectionStreamId {
+    /// Creates an id allocated by the inspection session.
+    #[must_use]
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+}
+
+/// Names a same-process inspection operation; it defines no wire protocol.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InspectionMethod {
+    /// Domain that owns the operation.
+    pub domain: String,
+    /// Operation within the domain.
+    pub name: String,
+}
+
+impl InspectionMethod {
+    /// Creates an inspection method name.
+    #[must_use]
+    pub fn new(domain: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            domain: domain.into(),
+            name: name.into(),
+        }
+    }
+}
+
+/// Classification of an in-process inspection failure.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InspectionErrorCode {
+    /// The request cannot be applied to this inspection state.
+    InvalidRequest,
+    /// The requested element is absent.
+    NotFound,
+    /// The target recording or response could not be used.
+    Failed,
+}
+
+/// Failure returned by the same-process inspector.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InspectionError {
+    /// Machine-readable failure category.
+    pub code: InspectionErrorCode,
+    /// Description of the failed operation.
+    pub message: String,
+}
+
+impl InspectionError {
+    /// Creates an inspection failure.
+    #[must_use]
+    pub fn new(code: InspectionErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+impl core::fmt::Display for InspectionError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl core::error::Error for InspectionError {}
+
+/// Same-process request carrying an Overstory inspection operation.
+#[derive(Clone, Debug)]
+pub struct LiveInspectionRequest {
+    /// Client-allocated correlation id.
+    pub id: InspectionRequestId,
+    /// Inspection operation name.
+    pub method: InspectionMethod,
+    /// Domain request.
+    pub payload: InspectionRequest,
+}
+
+impl LiveInspectionRequest {
+    /// Creates an inspection request.
+    #[must_use]
+    pub const fn new(
+        id: InspectionRequestId,
+        method: InspectionMethod,
+        payload: InspectionRequest,
+    ) -> Self {
+        Self {
+            id,
+            method,
+            payload,
+        }
+    }
+}
+
+/// Completion of one same-process inspection request.
+#[derive(Clone, Debug)]
+pub struct LiveInspectionResponse {
+    /// Id of the completed request.
+    pub request_id: InspectionRequestId,
+    /// Inspection response or failure.
+    pub result: Result<InspectionResponse, InspectionError>,
+}
+
+impl LiveInspectionResponse {
+    /// Completes a request successfully.
+    #[must_use]
+    pub const fn ok(request_id: InspectionRequestId, payload: InspectionResponse) -> Self {
+        Self {
+            request_id,
+            result: Ok(payload),
+        }
+    }
+
+    /// Completes a request with a failure.
+    #[must_use]
+    pub const fn err(request_id: InspectionRequestId, error: InspectionError) -> Self {
+        Self {
+            request_id,
+            result: Err(error),
+        }
+    }
+}
+
+/// Acceptance of a same-process inspection subscription.
+#[derive(Clone, Debug)]
+pub struct LiveInspectionStreamStart {
+    /// Request that opened the subscription, when present.
+    pub request_id: Option<InspectionRequestId>,
+    /// Session-allocated subscription id.
+    pub stream_id: InspectionStreamId,
+    /// Name of the subscribed operation.
+    pub method: InspectionMethod,
+    /// Subscription response.
+    pub payload: InspectionResponse,
+}
+
+impl LiveInspectionStreamStart {
+    /// Creates a subscription acceptance.
+    #[must_use]
+    pub const fn new(
+        request_id: Option<InspectionRequestId>,
+        stream_id: InspectionStreamId,
+        method: InspectionMethod,
+        payload: InspectionResponse,
+    ) -> Self {
+        Self {
+            request_id,
+            stream_id,
+            method,
+            payload,
+        }
+    }
+}
+
+/// One update in a same-process inspection subscription.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LiveInspectionStreamItem {
+    /// Subscription receiving the update.
+    pub stream_id: InspectionStreamId,
+    /// Monotonic sequence within the subscription.
+    pub sequence: u64,
+    /// Inspection update.
+    pub payload: InspectionStreamItem,
+}
+
+impl LiveInspectionStreamItem {
+    /// Creates an inspection update.
+    #[must_use]
+    pub const fn new(
+        stream_id: InspectionStreamId,
+        sequence: u64,
+        payload: InspectionStreamItem,
+    ) -> Self {
+        Self {
+            stream_id,
+            sequence,
+            payload,
+        }
+    }
+}
 
 /// Same-process result of dispatching one live inspection request.
 ///
@@ -139,7 +319,7 @@ pub enum InspectionResponse {
     /// A stream was accepted by the inspector domain.
     Subscribed {
         /// Stream opened for this subscription.
-        stream_id: SessionStreamId,
+        stream_id: InspectionStreamId,
         /// Accepted subscription.
         subscription: InspectionSubscription,
     },
@@ -604,8 +784,8 @@ mod tests {
         LiveInspectionRequest, inspection_method, inspection_stream_start,
     };
     use crate::DevtoolsSnapshot;
+    use crate::{InspectionRequestId, InspectionStreamId};
     use overstory::{Panel, Ui};
-    use spoor_session::{SessionRequestId, SessionResult, SessionStreamId};
 
     #[test]
     fn inspection_method_uses_overstory_domain() {
@@ -616,14 +796,14 @@ mod tests {
     }
 
     #[test]
-    fn live_inspection_request_preserves_spoor_request_id() {
+    fn live_inspection_request_preserves_request_id() {
         let request = LiveInspectionRequest::new(
-            SessionRequestId::new(12),
+            InspectionRequestId::new(12),
             inspection_method("snapshot"),
             InspectionRequest::CaptureSnapshot,
         );
 
-        assert_eq!(request.id, SessionRequestId::new(12));
+        assert_eq!(request.id, InspectionRequestId::new(12));
         assert_eq!(request.payload, InspectionRequest::CaptureSnapshot);
     }
 
@@ -640,12 +820,12 @@ mod tests {
 
     #[test]
     fn inspection_dispatch_carries_response_and_stream_items() {
-        let response = spoor_session::SessionResponse::ok(
-            SessionRequestId::new(2),
+        let response = crate::LiveInspectionResponse::ok(
+            InspectionRequestId::new(2),
             InspectionResponse::Selection { selected: None },
         );
-        let item = spoor_session::SessionStreamItem::new(
-            SessionStreamId::new(3),
+        let item = crate::LiveInspectionStreamItem::new(
+            InspectionStreamId::new(3),
             0,
             super::InspectionStreamItem::Delta(InspectionDelta::new(
                 InspectionSubsystem::Elements,
@@ -656,9 +836,7 @@ mod tests {
         let dispatch = InspectionDispatch::new(response.clone(), alloc::vec![item.clone()]);
 
         assert_eq!(dispatch.response.request_id, response.request_id);
-        let SessionResult::Ok(InspectionResponse::Selection { selected }) =
-            dispatch.response.result
-        else {
+        let Ok(InspectionResponse::Selection { selected }) = dispatch.response.result else {
             panic!("dispatch should carry the selection response");
         };
         assert_eq!(selected, None);
@@ -715,9 +893,9 @@ mod tests {
     }
 
     #[test]
-    fn inspection_stream_start_uses_spoor_stream_correlation() {
-        let request_id = SessionRequestId::new(4);
-        let stream_id = SessionStreamId::new(8);
+    fn inspection_stream_start_uses_stream_correlation() {
+        let request_id = InspectionRequestId::new(4);
+        let stream_id = InspectionStreamId::new(8);
         let subscription = InspectionSubscription::all();
 
         let start = inspection_stream_start(Some(request_id), stream_id, subscription);
