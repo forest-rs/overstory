@@ -35,38 +35,37 @@ use overstory::{
     ScrollArea, SurfaceSpecExt, TemplateDiagnostic, TemplateItemKey, Text, Ui,
     scroll_area_viewport, theme,
 };
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 use overstory::{expanded_outline_keys, replace_outline_nodes};
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 mod client;
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 mod live;
 mod property_grid;
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 mod protocol;
 mod session;
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 pub use client::{InspectionClient, InspectionMirror};
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 pub use live::{DevtoolsRefresh, DevtoolsRefreshChanges, DevtoolsTreePatchCounts, LiveDevtools};
 pub use property_grid::{
     PropertyGrid, PropertyGridElementLink, PropertyGridOrigin, PropertyGridRow,
     PropertyGridSection, PropertyGridToken, PropertyGridValue,
 };
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 pub use protocol::{
     INSPECTION_DOMAIN, InspectionDelta, InspectionDispatch, InspectionElementDetails,
     InspectionElementNode, InspectionElementNodeUpdate, InspectionElementTree,
-    InspectionElementTreePatch, InspectionRequest, InspectionResponse, InspectionStreamItem,
-    InspectionSubscription, InspectionSubscriptionKind, InspectionSubsystem, InspectionSummaries,
-    InspectionUpdateReason, LiveInspectionRequest, LiveInspectionResponse,
+    InspectionElementTreePatch, InspectionError, InspectionErrorCode, InspectionMethod,
+    InspectionRequest, InspectionRequestId, InspectionResponse, InspectionStreamId,
+    InspectionStreamItem, InspectionSubscription, InspectionSubscriptionKind, InspectionSubsystem,
+    InspectionSummaries, InspectionUpdateReason, LiveInspectionRequest, LiveInspectionResponse,
     LiveInspectionStreamItem, LiveInspectionStreamStart, inspection_method,
     inspection_stream_start,
 };
-#[cfg(feature = "spoor-snapshot-session")]
-pub use session::DevtoolsSpoorSummary;
 pub use session::{DevtoolsEvent, DevtoolsSession, DevtoolsSessionHandle};
 
 use property_grid::{DetailActions, append_property_grid_sections};
@@ -995,7 +994,7 @@ pub fn append_inspection_view(
 ///
 /// Selection changes update both the rendered details panel and the supplied
 /// session handle.
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 pub fn append_session_view(
     ui: &mut Ui,
     parent: ElementId,
@@ -1019,7 +1018,7 @@ pub fn append_session_view(
 /// a changed element tree or details surface. The root element is preserved so
 /// outer layout and styling remain stable; only the outline and details
 /// children are recreated.
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 pub fn refresh_session_view(
     ui: &mut Ui,
     elements: DevtoolsViewElements,
@@ -1034,7 +1033,7 @@ pub fn refresh_session_view(
 /// The view state is preserved by mapping currently expanded rows through
 /// `previous_tree` element ids into the mirror's current tree keys, then
 /// replacing the outline control's model in place.
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 pub fn refresh_session_view_from_mirror(
     ui: &mut Ui,
     elements: DevtoolsViewElements,
@@ -1075,7 +1074,7 @@ pub fn refresh_session_view_from_mirror(
 /// Live row changes such as hover state, selected-element properties, or
 /// bounds updates should not recreate the outline control. Use this when the
 /// projected tree is unchanged but the currently inspected row changed.
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 pub fn refresh_session_details_from_mirror(
     ui: &mut Ui,
     elements: DevtoolsViewElements,
@@ -1094,7 +1093,7 @@ pub fn refresh_session_details_from_mirror(
     elements
 }
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 fn append_session_view_contents(
     ui: &mut Ui,
     root: ElementId,
@@ -1185,7 +1184,7 @@ fn append_session_view_contents(
 ///
 /// Selection changes update both the rendered details panel and the supplied
 /// session handle.
-#[cfg(not(feature = "spoor-session"))]
+#[cfg(not(feature = "live-inspection"))]
 pub fn append_session_view(
     ui: &mut Ui,
     parent: ElementId,
@@ -1209,7 +1208,7 @@ pub fn append_session_view(
 /// show a changed element tree or details surface. The root element is
 /// preserved so outer layout and styling remain stable; only the outline and
 /// details children are recreated.
-#[cfg(not(feature = "spoor-session"))]
+#[cfg(not(feature = "live-inspection"))]
 pub fn refresh_session_view(
     ui: &mut Ui,
     elements: DevtoolsViewElements,
@@ -1219,7 +1218,7 @@ pub fn refresh_session_view(
     append_session_view_contents(ui, elements.root, session)
 }
 
-#[cfg(not(feature = "spoor-session"))]
+#[cfg(not(feature = "live-inspection"))]
 fn append_session_view_contents(
     ui: &mut Ui,
     root: ElementId,
@@ -1348,7 +1347,7 @@ fn element_type_label(snapshot: &DevtoolsSnapshot, row: &ElementInspectionRow) -
         )
 }
 
-#[cfg(not(feature = "spoor-session"))]
+#[cfg(not(feature = "live-inspection"))]
 fn append_selected_element_details(
     ui: &mut Ui,
     parent: ElementId,
@@ -1366,7 +1365,7 @@ fn append_selected_element_details(
     append_property_grid_sections(ui, parent, &grid, actions);
 }
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 fn append_inspection_element_details(
     ui: &mut Ui,
     parent: ElementId,
@@ -1380,13 +1379,8 @@ fn append_inspection_element_details(
     append_property_grid_sections(ui, parent, &details.properties, actions);
 }
 
-#[cfg(feature = "spoor-session")]
-fn append_session_error(
-    ui: &mut Ui,
-    parent: ElementId,
-    label: &str,
-    error: &spoor_session::SessionError,
-) {
+#[cfg(feature = "live-inspection")]
+fn append_session_error(ui: &mut Ui, parent: ElementId, label: &str, error: &InspectionError) {
     ui.append(
         parent,
         Text::new(format!("{label}: {}", error.message)).font_size(13.0),
@@ -2427,7 +2421,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     #[test]
     fn filtered_live_inspection_converges_with_a_fresh_filtered_snapshot() {
         let mut ui = Ui::new();
@@ -2497,7 +2491,7 @@ mod tests {
         let second = Ui::new();
         let event = session.replace_snapshot(DevtoolsSnapshot::capture(&second));
 
-        #[cfg(feature = "spoor-session")]
+        #[cfg(feature = "live-inspection")]
         {
             let DevtoolsEvent::ElementTreePatched {
                 selected: None,
@@ -2508,15 +2502,15 @@ mod tests {
             };
             assert_eq!(tree_patch.removed, vec![selected]);
         }
-        #[cfg(not(feature = "spoor-session"))]
+        #[cfg(not(feature = "live-inspection"))]
         assert_eq!(event, DevtoolsEvent::SnapshotReplaced { selected: None });
         assert_eq!(session.selected_element(), None);
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     #[test]
     fn devtools_session_handles_live_element_detail_requests() {
-        use spoor_session::{SessionRequestId, SessionResult};
+        use crate::InspectionRequestId;
 
         let mut ui = Ui::new();
         let root = ui.root();
@@ -2524,23 +2518,23 @@ mod tests {
         let mut session = DevtoolsSession::capture(&ui);
 
         let response = session.handle_inspection_request(LiveInspectionRequest::new(
-            SessionRequestId::new(21),
+            InspectionRequestId::new(21),
             inspection_method("elementDetails"),
             InspectionRequest::ElementDetails { element: child },
         ));
 
-        assert_eq!(response.request_id, SessionRequestId::new(21));
-        let SessionResult::Ok(InspectionResponse::ElementDetails(details)) = response.result else {
+        assert_eq!(response.request_id, InspectionRequestId::new(21));
+        let Ok(InspectionResponse::ElementDetails(details)) = response.result else {
             panic!("expected element details response");
         };
         assert_eq!(details.row.id, child);
         assert!(!details.properties.is_empty());
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     #[test]
     fn devtools_session_streams_compact_deltas_for_matching_subscriptions() {
-        use spoor_session::{SessionRequestId, SessionResult};
+        use crate::InspectionRequestId;
 
         let mut ui = Ui::new();
         let root = ui.root();
@@ -2548,11 +2542,11 @@ mod tests {
         let mut session = DevtoolsSession::capture(&ui);
 
         let response = session.handle_inspection_request(LiveInspectionRequest::new(
-            SessionRequestId::new(22),
+            InspectionRequestId::new(22),
             inspection_method("subscribe"),
             InspectionRequest::Subscribe(InspectionSubscription::all()),
         ));
-        let SessionResult::Ok(InspectionResponse::Subscribed {
+        let Ok(InspectionResponse::Subscribed {
             stream_id,
             subscription,
         }) = response.result
@@ -2578,22 +2572,21 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     #[test]
     fn devtools_session_streams_element_tree_patches_for_snapshot_replacement() {
-        use spoor_session::{SessionRequestId, SessionResult};
+        use crate::InspectionRequestId;
 
         let mut ui = Ui::new();
         let root = ui.root();
         let mut session = DevtoolsSession::capture(&ui);
 
         let response = session.handle_inspection_request(LiveInspectionRequest::new(
-            SessionRequestId::new(23),
+            InspectionRequestId::new(23),
             inspection_method("subscribe"),
             InspectionRequest::Subscribe(InspectionSubscription::all()),
         ));
-        let SessionResult::Ok(InspectionResponse::Subscribed { stream_id, .. }) = response.result
-        else {
+        let Ok(InspectionResponse::Subscribed { stream_id, .. }) = response.result else {
             panic!("expected subscription response");
         };
 
@@ -2611,10 +2604,10 @@ mod tests {
         assert!(patch.removed.is_empty());
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     #[test]
     fn devtools_session_dispatch_emits_stream_items_for_request_events() {
-        use spoor_session::{SessionRequestId, SessionResult};
+        use crate::InspectionRequestId;
 
         let mut ui = Ui::new();
         let root = ui.root();
@@ -2622,24 +2615,23 @@ mod tests {
         let mut session = DevtoolsSession::capture(&ui);
 
         let response = session.handle_inspection_request(LiveInspectionRequest::new(
-            SessionRequestId::new(24),
+            InspectionRequestId::new(24),
             inspection_method("subscribe"),
             InspectionRequest::Subscribe(InspectionSubscription::all()),
         ));
-        let SessionResult::Ok(InspectionResponse::Subscribed { stream_id, .. }) = response.result
-        else {
+        let Ok(InspectionResponse::Subscribed { stream_id, .. }) = response.result else {
             panic!("expected subscription response");
         };
 
         let dispatch = session.dispatch_inspection_request(LiveInspectionRequest::new(
-            SessionRequestId::new(25),
+            InspectionRequestId::new(25),
             inspection_method("setSelection"),
             InspectionRequest::SetSelection {
                 selected: Some(child),
             },
         ));
 
-        assert_eq!(dispatch.response.request_id, SessionRequestId::new(25));
+        assert_eq!(dispatch.response.request_id, InspectionRequestId::new(25));
         assert_eq!(dispatch.stream_items.len(), 1);
         assert_eq!(dispatch.stream_items[0].stream_id, stream_id);
         assert_eq!(
@@ -2651,62 +2643,13 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "spoor-snapshot-session")]
+    #[cfg(feature = "footfall-snapshot")]
     #[test]
-    fn devtools_session_summarizes_spoor_envelopes() {
-        use spoor_session::{
-            DroppedSummary, EnvelopeHeader, OwnedSessionEnvelope, OwnedSessionPayload,
-            OwnedSnapshotMetadata, OwnedSnapshotSummary, PROTOCOL_VERSION,
-        };
-
-        let mut session = DevtoolsSession::new(DevtoolsSnapshot::capture(&Ui::new()));
-        session.replace_spoor_envelopes(vec![
-            OwnedSessionEnvelope {
-                header: EnvelopeHeader {
-                    protocol_version: PROTOCOL_VERSION,
-                    session_sequence: 7,
-                    chunk_index: 0,
-                },
-                payload: OwnedSessionPayload::SnapshotStart(OwnedSnapshotSummary {
-                    metadata: OwnedSnapshotMetadata {
-                        process_name: String::from("overstory_demo"),
-                        session_name: Some(String::from("devtools")),
-                        session_sequence: 7,
-                    },
-                    capture_start_micros: 0,
-                    captured_at_micros: 10,
-                    context_count: 3,
-                    counter_count: 2,
-                    event_count: 1,
-                }),
-            },
-            OwnedSessionEnvelope {
-                header: EnvelopeHeader {
-                    protocol_version: PROTOCOL_VERSION,
-                    session_sequence: 7,
-                    chunk_index: 1,
-                },
-                payload: OwnedSessionPayload::SnapshotEnd(DroppedSummary {
-                    contexts: 1,
-                    counters: 2,
-                    events: 3,
-                }),
-            },
-        ]);
-
-        assert_eq!(
-            session.spoor_summary(),
-            DevtoolsSpoorSummary {
-                envelope_count: 2,
-                session_sequence: Some(7),
-                context_count: 3,
-                counter_count: 2,
-                event_count: 1,
-                dropped_contexts: 1,
-                dropped_counters: 2,
-                dropped_events: 3,
-            }
-        );
+    fn devtools_session_rejects_incomplete_footfall_publication() {
+        let mut session = DevtoolsSession::capture(&Ui::new());
+        assert!(session.footfall_snapshot().is_none());
+        assert!(session.replace_footfall_envelopes(Vec::new()).is_err());
+        assert!(session.footfall_snapshot().is_none());
     }
 
     #[test]
@@ -3675,7 +3618,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     #[test]
     fn live_devtools_refresh_preserves_rendered_session_view_state() {
         let mut target = Ui::new();

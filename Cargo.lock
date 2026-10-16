@@ -1032,6 +1032,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "footfall_core"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db020d5500dbddd4cf30551c3c4b059b5bb81c0e566dc228e292a7af73afe988"
+
+[[package]]
+name = "footfall_runtime"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cd557dcfc02137b43c291ab6bbe7acc2be363126028c911d76970b9a6153e4d"
+dependencies = [
+ "footfall_core",
+ "hashbrown 0.17.1",
+]
+
+[[package]]
+name = "footfall_session"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20eb90d4c918b8be434220d6e9e3b1ed0af6a241f32d571c30848bd07a0ab711"
+dependencies = [
+ "footfall_core",
+ "footfall_runtime",
+ "hashbrown 0.17.1",
+]
+
+[[package]]
 name = "foreign-types"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2318,8 +2345,8 @@ dependencies = [
 name = "overstory_devtools"
 version = "0.0.1"
 dependencies = [
+ "footfall_session",
  "overstory",
- "spoor_session",
  "understory_property",
 ]
 
@@ -3287,28 +3314,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.11.1",
-]
-
-[[package]]
-name = "spoor_core"
-version = "0.1.0"
-source = "git+https://github.com/forest-rs/spoor.git?rev=42a84421d9fb1251b21d92882f402a90d42ca6f0#42a84421d9fb1251b21d92882f402a90d42ca6f0"
-
-[[package]]
-name = "spoor_runtime"
-version = "0.1.0"
-source = "git+https://github.com/forest-rs/spoor.git?rev=42a84421d9fb1251b21d92882f402a90d42ca6f0#42a84421d9fb1251b21d92882f402a90d42ca6f0"
-dependencies = [
- "spoor_core",
-]
-
-[[package]]
-name = "spoor_session"
-version = "0.1.0"
-source = "git+https://github.com/forest-rs/spoor.git?rev=42a84421d9fb1251b21d92882f402a90d42ca6f0#42a84421d9fb1251b21d92882f402a90d42ca6f0"
-dependencies = [
- "spoor_core",
- "spoor_runtime",
 ]
 
 [[package]]

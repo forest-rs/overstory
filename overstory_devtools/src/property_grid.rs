@@ -19,9 +19,9 @@ use overstory::{
     OutlineNodeKey, Panel, SurfaceSpecExt, Text, TooltipSpecExt, Ui, select_outline_key, theme,
 };
 
-#[cfg(not(feature = "spoor-session"))]
+#[cfg(not(feature = "live-inspection"))]
 use crate::DevtoolsSessionHandle;
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 use crate::InspectionClient;
 
 /// Read-only property-grid content grouped into sections.
@@ -409,7 +409,7 @@ pub(crate) struct DetailActions {
 }
 
 impl DetailActions {
-    #[cfg(not(feature = "spoor-session"))]
+    #[cfg(not(feature = "live-inspection"))]
     pub(crate) fn from_session(session: DevtoolsSessionHandle, outline: ElementId) -> Self {
         Self {
             outline,
@@ -417,7 +417,7 @@ impl DetailActions {
         }
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     pub(crate) fn from_client(client: InspectionClient, outline: ElementId) -> Self {
         Self {
             outline,
@@ -427,11 +427,11 @@ impl DetailActions {
 
     fn outline_key_for_element(&self, element: ElementId) -> Option<OutlineNodeKey> {
         match &self.resolver {
-            #[cfg(not(feature = "spoor-session"))]
+            #[cfg(not(feature = "live-inspection"))]
             DetailActionResolver::Session(session) => {
                 session.with(|session| session.snapshot().outline_key_for_element(element))
             }
-            #[cfg(feature = "spoor-session")]
+            #[cfg(feature = "live-inspection")]
             DetailActionResolver::Client(client) => client
                 .element_tree()
                 .ok()
@@ -442,9 +442,9 @@ impl DetailActions {
 
 #[derive(Clone, Debug)]
 enum DetailActionResolver {
-    #[cfg(not(feature = "spoor-session"))]
+    #[cfg(not(feature = "live-inspection"))]
     Session(DevtoolsSessionHandle),
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     Client(InspectionClient),
 }
 

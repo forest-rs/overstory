@@ -5,45 +5,48 @@
 
 use core::cell::RefCell;
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
+use crate::{
+    InspectionError, InspectionErrorCode, InspectionStreamId, LiveInspectionResponse,
+    LiveInspectionStreamItem,
+};
+#[cfg(feature = "live-inspection")]
 use alloc::boxed::Box;
 use alloc::rc::Rc;
-#[cfg(any(feature = "spoor-session", feature = "spoor-snapshot-session"))]
+#[cfg(any(feature = "live-inspection", feature = "footfall-snapshot"))]
 use alloc::vec::Vec;
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "footfall-snapshot")]
+use footfall_session::{AssembleError, OwnedSessionEnvelope, OwnedSnapshot};
+#[cfg(feature = "live-inspection")]
 use overstory::inspection::UiInspectionChanges;
 use overstory::{ElementId, OutlineNodeKey};
-#[cfg(feature = "spoor-snapshot-session")]
-use spoor_session::{OwnedSessionEnvelope, OwnedSessionPayload};
-#[cfg(feature = "spoor-session")]
-use spoor_session::{
-    SessionError, SessionErrorCode, SessionResponse, SessionStreamId, SessionStreamItem,
-};
 
-use crate::{DevtoolsSnapshot, DevtoolsTarget, InspectionRevisionMismatch};
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
+use crate::InspectionRevisionMismatch;
+use crate::{DevtoolsSnapshot, DevtoolsTarget};
+#[cfg(feature = "live-inspection")]
 use crate::{
     InspectionDelta, InspectionDispatch, InspectionElementDetails, InspectionRequest,
     InspectionResponse, InspectionStreamItem, InspectionSubscription, InspectionSubscriptionKind,
     InspectionSubsystem, InspectionSummaries, InspectionUpdateReason, LiveInspectionRequest,
-    LiveInspectionResponse, LiveInspectionStreamItem, selected_element_property_grid,
+    selected_element_property_grid,
 };
 
 /// Same-process devtools session state.
 ///
 /// This type owns Overstory-specific snapshot and selection state; it
 /// explicitly does not own host event loops, rendering, network transport, or
-/// Spoor's generic telemetry vocabulary.
+/// Footfall's generic telemetry vocabulary.
 #[derive(Clone, Debug)]
 pub struct DevtoolsSession {
     snapshot: DevtoolsSnapshot,
     selected_element: Option<ElementId>,
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     next_inspection_stream_id: u64,
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     inspection_streams: Vec<InspectionStreamState>,
-    #[cfg(feature = "spoor-snapshot-session")]
-    spoor: DevtoolsSpoorSession,
+    #[cfg(feature = "footfall-snapshot")]
+    footfall: Option<OwnedSnapshot>,
 }
 
 impl DevtoolsSession {
@@ -53,12 +56,12 @@ impl DevtoolsSession {
         Self {
             snapshot,
             selected_element: None,
-            #[cfg(feature = "spoor-session")]
+            #[cfg(feature = "live-inspection")]
             next_inspection_stream_id: 1,
-            #[cfg(feature = "spoor-session")]
+            #[cfg(feature = "live-inspection")]
             inspection_streams: Vec::new(),
-            #[cfg(feature = "spoor-snapshot-session")]
-            spoor: DevtoolsSpoorSession::default(),
+            #[cfg(feature = "footfall-snapshot")]
+            footfall: None,
         }
     }
 
@@ -118,7 +121,7 @@ impl DevtoolsSession {
     /// If the selected element is not present in the new snapshot, selection is
     /// cleared.
     pub fn replace_snapshot(&mut self, snapshot: DevtoolsSnapshot) -> DevtoolsEvent {
-        #[cfg(feature = "spoor-session")]
+        #[cfg(feature = "live-inspection")]
         {
             let previous_tree = self.snapshot.inspection_element_tree();
             let current_tree = snapshot.inspection_element_tree();
@@ -130,7 +133,7 @@ impl DevtoolsSession {
                 tree_patch,
             }
         }
-        #[cfg(not(feature = "spoor-session"))]
+        #[cfg(not(feature = "live-inspection"))]
         {
             self.snapshot = snapshot;
             self.normalize_selected_element();
@@ -146,7 +149,7 @@ impl DevtoolsSession {
     /// current without forcing a full target recapture, then emits the same
     /// keyed tree-patch event that snapshot replacement uses for mirrors and
     /// remote transports.
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     pub fn apply_inspection_changes(
         &mut self,
         changes: UiInspectionChanges,
@@ -193,9 +196,9 @@ impl DevtoolsSession {
     /// Handles one typed live inspection request.
     ///
     /// This is the same-process implementation of the Overstory inspection
-    /// protocol. A network transport can carry the same payloads through
-    /// Spoor's live-session envelopes after choosing an encoding.
-    #[cfg(feature = "spoor-session")]
+    /// messages. Remote inspection needs a separately designed protocol;
+    /// Footfall snapshot transport does not carry these messages.
+    #[cfg(feature = "live-inspection")]
     #[must_use]
     pub fn handle_inspection_request(
         &mut self,
@@ -203,8 +206,8 @@ impl DevtoolsSession {
     ) -> LiveInspectionResponse {
         let request_id = request.id;
         match self.handle_inspection_payload(request.payload) {
-            Ok(handled) => SessionResponse::ok(request_id, handled.response),
-            Err(error) => SessionResponse::err(request_id, error),
+            Ok(handled) => LiveInspectionResponse::ok(request_id, handled.response),
+            Err(error) => LiveInspectionResponse::err(request_id, error),
         }
     }
 
@@ -214,7 +217,7 @@ impl DevtoolsSession {
     /// request. Use this path when a same-process client owns subscribed
     /// mirrors and wants selection or target changes to flow through the same
     /// stream vocabulary as remote transports.
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     #[must_use]
     pub fn dispatch_inspection_request(
         &mut self,
@@ -227,21 +230,21 @@ impl DevtoolsSession {
                     self.inspection_stream_items_for_event(event)
                 });
                 InspectionDispatch::new(
-                    SessionResponse::ok(request_id, handled.response),
+                    LiveInspectionResponse::ok(request_id, handled.response),
                     stream_items,
                 )
             }
             Err(error) => {
-                InspectionDispatch::new(SessionResponse::err(request_id, error), Vec::new())
+                InspectionDispatch::new(LiveInspectionResponse::err(request_id, error), Vec::new())
             }
         }
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     fn handle_inspection_payload(
         &mut self,
         payload: InspectionRequest,
-    ) -> Result<HandledInspectionPayload, SessionError> {
+    ) -> Result<HandledInspectionPayload, InspectionError> {
         match payload {
             InspectionRequest::CaptureSnapshot => Ok(HandledInspectionPayload::response(
                 InspectionResponse::Snapshot(Box::new(self.snapshot.clone())),
@@ -293,12 +296,12 @@ impl DevtoolsSession {
         }
     }
 
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     fn allocate_inspection_stream(
         &mut self,
         subscription: InspectionSubscription,
-    ) -> SessionStreamId {
-        let stream_id = SessionStreamId::new(self.next_inspection_stream_id);
+    ) -> InspectionStreamId {
+        let stream_id = InspectionStreamId::new(self.next_inspection_stream_id);
         self.next_inspection_stream_id = self.next_inspection_stream_id.saturating_add(1);
         self.inspection_streams.push(InspectionStreamState {
             id: stream_id,
@@ -309,7 +312,7 @@ impl DevtoolsSession {
     }
 
     /// Builds stream items for `event` across all matching inspection streams.
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     #[must_use]
     pub fn inspection_stream_items_for_event(
         &mut self,
@@ -321,31 +324,31 @@ impl DevtoolsSession {
             if !stream.matches(stream_item.subsystem()) {
                 continue;
             }
-            let item = SessionStreamItem::new(stream.id, stream.next_sequence, stream_item.clone());
+            let item =
+                LiveInspectionStreamItem::new(stream.id, stream.next_sequence, stream_item.clone());
             stream.next_sequence = stream.next_sequence.saturating_add(1);
             items.push(item);
         }
         items
     }
 
-    /// Replaces the attached Spoor session envelopes.
-    #[cfg(feature = "spoor-snapshot-session")]
-    pub fn replace_spoor_envelopes(&mut self, envelopes: Vec<OwnedSessionEnvelope>) {
-        self.spoor = DevtoolsSpoorSession::new(envelopes);
+    /// Reassembles and replaces one complete Footfall snapshot publication.
+    ///
+    /// Invalid publications leave the currently attached snapshot unchanged.
+    #[cfg(feature = "footfall-snapshot")]
+    pub fn replace_footfall_envelopes(
+        &mut self,
+        envelopes: Vec<OwnedSessionEnvelope>,
+    ) -> Result<(), AssembleError> {
+        self.footfall = Some(OwnedSnapshot::from_envelopes(envelopes)?);
+        Ok(())
     }
 
-    /// Returns the attached Spoor session envelope summary.
-    #[cfg(feature = "spoor-snapshot-session")]
+    /// Returns the attached validated Footfall snapshot, when present.
+    #[cfg(feature = "footfall-snapshot")]
     #[must_use]
-    pub const fn spoor_summary(&self) -> DevtoolsSpoorSummary {
-        self.spoor.summary
-    }
-
-    /// Returns the attached Spoor session envelopes.
-    #[cfg(feature = "spoor-snapshot-session")]
-    #[must_use]
-    pub fn spoor_envelopes(&self) -> &[OwnedSessionEnvelope] {
-        &self.spoor.envelopes
+    pub const fn footfall_snapshot(&self) -> Option<&OwnedSnapshot> {
+        self.footfall.as_ref()
     }
 }
 
@@ -360,14 +363,14 @@ impl DevtoolsSession {
     }
 }
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 #[derive(Clone, Debug)]
 struct HandledInspectionPayload {
     response: InspectionResponse,
     event: Option<DevtoolsEvent>,
 }
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 impl HandledInspectionPayload {
     fn response(response: InspectionResponse) -> Self {
         Self::new(response, None)
@@ -378,15 +381,15 @@ impl HandledInspectionPayload {
     }
 }
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct InspectionStreamState {
-    id: SessionStreamId,
+    id: InspectionStreamId,
     subscription: InspectionSubscription,
     next_sequence: u64,
 }
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 impl InspectionStreamState {
     fn matches(self, subsystem: InspectionSubsystem) -> bool {
         match self.subscription.kind {
@@ -396,15 +399,15 @@ impl InspectionStreamState {
     }
 }
 
-#[cfg(feature = "spoor-session")]
-fn element_not_found(element: ElementId) -> SessionError {
-    SessionError::new(
-        SessionErrorCode::NotFound,
+#[cfg(feature = "live-inspection")]
+fn element_not_found(element: ElementId) -> InspectionError {
+    InspectionError::new(
+        InspectionErrorCode::NotFound,
         alloc::format!("element {element:?} is not present in the current snapshot"),
     )
 }
 
-#[cfg(feature = "spoor-session")]
+#[cfg(feature = "live-inspection")]
 fn inspection_stream_item_for_event(event: DevtoolsEvent) -> InspectionStreamItem {
     match event {
         DevtoolsEvent::SelectionChanged { .. } => {
@@ -477,91 +480,23 @@ pub enum DevtoolsEvent {
         selected: Option<ElementId>,
     },
     /// Target details changed without changing the projected element tree.
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     TargetChanged {
         /// Selection after stale ids were normalized.
         selected: Option<ElementId>,
     },
     /// Overlay state changed without changing the projected element tree.
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     OverlaysChanged {
         /// Selection after stale ids were normalized.
         selected: Option<ElementId>,
     },
     /// The projected retained element tree changed.
-    #[cfg(feature = "spoor-session")]
+    #[cfg(feature = "live-inspection")]
     ElementTreePatched {
         /// Selection after stale ids were normalized.
         selected: Option<ElementId>,
         /// Keyed element tree patch for subscribed mirrors.
         tree_patch: crate::InspectionElementTreePatch,
     },
-}
-
-/// Summary of attached Spoor session envelopes.
-#[cfg(feature = "spoor-snapshot-session")]
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct DevtoolsSpoorSummary {
-    /// Number of envelopes attached to the session.
-    pub envelope_count: usize,
-    /// Latest observed Spoor session sequence.
-    pub session_sequence: Option<u64>,
-    /// Number of context rows in the attached envelope batch.
-    pub context_count: usize,
-    /// Number of counter rows in the attached envelope batch.
-    pub counter_count: usize,
-    /// Number of event rows in the attached envelope batch.
-    pub event_count: usize,
-    /// Context rows dropped by the producer.
-    pub dropped_contexts: u64,
-    /// Counter rows dropped by the producer.
-    pub dropped_counters: u64,
-    /// Event rows dropped by the producer.
-    pub dropped_events: u64,
-}
-
-#[cfg(feature = "spoor-snapshot-session")]
-#[derive(Clone, Debug, Default, PartialEq)]
-struct DevtoolsSpoorSession {
-    envelopes: Vec<OwnedSessionEnvelope>,
-    summary: DevtoolsSpoorSummary,
-}
-
-#[cfg(feature = "spoor-snapshot-session")]
-impl DevtoolsSpoorSession {
-    fn new(envelopes: Vec<OwnedSessionEnvelope>) -> Self {
-        let summary = summarize_spoor_envelopes(&envelopes);
-        Self { envelopes, summary }
-    }
-}
-
-#[cfg(feature = "spoor-snapshot-session")]
-fn summarize_spoor_envelopes(envelopes: &[OwnedSessionEnvelope]) -> DevtoolsSpoorSummary {
-    let mut summary = DevtoolsSpoorSummary {
-        envelope_count: envelopes.len(),
-        ..DevtoolsSpoorSummary::default()
-    };
-    for envelope in envelopes {
-        summary.session_sequence = Some(envelope.header.session_sequence);
-        match &envelope.payload {
-            OwnedSessionPayload::SnapshotStart(snapshot) => {
-                summary.context_count =
-                    summary.context_count.saturating_add(snapshot.context_count);
-                summary.counter_count =
-                    summary.counter_count.saturating_add(snapshot.counter_count);
-                summary.event_count = summary.event_count.saturating_add(snapshot.event_count);
-            }
-            OwnedSessionPayload::Contexts(_)
-            | OwnedSessionPayload::Counters(_)
-            | OwnedSessionPayload::Events(_) => {}
-            OwnedSessionPayload::SnapshotEnd(dropped) => {
-                summary.dropped_contexts =
-                    summary.dropped_contexts.saturating_add(dropped.contexts);
-                summary.dropped_counters =
-                    summary.dropped_counters.saturating_add(dropped.counters);
-                summary.dropped_events = summary.dropped_events.saturating_add(dropped.events);
-            }
-        }
-    }
-    summary
 }

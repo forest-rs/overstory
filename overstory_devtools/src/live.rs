@@ -9,9 +9,9 @@
 
 use alloc::vec::Vec;
 
+use crate::{InspectionError, InspectionErrorCode};
 use overstory::inspection::LiveInspectionRecording;
 use overstory::{ElementId, OutlineNodeKey};
-use spoor_session::{SessionError, SessionErrorCode};
 
 use crate::{
     DevtoolsEvent, DevtoolsSession, DevtoolsSessionHandle, DevtoolsSnapshot, DevtoolsTarget,
@@ -102,7 +102,7 @@ impl LiveDevtools {
     pub fn capture(
         target: &impl DevtoolsTarget,
         selected: Option<ElementId>,
-    ) -> Result<Self, SessionError> {
+    ) -> Result<Self, InspectionError> {
         let session = DevtoolsSessionHandle::new(
             DevtoolsSession::capture(target).with_selected_element(selected),
         );
@@ -121,7 +121,7 @@ impl LiveDevtools {
     pub fn capture_from_live(
         target: &mut impl LiveDevtoolsTarget,
         selected: Option<ElementId>,
-    ) -> Result<Self, SessionError> {
+    ) -> Result<Self, InspectionError> {
         let recording = target.begin_live_inspection_recording();
         let mut devtools = match Self::capture(target, selected) {
             Ok(devtools) => devtools,
@@ -183,7 +183,7 @@ impl LiveDevtools {
     pub fn refresh_from(
         &mut self,
         target: &impl DevtoolsTarget,
-    ) -> Result<DevtoolsRefresh, SessionError> {
+    ) -> Result<DevtoolsRefresh, InspectionError> {
         let snapshot = DevtoolsSnapshot::capture(target);
         let event = self
             .session
@@ -213,10 +213,10 @@ impl LiveDevtools {
     pub fn refresh_from_live(
         &mut self,
         target: &mut impl LiveDevtoolsTarget,
-    ) -> Result<DevtoolsRefresh, SessionError> {
+    ) -> Result<DevtoolsRefresh, InspectionError> {
         let recording = self.recording.ok_or_else(|| {
-            SessionError::new(
-                SessionErrorCode::InvalidRequest,
+            InspectionError::new(
+                InspectionErrorCode::InvalidRequest,
                 "live devtools controller is not attached to a recording",
             )
         })?;
@@ -299,7 +299,7 @@ impl LiveDevtools {
     pub fn select_element(
         &mut self,
         element: Option<ElementId>,
-    ) -> Result<Option<ElementId>, SessionError> {
+    ) -> Result<Option<ElementId>, InspectionError> {
         let selected = self.mirror.select_element(&self.client, element)?;
         self.mirror.apply_pending_stream_items(&self.client)?;
         Ok(selected)
@@ -309,13 +309,13 @@ impl LiveDevtools {
     pub fn select_outline_key(
         &mut self,
         key: Option<OutlineNodeKey>,
-    ) -> Result<Option<ElementId>, SessionError> {
+    ) -> Result<Option<ElementId>, InspectionError> {
         let selected = self.mirror.select_outline_key(&self.client, key)?;
         self.mirror.apply_pending_stream_items(&self.client)?;
         Ok(selected)
     }
 
-    fn sync_mirror_selection(&mut self) -> Result<(), SessionError> {
+    fn sync_mirror_selection(&mut self) -> Result<(), InspectionError> {
         let selected = self.session.with(DevtoolsSession::selected_element);
         if self.mirror.selected_element() != selected {
             self.mirror.refresh_selection(&self.client)?;
@@ -324,9 +324,9 @@ impl LiveDevtools {
     }
 }
 
-fn inactive_recording_error() -> SessionError {
-    SessionError::new(
-        SessionErrorCode::Failed,
+fn inactive_recording_error() -> InspectionError {
+    InspectionError::new(
+        InspectionErrorCode::Failed,
         "live inspection recording is no longer active on the target",
     )
 }

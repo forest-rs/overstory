@@ -13,10 +13,8 @@ use alloc::format;
 use alloc::rc::Rc;
 use alloc::vec::Vec;
 
+use crate::{InspectionError, InspectionErrorCode, InspectionRequestId, InspectionStreamId};
 use overstory::{ElementId, OutlineNodeKey, OutlineView};
-use spoor_session::{
-    SessionError, SessionErrorCode, SessionRequestId, SessionResult, SessionStreamId,
-};
 
 use crate::{
     DevtoolsEvent, DevtoolsSessionHandle, DevtoolsSnapshot, InspectionDelta,
@@ -28,15 +26,14 @@ use crate::{
 
 /// Same-process client for the Overstory inspection protocol.
 ///
-/// The client talks to a [`DevtoolsSessionHandle`] using Spoor live-session
-/// request and response envelopes. A future remote client can keep this public
-/// surface and swap only the transport.
+/// The client talks to a [`DevtoolsSessionHandle`] using Overstory-owned
+/// request and response messages. These messages define no remote protocol.
 #[derive(Clone, Debug)]
 pub struct InspectionClient {
     session: DevtoolsSessionHandle,
     next_request_id: Rc<Cell<u64>>,
     pending_stream_items: Rc<RefCell<Vec<LiveInspectionStreamItem>>>,
-    subscribed_streams: Rc<RefCell<Vec<SessionStreamId>>>,
+    subscribed_streams: Rc<RefCell<Vec<InspectionStreamId>>>,
 }
 
 impl InspectionClient {
@@ -58,7 +55,7 @@ impl InspectionClient {
     }
 
     /// Requests the current compact retained element tree.
-    pub fn element_tree(&self) -> Result<InspectionElementTree, SessionError> {
+    pub fn element_tree(&self) -> Result<InspectionElementTree, InspectionError> {
         match self.request("elementTree", InspectionRequest::ElementTree)? {
             InspectionResponse::ElementTree(tree) => Ok(tree),
             response => Err(unexpected_response("elementTree", &response)),
@@ -69,7 +66,7 @@ impl InspectionClient {
     pub fn element_details(
         &self,
         element: ElementId,
-    ) -> Result<InspectionElementDetails, SessionError> {
+    ) -> Result<InspectionElementDetails, InspectionError> {
         match self.request(
             "elementDetails",
             InspectionRequest::ElementDetails { element },
@@ -80,7 +77,7 @@ impl InspectionClient {
     }
 
     /// Requests the current selected element.
-    pub fn selection(&self) -> Result<Option<ElementId>, SessionError> {
+    pub fn selection(&self) -> Result<Option<ElementId>, InspectionError> {
         match self.request("selection", InspectionRequest::Selection)? {
             InspectionResponse::Selection { selected } => Ok(selected),
             response => Err(unexpected_response("selection", &response)),
@@ -88,7 +85,7 @@ impl InspectionClient {
     }
 
     /// Requests compact subsystem summaries.
-    pub fn summaries(&self) -> Result<InspectionSummaries, SessionError> {
+    pub fn summaries(&self) -> Result<InspectionSummaries, InspectionError> {
         match self.request("summaries", InspectionRequest::Summaries)? {
             InspectionResponse::Summaries(summaries) => Ok(*summaries),
             response => Err(unexpected_response("summaries", &response)),
@@ -99,7 +96,7 @@ impl InspectionClient {
     pub fn set_selection(
         &self,
         selected: Option<ElementId>,
-    ) -> Result<Option<ElementId>, SessionError> {
+    ) -> Result<Option<ElementId>, InspectionError> {
         match self.request("setSelection", InspectionRequest::SetSelection { selected })? {
             InspectionResponse::Selection { selected } => Ok(selected),
             response => Err(unexpected_response("setSelection", &response)),
@@ -110,7 +107,7 @@ impl InspectionClient {
     pub fn subscribe(
         &self,
         subscription: InspectionSubscription,
-    ) -> Result<SessionStreamId, SessionError> {
+    ) -> Result<InspectionStreamId, InspectionError> {
         match self.request("subscribe", InspectionRequest::Subscribe(subscription))? {
             InspectionResponse::Subscribed { stream_id, .. } => {
                 self.subscribed_streams.borrow_mut().push(stream_id);
@@ -142,7 +139,7 @@ impl InspectionClient {
         &self,
         method: &'static str,
         payload: InspectionRequest,
-    ) -> Result<InspectionResponse, SessionError> {
+    ) -> Result<InspectionResponse, InspectionError> {
         let request_id = self.allocate_request_id();
         let dispatch = self.session.with_mut(|session| {
             session.dispatch_inspection_request(LiveInspectionRequest::new(
@@ -155,24 +152,21 @@ impl InspectionClient {
         self.pending_stream_items.borrow_mut().extend(stream_items);
         let response = dispatch.response;
         if response.request_id != request_id {
-            return Err(SessionError::new(
-                SessionErrorCode::Failed,
+            return Err(InspectionError::new(
+                InspectionErrorCode::Failed,
                 format!(
                     "inspection response id {:?} did not match request id {:?}",
                     response.request_id, request_id
                 ),
             ));
         }
-        match response.result {
-            SessionResult::Ok(payload) => Ok(payload),
-            SessionResult::Err(error) => Err(error),
-        }
+        response.result
     }
 
-    fn allocate_request_id(&self) -> SessionRequestId {
+    fn allocate_request_id(&self) -> InspectionRequestId {
         let raw = self.next_request_id.get();
         self.next_request_id.set(raw.saturating_add(1));
-        SessionRequestId::new(raw)
+        InspectionRequestId::new(raw)
     }
 
     fn own_stream_items(
@@ -205,7 +199,7 @@ pub struct InspectionMirror {
 
 impl InspectionMirror {
     /// Attaches to `client` and fetches the initial tree, selection, and details.
-    pub fn attach(client: &InspectionClient) -> Result<Self, SessionError> {
+    pub fn attach(client: &InspectionClient) -> Result<Self, InspectionError> {
         let mut mirror = Self {
             tree: client.element_tree()?,
             selected: client.selection()?,
@@ -291,7 +285,7 @@ impl InspectionMirror {
     }
 
     /// Refreshes the projected element tree from the session.
-    pub fn refresh_tree(&mut self, client: &InspectionClient) -> Result<(), SessionError> {
+    pub fn refresh_tree(&mut self, client: &InspectionClient) -> Result<(), InspectionError> {
         self.tree = client.element_tree()?;
         self.selected = client.selection()?;
         self.summaries = client.summaries()?;
@@ -305,13 +299,13 @@ impl InspectionMirror {
     }
 
     /// Refreshes selection and selected details from the session.
-    pub fn refresh_selection(&mut self, client: &InspectionClient) -> Result<(), SessionError> {
+    pub fn refresh_selection(&mut self, client: &InspectionClient) -> Result<(), InspectionError> {
         self.selected = client.selection()?;
         self.refresh_selected_details(client)
     }
 
     /// Refreshes compact subsystem summaries from the session.
-    pub fn refresh_summaries(&mut self, client: &InspectionClient) -> Result<(), SessionError> {
+    pub fn refresh_summaries(&mut self, client: &InspectionClient) -> Result<(), InspectionError> {
         self.summaries = client.summaries()?;
         Ok(())
     }
@@ -321,7 +315,7 @@ impl InspectionMirror {
         &mut self,
         client: &InspectionClient,
         key: Option<OutlineNodeKey>,
-    ) -> Result<Option<ElementId>, SessionError> {
+    ) -> Result<Option<ElementId>, InspectionError> {
         let selected = key.and_then(|key| self.element_for_outline_key(key));
         self.select_element(client, selected)
     }
@@ -331,7 +325,7 @@ impl InspectionMirror {
         &mut self,
         client: &InspectionClient,
         selected: Option<ElementId>,
-    ) -> Result<Option<ElementId>, SessionError> {
+    ) -> Result<Option<ElementId>, InspectionError> {
         self.selected = client.set_selection(selected)?;
         self.refresh_selected_details(client)?;
         Ok(self.selected)
@@ -342,7 +336,7 @@ impl InspectionMirror {
         &mut self,
         client: &InspectionClient,
         item: &LiveInspectionStreamItem,
-    ) -> Result<(), SessionError> {
+    ) -> Result<(), InspectionError> {
         match &item.payload {
             InspectionStreamItem::Delta(delta) => self.apply_delta(client, *delta),
             InspectionStreamItem::ElementTreePatch(patch) => self.apply_tree_patch(client, patch),
@@ -353,7 +347,7 @@ impl InspectionMirror {
     pub fn apply_pending_stream_items(
         &mut self,
         client: &InspectionClient,
-    ) -> Result<usize, SessionError> {
+    ) -> Result<usize, InspectionError> {
         let items = client.drain_stream_items();
         let count = items.len();
         for item in &items {
@@ -366,7 +360,7 @@ impl InspectionMirror {
         &mut self,
         client: &InspectionClient,
         delta: InspectionDelta,
-    ) -> Result<(), SessionError> {
+    ) -> Result<(), InspectionError> {
         match delta.reason {
             InspectionUpdateReason::Initial | InspectionUpdateReason::SnapshotReplaced => {
                 self.refresh_tree(client)
@@ -383,7 +377,7 @@ impl InspectionMirror {
         &mut self,
         client: &InspectionClient,
         patch: &InspectionElementTreePatch,
-    ) -> Result<(), SessionError> {
+    ) -> Result<(), InspectionError> {
         self.tree.apply_patch(patch);
         self.selected = client.selection()?;
         if self
@@ -396,7 +390,10 @@ impl InspectionMirror {
         self.refresh_selected_details(client)
     }
 
-    fn refresh_selected_details(&mut self, client: &InspectionClient) -> Result<(), SessionError> {
+    fn refresh_selected_details(
+        &mut self,
+        client: &InspectionClient,
+    ) -> Result<(), InspectionError> {
         self.selected_details = self
             .selected
             .or_else(|| self.tree.root_element())
@@ -406,9 +403,9 @@ impl InspectionMirror {
     }
 }
 
-fn unexpected_response(method: &'static str, response: &InspectionResponse) -> SessionError {
-    SessionError::new(
-        SessionErrorCode::Failed,
+fn unexpected_response(method: &'static str, response: &InspectionResponse) -> InspectionError {
+    InspectionError::new(
+        InspectionErrorCode::Failed,
         format!("inspection method {method} returned unexpected response {response:?}"),
     )
 }

@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Remote diagnostics workspace for Spoor and Overstory applications."
+description = "Diagnostics UI prototype for Footfall and Overstory applications."
 publish = false
 
 [features]
