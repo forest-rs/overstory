@@ -8,6 +8,10 @@ repository.workspace = true
 description = "Winit native host for Overstory applications."
 publish = false
 
+[features]
+default = []
+footfall = ["overstory_host/footfall"]
+
 [dependencies]
 accesskit_winit.workspace = true
 frameclock.workspace = true

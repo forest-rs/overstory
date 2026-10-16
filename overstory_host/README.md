@@ -56,6 +56,26 @@ let viewport = FrameViewport::from_physical_size(1280, 720, 2.0);
 let _scene = host.prepare_frame(viewport);
 ```
 
+## Frame timing and capture
+
+The optional `footfall` feature connects `frameclock_footfall`. Install a
+Footfall backend in the application to record numbered CPU frames and every
+resolved timing summary, including deferred feedback, expiry, and discards.
+Each host gets a distinct frame stream. Its normalized nanosecond clock is
+mapped from its first opportunity into a shared capture epoch, so unrelated
+window clock anchors do not share unadjusted readings of the recorder's clock.
+This calibration is sampled at host dispatch; it is not hardware clock sync.
+
+When migrating to the pinned Frameclock revision, construct scheduler configs
+with `Timebase::NANOS`. `pending_frame_start()` now reports timer wakes only;
+use `needs_frame_tick()` to keep native callbacks alive for tick-started cadence
+waits and deferred feedback. Display-link hosts use the adapter's explicit
+start-at-tick hints instead of a one-refresh artificial start margin.
+
+With `footfall` enabled, `PreparedFrame::frame_number()` carries the same stream,
+generation, and index into asynchronous renderer measurements. An ad-hoc
+`prepare_frame` without a scheduler plan has no numbered frame.
+
 ## Minimum Supported Rust Version (MSRV)
 
 This crate has been verified to compile with **Rust 1.92** and later.

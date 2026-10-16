@@ -7,6 +7,10 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+default = []
+footfall = ["overstory_host/footfall"]
+
 [dependencies]
 imaging.workspace = true
 kurbo.workspace = true
@@ -14,6 +18,11 @@ overstory = { features = ["system-fonts"], workspace = true }
 overstory_host.workspace = true
 
 [dev-dependencies]
+footfall_analysis = "0.1.0"
+footfall_runtime = { features = ["std"], workspace = true }
+footfall_session = { features = ["std"], workspace = true }
+frameclock.workspace = true
+overstory_devtools = { features = ["footfall-snapshot"], workspace = true }
 criterion = "0.8.2"
 
 [[bench]]

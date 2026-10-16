@@ -105,11 +105,18 @@ pub fn initial_window_size() -> (u32, u32) {
 /// Run the demo through the selected desktop host.
 #[cfg(feature = "host-runner")]
 pub fn run() -> overstory_app::HostResult<()> {
+    #[cfg(feature = "footfall")]
+    let capture = crate::capture::CaptureSession::from_env()?;
     let (width, height) = initial_window_size();
-    overstory_app::run(
+    let result = overstory_app::run(
         WindowOptions::new("overstory_demo").initial_size(width, height),
         build_ui,
-    )
+    );
+    #[cfg(feature = "footfall")]
+    if let Some(capture) = capture {
+        capture.finish()?;
+    }
+    result
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
