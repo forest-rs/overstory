@@ -26,6 +26,33 @@ The demo currently shows:
 This crate is not a stable example API. It is a working surface for proving that
 the public control-building path feels coherent.
 
+## Frameclock release exercise
+
+The workspace pins Frameclock to `forest-rs/frameclock` revision `f12fbc0`
+and uses published Footfall 0.1.0. The imaging dependency versions are unchanged.
+
+On macOS, exercise the native display-link path with:
+
+```sh
+OVERSTORY_CAPTURE=/tmp/overstory-appkit.footfall cargo run -p overstory_demo --no-default-features --features appkit-host,footfall
+```
+
+For the winit pacing-only path:
+
+```sh
+OVERSTORY_CAPTURE=/tmp/overstory-winit.footfall cargo run -p overstory_demo --features footfall
+```
+
+The capture path must be new. Exercise Motion, scrolling, resizing, controls,
+and the in-process inspector, then close the window to finish the capture.
+The worker writes newer events every 250 ms and reports events missed by its
+bounded runtime buffer. Without `OVERSTORY_CAPTURE`, no backend is installed.
+
+Analyze the file with the Footfall CLI (`footfall analyze pacing <path>`).
+Apple/wgpu currently supplies commit timing, so these captures can diagnose
+frame work, submission deadlines, and scheduler decisions. Actual Metal
+presentation and GPU execution times are not yet available through this host.
+
 ## License
 
 Licensed under either Apache-2.0 or MIT, at your option. See the repository root

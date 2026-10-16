@@ -62,11 +62,12 @@ understory_filter_selection = { default-features = false, path = "understory_fil
 accesskit = { default-features = false, version = "0.24.0" }
 accesskit_macos = { version = "0.26.1" }
 chronostore = { default-features = false, git = "https://github.com/forest-rs/chronostore.git", rev = "f618fbf045db7767e4ca6c68e12b86a327447ad2" }
-frameclock = { default-features = false, git = "https://github.com/forest-rs/subduction.git", rev = "4aad14addd5e13fb64cfc7308b933fe587db8856" }
+frameclock = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
 frameclock_apple = { default-features = false, features = [
     "ca-display-link",
-], git = "https://github.com/forest-rs/subduction.git", rev = "4aad14addd5e13fb64cfc7308b933fe587db8856" }
-frameclock_wayland = { default-features = false, git = "https://github.com/forest-rs/subduction.git", rev = "4aad14addd5e13fb64cfc7308b933fe587db8856" }
+], git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
+frameclock_wayland = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
+frameclock_footfall = { git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
 hashbrown = { default-features = false, features = [
     "alloc",
     "default-hasher",
@@ -200,3 +201,8 @@ strip = "debuginfo"
 
 [profile.ci.package."*"]
 debug-assertions = true
+
+# subduction_core still re-exports frameclock types. Keep that transitive edge
+# on the same pre-release revision as the native hosts.
+[patch."https://github.com/forest-rs/subduction.git"]
+frameclock = { git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }

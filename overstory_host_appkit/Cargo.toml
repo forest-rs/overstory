@@ -8,6 +8,10 @@ repository.workspace = true
 description = "AppKit native host for Overstory applications."
 publish = false
 
+[features]
+default = []
+footfall = ["overstory_host/footfall"]
+
 [dependencies]
 overstory = { features = ["std"], workspace = true }
 

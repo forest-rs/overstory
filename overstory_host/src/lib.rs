@@ -23,6 +23,8 @@
 
 extern crate alloc;
 
+#[cfg(feature = "footfall")]
+mod capture;
 mod diagnostics;
 mod dispatch;
 mod host;

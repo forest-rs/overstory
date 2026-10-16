@@ -4,7 +4,7 @@
 //! Conversion between native Apple host time and Overstory host-relative time.
 
 use frameclock::time::Timebase;
-use frameclock::{FrameTick, HostTime};
+use frameclock::{Duration, FrameTick, HostTime};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AppleTimeMap {
@@ -29,8 +29,8 @@ impl AppleTimeMap {
         time_ns.saturating_sub(self.start.to_nanos(self.timebase))
     }
 
-    fn map_refresh_interval(self, interval: u64) -> u64 {
-        self.timebase.ticks_to_nanos(interval)
+    fn map_refresh_interval(self, interval: Duration) -> Duration {
+        Duration(interval.to_nanos(self.timebase))
     }
 
     pub(crate) fn map_tick(self, tick: FrameTick) -> FrameTick {

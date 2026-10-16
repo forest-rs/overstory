@@ -15,8 +15,8 @@ use core::ptr::NonNull;
 
 use frameclock::scheduler::DegradationPolicy;
 use frameclock::{
-    Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission, HostTime, OutputId,
-    SchedulerConfig,
+    DisplayTiming, Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission,
+    HostTime, OutputId, SchedulerConfig,
 };
 use frameclock_wayland::{
     Clock, PresentEvent, PresentEventQueue, SubmissionId, TickerState,
@@ -197,8 +197,10 @@ impl App {
     /// Drains completed frame callbacks and renders any frame they make due.
     fn pump_frames(&mut self, qh: &QueueHandle<Self>) -> HostResult<()> {
         while let Some(tick) = self.ticker.poll_tick() {
-            let opportunity =
-                frameclock_wayland::frame_opportunity(tick, FALLBACK_REFRESH_INTERVAL);
+            let opportunity = frameclock_wayland::frame_opportunity(
+                tick,
+                DisplayTiming::fixed(FALLBACK_REFRESH_INTERVAL),
+            );
             self.render(opportunity, qh)?;
         }
         Ok(())
@@ -252,6 +254,13 @@ impl App {
 
         let viewport = FrameViewport::from_physical_size(width, height, scale_factor);
         let Some(prepared) = host.prepare_requested_frame(viewport, opportunity) else {
+            // Tick-started cadence waits and deferred feedback still need a
+            // callback even when this opportunity produced no buffer.
+            if host.needs_frame_tick() && self.ticker.mark_callback_requested() {
+                wl_surface.frame(qh, ());
+                wl_surface.commit();
+                self.connection.flush()?;
+            }
             return Ok(());
         };
         debug_assert!(
@@ -486,17 +495,15 @@ where
 /// Scheduler configuration for the frame-callback-driven Wayland host.
 ///
 /// `frameclock_wayland` reports estimated presentation timing, so this starts
-/// from [`SchedulerConfig::estimated`] and then fixes the pipeline at one frame
-/// with a one-refresh frame-start margin. The `wl_surface.frame` callback is
-/// itself the frame-start wake, so each callback should hand back a ready frame
-/// rather than waiting on a separate timer.
+/// from [`SchedulerConfig::estimated`] and fixes the pipeline at one frame.
+/// The adapter marks opportunities as starting at a tick; cadence waits are
+/// released by later callbacks rather than a separate timer.
 fn wayland_scheduler_config() -> SchedulerConfig {
-    let mut config = SchedulerConfig::estimated();
+    let mut config = SchedulerConfig::estimated(frameclock::time::Timebase::NANOS);
     config.min_depth = 1;
     config.max_depth = 1;
     config.initial_depth = 1;
     config.degradation_policy = DegradationPolicy::Fixed;
-    config.minimum_frame_start_margin = FALLBACK_REFRESH_INTERVAL;
     config
 }
 
@@ -738,7 +745,7 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for App {
                 let refresh_interval = if refresh == 0 {
                     None
                 } else {
-                    Some(u64::from(refresh))
+                    Some(FrameDuration(u64::from(refresh)))
                 };
                 let flags = match flags {
                     WEnum::Value(kind) => kind.bits(),
@@ -764,14 +771,14 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for App {
 
 #[cfg(test)]
 mod tests {
-    use super::{FALLBACK_REFRESH_INTERVAL, wayland_scheduler_config};
+    use super::wayland_scheduler_config;
     use frameclock::scheduler::DegradationPolicy;
 
     #[test]
     fn wayland_scheduler_uses_frame_callback_as_frame_start_wake() {
         let config = wayland_scheduler_config();
 
-        assert_eq!(config.minimum_frame_start_margin, FALLBACK_REFRESH_INTERVAL);
+        assert_eq!(config.timebase, frameclock::time::Timebase::NANOS);
         assert_eq!(config.min_depth, 1);
         assert_eq!(config.max_depth, 1);
         assert_eq!(config.initial_depth, 1);

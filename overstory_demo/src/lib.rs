@@ -6,6 +6,8 @@
 extern crate alloc;
 
 mod app;
+#[cfg(all(feature = "footfall", feature = "host-runner"))]
+mod capture;
 
 pub use app::{build_ui, initial_window_size};
 

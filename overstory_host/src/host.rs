@@ -25,6 +25,8 @@ use crate::{FrameDiagnostics, FrameTimings, FrameViewport, HostDispatchResult};
 pub struct PreparedFrame<'a> {
     scene: &'a Scene,
     plan: Option<FramePlan>,
+    #[cfg(feature = "footfall")]
+    number: Option<footfall_core::FrameNumber>,
 }
 
 impl<'a> PreparedFrame<'a> {
@@ -32,6 +34,13 @@ impl<'a> PreparedFrame<'a> {
     #[must_use]
     pub const fn scene(self) -> &'a Scene {
         self.scene
+    }
+
+    /// Returns this frame's telemetry identity, including its host stream.
+    #[cfg(feature = "footfall")]
+    #[must_use]
+    pub const fn frame_number(self) -> Option<footfall_core::FrameNumber> {
+        self.number
     }
 
     /// Returns the demand that selected this frame.
@@ -62,6 +71,8 @@ pub struct UiHost {
     surface_scenes: HashMap<SurfaceId, Scene>,
     start_instant: Instant,
     frame_driver: FrameDriver,
+    #[cfg(feature = "footfall")]
+    capture: crate::capture::FrameCapture,
     active_frame: Option<ActiveFrame>,
     last_frame_timing: Option<FrameTimingSummary>,
     cursor_icon: CursorIcon,
@@ -82,7 +93,7 @@ impl UiHost {
     /// Creates a host for `ui` with a fresh monotonic clock anchor.
     #[must_use]
     pub fn new(ui: Ui) -> Self {
-        let mut config = SchedulerConfig::pacing_only();
+        let mut config = SchedulerConfig::pacing_only(frameclock::time::Timebase::NANOS);
         config.initial_depth = 1;
         Self::with_scheduler_config(ui, config)
     }
@@ -91,10 +102,11 @@ impl UiHost {
     /// configuration.
     ///
     /// Platform hosts use this when their native wake source changes how
-    /// [`FrameBeginResult::WaitUntil`] should be handled. Event-loop hosts can
+    /// [`FrameBeginResult::Wait`] should be handled. Event-loop hosts can
     /// mirror frame-start waits into a timer queue; display-link-only hosts may
     /// instead choose a fixed one-deep predictive plan that uses each display
-    /// callback as the frame-start wake.
+    /// callback as the frame-start wake. All host times and configuration
+    /// durations must be in normalized nanoseconds (`Timebase::NANOS`).
     #[must_use]
     pub fn with_scheduler_config(ui: Ui, scheduler_config: SchedulerConfig) -> Self {
         Self {
@@ -104,6 +116,8 @@ impl UiHost {
             surface_scenes: HashMap::new(),
             start_instant: Instant::now(),
             frame_driver: FrameDriver::new(scheduler_config),
+            #[cfg(feature = "footfall")]
+            capture: crate::capture::FrameCapture::new(),
             active_frame: None,
             last_frame_timing: None,
             cursor_icon: CursorIcon::Default,
@@ -228,10 +242,22 @@ impl UiHost {
         self.frame_driver.pending_demand()
     }
 
-    /// Returns the start time for the queued frame, if one is waiting.
+    /// Returns whether another platform tick is needed for demand, a queued
+    /// tick-started frame, or deferred presentation feedback.
+    #[must_use]
+    pub fn needs_frame_tick(&self) -> bool {
+        self.frame_driver.needs_tick()
+    }
+
+    /// Returns the timer wake for a queued frame that starts when planned.
+    ///
+    /// A frame waiting for another platform tick returns `None`; keep the
+    /// tick source running while [`Self::needs_frame_tick`] is true.
     #[must_use]
     pub fn pending_frame_start(&self) -> Option<HostTime> {
-        self.frame_driver.next_frame_start()
+        self.frame_driver
+            .pending_frame()
+            .and_then(|frame| (!frame.hints.starts_at_tick()).then_some(frame.plan.frame_start))
     }
 
     /// Returns the latest submitted frameclock timing summary.
@@ -374,6 +400,8 @@ impl UiHost {
         let planned = self.take_ready_frame(opportunity)?;
         let plan = planned.plan();
         let sample_time = planned.sample_time().ticks();
+        #[cfg(feature = "footfall")]
+        self.capture.begin_frame(&planned);
         self.active_frame = Some(planned);
         self.ui.reset_frame_stats();
         Some(self.prepare_frame_inner(viewport, sample_time, Some(plan)))
@@ -398,13 +426,21 @@ impl UiHost {
         let prepared_demand = plan.map_or(FrameDemand::NONE, |plan| plan.demand);
         let total_start = Instant::now();
 
+        #[cfg(feature = "footfall")]
+        let scope = crate::capture::scope(&crate::capture::SET_NOW);
         let phase_start = Instant::now();
         self.advance_ui_time(sample_time);
         let set_now = phase_start.elapsed();
+        #[cfg(feature = "footfall")]
+        drop(scope);
 
+        #[cfg(feature = "footfall")]
+        let scope = crate::capture::scope(&crate::capture::LAYOUT);
         let phase_start = Instant::now();
         let layout_outcome = self.ui.compute_layout(viewport.logical_size());
         let layout = phase_start.elapsed();
+        #[cfg(feature = "footfall")]
+        drop(scope);
         if layout_outcome.needs_another_frame() {
             self.request_frame(if prepared_demand.is_empty() {
                 FrameDemand::BACKGROUND
@@ -413,19 +449,33 @@ impl UiHost {
             });
         }
 
+        #[cfg(feature = "footfall")]
+        let scope = crate::capture::scope(&crate::capture::SURFACE_REFRESH);
         let phase_start = Instant::now();
         self.ui.refresh_presentation_surfaces();
         let surface_refresh = phase_start.elapsed();
+        #[cfg(feature = "footfall")]
+        drop(scope);
 
+        #[cfg(feature = "footfall")]
+        let scope = crate::capture::scope(&crate::capture::SYNC_SURFACES);
         let phase_start = Instant::now();
         self.sync_surface_scenes();
         let sync_surfaces = phase_start.elapsed();
+        #[cfg(feature = "footfall")]
+        drop(scope);
 
+        #[cfg(feature = "footfall")]
+        let scope = crate::capture::scope(&crate::capture::COMPOSE);
         let phase_start = Instant::now();
         self.ui
             .render_composition_with(&mut self.scene, |surface| self.surface_scenes.get(&surface));
         let compose = phase_start.elapsed();
+        #[cfg(feature = "footfall")]
+        drop(scope);
 
+        #[cfg(feature = "footfall")]
+        let scope = crate::capture::scope(&crate::capture::SCALE);
         let phase_start = Instant::now();
         let use_scaled_scene = viewport.needs_output_scale();
         if use_scaled_scene {
@@ -434,6 +484,8 @@ impl UiHost {
                 .append_transformed(&self.scene, viewport.logical_to_physical());
         }
         let scale = phase_start.elapsed();
+        #[cfg(feature = "footfall")]
+        drop(scope);
         let output_empty = if use_scaled_scene {
             self.scaled_scene.is_empty()
         } else {
@@ -467,7 +519,12 @@ impl UiHost {
         } else {
             &self.scene
         };
-        PreparedFrame { scene, plan }
+        PreparedFrame {
+            scene,
+            plan,
+            #[cfg(feature = "footfall")]
+            number: plan.map(|plan| self.capture.number(plan.frame_index)),
+        }
     }
 
     /// Returns diagnostics from the most recent frame preparation call.
@@ -491,6 +548,8 @@ impl UiHost {
     ) {
         self.ui.set_renderer_timings(renderer_timings);
         if let Some(active) = self.active_frame.take() {
+            #[cfg(feature = "footfall")]
+            self.capture.end_frame(&active);
             let submit = self.frame_driver.submit_frame(active, submission);
             if let Some(summary) = submit.summary {
                 self.record_frame_timing_summary(summary);
@@ -531,11 +590,13 @@ impl UiHost {
     fn next_wakeup_deadline(&self) -> Option<TimerInstant> {
         min_deadline(
             self.ui.next_wakeup_deadline(),
-            self.frame_driver.next_frame_start().map(HostTime::ticks),
+            self.pending_frame_start().map(HostTime::ticks),
         )
     }
 
     fn take_ready_frame(&mut self, opportunity: FrameOpportunity) -> Option<ActiveFrame> {
+        #[cfg(feature = "footfall")]
+        self.capture.sync(opportunity.tick.now);
         let begin = self.frame_driver.begin_frame(opportunity);
         if let Some(summary) = begin.resolved_feedback {
             self.record_frame_timing_summary(summary);
@@ -548,18 +609,22 @@ impl UiHost {
                 self.frame_driver.request(demand);
                 None
             }
-            FrameBeginResult::Idle | FrameBeginResult::WaitUntil(_) => None,
+            FrameBeginResult::Idle | FrameBeginResult::Wait(_) => None,
         }
     }
 
     fn discard_active_frame(&mut self) {
         if let Some(active) = self.active_frame.take() {
+            #[cfg(feature = "footfall")]
+            self.capture.end_frame(&active);
             let summary = self.frame_driver.discard_frame(active);
             self.record_frame_timing_summary(summary);
         }
     }
 
     fn record_frame_timing_summary(&mut self, summary: FrameTimingSummary) {
+        #[cfg(feature = "footfall")]
+        self.capture.record(&summary);
         self.last_frame_timing = Some(summary);
         self.ui.set_frame_timing_summary(self.last_frame_timing);
         self.last_frame_diagnostics.ui = self.ui.frame_stats();
@@ -770,7 +835,10 @@ mod tests {
 
         assert_eq!(opportunity.tick.now, HostTime(10));
         assert_eq!(opportunity.tick.predicted_present, None);
-        assert_eq!(opportunity.tick.refresh_interval, Some(8_333_333));
+        assert_eq!(
+            opportunity.tick.refresh_interval,
+            Some(FrameDuration(8_333_333))
+        );
         assert_eq!(opportunity.hints.latest_commit(), HostTime(8_333_343));
         assert_eq!(
             opportunity.display_timing,

@@ -9,6 +9,7 @@ description = "Demo binary for Overstory native hosts."
 publish = false
 
 [features]
+footfall = ["overstory_app?/footfall", "dep:footfall_runtime", "dep:footfall_session"]
 default = ["winit-host"]
 appkit-host = ["host-runner", "overstory_app/appkit-host"]
 host-runner = ["dep:overstory_app"]
@@ -22,6 +23,8 @@ required-features = ["host-runner"]
 
 [dependencies]
 frameclock.workspace = true
+footfall_runtime = { optional = true, features = ["std"], workspace = true }
+footfall_session = { optional = true, features = ["std"], workspace = true }
 overstory = { features = ["system-fonts"], workspace = true }
 overstory_app = { default-features = false, optional = true, workspace = true }
 overstory_controls.workspace = true
