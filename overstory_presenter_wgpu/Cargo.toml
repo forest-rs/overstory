@@ -11,8 +11,11 @@ publish = false
 [features]
 default = []
 classic-vello = []
+gpu-profiling = ["dep:wgpu-profiler"]
+footfall = ["gpu-profiling", "dep:footfall_core"]
 
 [dependencies]
+footfall_core = { optional = true, workspace = true }
 imaging.workspace = true
 imaging_vello.workspace = true
 imaging_vello_gpu.workspace = true
@@ -21,6 +24,7 @@ overstory = { features = ["std"], workspace = true }
 pollster.workspace = true
 web-time.workspace = true
 wgpu = { features = ["wgsl"], workspace = true }
+wgpu-profiler = { optional = true, workspace = true }
 
 [lints]
 workspace = true

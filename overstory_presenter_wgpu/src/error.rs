@@ -20,6 +20,15 @@ pub enum WgpuPresenterError {
     Texture(TextureRendererError),
     /// Surface acquisition reported a validation error.
     SurfaceValidation,
+    /// GPU query profiler initialization failed.
+    #[cfg(feature = "gpu-profiling")]
+    GpuProfilerCreation(wgpu_profiler::CreationError),
+    /// GPU query encoding did not complete correctly.
+    #[cfg(feature = "gpu-profiling")]
+    GpuProfilerFrame(wgpu_profiler::EndFrameError),
+    /// Polling GPU query results failed.
+    #[cfg(feature = "gpu-profiling")]
+    DevicePoll(wgpu::PollError),
 }
 
 impl fmt::Display for WgpuPresenterError {
@@ -35,6 +44,12 @@ impl fmt::Display for WgpuPresenterError {
             Self::SurfaceValidation => {
                 f.write_str("wgpu surface acquisition reported a validation error")
             }
+            #[cfg(feature = "gpu-profiling")]
+            Self::GpuProfilerCreation(error) => write!(f, "GPU profiler creation failed: {error}"),
+            #[cfg(feature = "gpu-profiling")]
+            Self::GpuProfilerFrame(error) => write!(f, "GPU profile encoding failed: {error}"),
+            #[cfg(feature = "gpu-profiling")]
+            Self::DevicePoll(error) => write!(f, "GPU result polling failed: {error}"),
         }
     }
 }
@@ -47,6 +62,12 @@ impl Error for WgpuPresenterError {
             Self::SurfaceIncompatible | Self::SurfaceValidation => None,
             Self::Renderer(error) => Some(error),
             Self::Texture(error) => Some(error),
+            #[cfg(feature = "gpu-profiling")]
+            Self::GpuProfilerCreation(error) => Some(error),
+            #[cfg(feature = "gpu-profiling")]
+            Self::GpuProfilerFrame(error) => Some(error),
+            #[cfg(feature = "gpu-profiling")]
+            Self::DevicePoll(error) => Some(error),
         }
     }
 }

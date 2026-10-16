@@ -98,6 +98,12 @@ impl WindowState {
     }
 
     pub(crate) fn handle_start_cause(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        #[cfg(feature = "footfall")]
+        if let Err(error) = self.presenter.poll_gpu_profiles() {
+            eprintln!("GPU result polling failed: {error}");
+            event_loop.exit();
+            return;
+        }
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
             let now = self.host.frame_now();
             let timer_due = self.host.pump_timers(now.ticks());
@@ -116,7 +122,14 @@ impl WindowState {
 
     pub(crate) fn arm_next_wakeup(&self, event_loop: &ActiveEventLoop) {
         let now = self.host.frame_now();
-        if let Some(wait) = self.host.duration_until_next_wakeup_at(now.ticks()) {
+        let wait = self.host.duration_until_next_wakeup_at(now.ticks());
+        let wait = if self.presenter.needs_gpu_poll() {
+            let poll = core::time::Duration::from_millis(4);
+            Some(wait.map_or(poll, |wait| wait.min(poll)))
+        } else {
+            wait
+        };
+        if let Some(wait) = wait {
             event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
                 Instant::now() + wait,
             ));
@@ -194,7 +207,18 @@ impl WindowState {
                 !demand.is_empty(),
                 "requested frames should carry non-empty planned demand"
             );
-            self.presenter.present_scene(prepared.scene())
+            {
+                #[cfg(feature = "footfall")]
+                let present = match prepared.frame_number() {
+                    Some(number) => self
+                        .presenter
+                        .present_scene_for_frame(prepared.scene(), number.into()),
+                    None => self.presenter.present_scene(prepared.scene()),
+                };
+                #[cfg(not(feature = "footfall"))]
+                let present = self.presenter.present_scene(prepared.scene());
+                present
+            }
         };
 
         let present = match present {
@@ -276,7 +300,10 @@ where
         surface,
         initial_width,
         initial_height,
-        WgpuPresenterDescriptor::new("overstory_host_winit"),
+        WgpuPresenterDescriptor {
+            gpu_profiling: cfg!(feature = "footfall"),
+            ..WgpuPresenterDescriptor::new("overstory_host_winit")
+        },
     )?;
     let host = UiHost::new(build_ui());
     window.set_visible(true);

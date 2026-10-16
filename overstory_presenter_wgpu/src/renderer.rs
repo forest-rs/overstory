@@ -47,14 +47,28 @@ impl SceneRenderer {
         scene: &Scene,
         view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
+        #[cfg(feature = "gpu-profiling")] profiler: Option<&wgpu_profiler::GpuProfiler>,
     ) -> Result<(), TextureRendererError> {
         let width = view.texture().width();
         let height = view.texture().height();
+        #[cfg(feature = "footfall")]
+        let encode = crate::telemetry::scope(&crate::telemetry::ENCODE);
         match self {
             Self::VelloGpu(renderer) => {
                 let encoded = renderer
                     .encode_scene(scene, width, height)
                     .map_err(TextureRendererError::backend)?;
+                #[cfg(feature = "footfall")]
+                drop(encode);
+                #[cfg(feature = "footfall")]
+                let _render = crate::telemetry::scope(&crate::telemetry::RENDER);
+                #[cfg(feature = "gpu-profiling")]
+                if let Some(profiler) = profiler {
+                    let mut scope = profiler.scope("vello_gpu", encoder);
+                    return renderer
+                        .encode_to_texture_view(&encoded, view, width, height, &mut scope)
+                        .map_err(TextureRendererError::backend);
+                }
                 renderer
                     .encode_to_texture_view(&encoded, view, width, height, encoder)
                     .map_err(TextureRendererError::backend)
@@ -63,6 +77,10 @@ impl SceneRenderer {
                 let encoded = renderer
                     .encode_scene(scene, width, height)
                     .map_err(TextureRendererError::backend)?;
+                #[cfg(feature = "footfall")]
+                drop(encode);
+                #[cfg(feature = "footfall")]
+                let _render = crate::telemetry::scope(&crate::telemetry::RENDER);
                 renderer
                     .render_to_texture_view(&encoded, view, width, height)
                     .map_err(TextureRendererError::backend)
@@ -130,11 +148,18 @@ mod tests {
             let mut encoder =
                 device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             renderer
-                .render(&scene, blit.offscreen_view().unwrap(), &mut encoder)
+                .render(
+                    &scene,
+                    blit.offscreen_view().unwrap(),
+                    &mut encoder,
+                    #[cfg(feature = "gpu-profiling")]
+                    None,
+                )
                 .unwrap();
             blit.blit(
                 &mut encoder,
                 &texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                None,
             );
             encoder.copy_texture_to_buffer(
                 texture.as_image_copy(),

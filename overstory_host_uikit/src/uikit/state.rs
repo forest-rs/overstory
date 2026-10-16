@@ -184,7 +184,9 @@ impl ViewState {
     }
 
     fn has_pending_work(&self) -> bool {
-        self.host.needs_frame_tick() || self.duration_until_next_wakeup().is_some()
+        self.presenter.needs_gpu_poll()
+            || self.host.needs_frame_tick()
+            || self.duration_until_next_wakeup().is_some()
     }
 
     fn resize_from_content_view(&mut self) {
@@ -239,6 +241,8 @@ impl ViewState {
     }
 
     fn render(&mut self, opportunity: FrameOpportunity) -> HostResult<()> {
+        #[cfg(feature = "footfall")]
+        let _ = self.presenter.poll_gpu_profiles()?;
         let (width, height) = self.size();
         if width == 0 || height == 0 {
             return Ok(());
@@ -265,7 +269,18 @@ impl ViewState {
                     self.display_link.set_preferred_frame_rate_range(range);
                 }
             }
-            self.presenter.present_scene(prepared.scene())
+            {
+                #[cfg(feature = "footfall")]
+                let present = match prepared.frame_number() {
+                    Some(number) => self
+                        .presenter
+                        .present_scene_for_frame(prepared.scene(), number.into()),
+                    None => self.presenter.present_scene(prepared.scene()),
+                };
+                #[cfg(not(feature = "footfall"))]
+                let present = self.presenter.present_scene(prepared.scene());
+                present
+            }
         };
 
         let present = match present {
@@ -322,7 +337,10 @@ where
         surface,
         initial_size.width,
         initial_size.height,
-        WgpuPresenterDescriptor::new("overstory_host_uikit"),
+        WgpuPresenterDescriptor {
+            gpu_profiling: cfg!(feature = "footfall"),
+            ..WgpuPresenterDescriptor::new("overstory_host_uikit")
+        },
     )?;
     let host = UiHost::with_scheduler_config(build_ui(), uikit_scheduler_config());
     let time_map = AppleTimeMap::new();

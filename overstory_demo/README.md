@@ -51,10 +51,15 @@ and the in-process inspector, then close the window to finish the capture.
 The worker writes newer events every 250 ms and reports events missed by its
 bounded runtime buffer. Without `OVERSTORY_CAPTURE`, no backend is installed.
 
-Analyze the file with the Footfall CLI (`footfall analyze pacing <path>`).
-Apple/wgpu currently supplies commit timing, so these captures can diagnose
-frame work, submission deadlines, and scheduler decisions. Actual Metal
-presentation and GPU execution times are not yet available through this host.
+Analyze the file with the Footfall CLI (`footfall analyze pacing <path>`). Apple/wgpu
+currently supplies commit timing, so these captures can diagnose frame work,
+submission deadlines, and scheduler decisions. The `footfall` feature also
+records renderer CPU scopes, supported GPU timestamp durations, and messages
+attributed to their original frames. GPU durations appear in
+`footfall analyze summary`. Their clock has no calibration to the CPU timeline.
+On Metal, only the final blit currently has GPU timestamps. Queue completion
+observation includes polling delay. Actual Metal drawable presentation feedback
+is still unavailable.
 
 ## License
 
