@@ -593,31 +593,41 @@ impl TextLayoutLookupKey<'_> {
         self.text == key.text.as_ref()
             && self.style == key.style
             && self.policy == key.policy
-            && max_advance_satisfies(self.max_advance, key.max_advance, layout.width())
+            && (self.max_advance == key.max_advance
+                || (self.policy.is_left_aligned(layout)
+                    && max_advance_satisfies(self.max_advance, key.max_advance, layout.width())))
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct TextLayoutPolicyKey {
-    align: u8,
-    base_direction: u8,
+    align: TextAlign,
+    base_direction: BaseDirection,
+}
+
+impl core::hash::Hash for TextLayoutPolicyKey {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        core::mem::discriminant(&self.align).hash(state);
+        core::mem::discriminant(&self.base_direction).hash(state);
+    }
 }
 
 impl TextLayoutPolicyKey {
     const fn new(layout: PresentationTextLayout) -> Self {
-        let align = match layout.align {
-            TextAlign::Start => 0,
-            TextAlign::Center => 1,
-            TextAlign::End => 2,
-        };
-        let base_direction = match layout.base_direction {
-            BaseDirection::Auto => 0,
-            BaseDirection::Ltr => 1,
-            BaseDirection::Rtl => 2,
-        };
         Self {
-            align,
-            base_direction,
+            align: layout.align,
+            base_direction: layout.base_direction,
+        }
+    }
+
+    // Only left-aligned lines keep their offsets when the container changes
+    // width. Parley resolves automatic direction from the shaped paragraph.
+    fn is_left_aligned(self, layout: &Layout<Brush>) -> bool {
+        match parley_alignment(self.align, self.base_direction) {
+            Alignment::Left => true,
+            Alignment::Start => !layout.is_rtl(),
+            Alignment::End => layout.is_rtl(),
+            _ => false,
         }
     }
 }
@@ -742,6 +752,60 @@ mod tests {
         assert_eq!(engine.layout_cache_len(), 2);
         assert_eq!(engine.layout_cache_stats().misses, 2);
         assert_eq!(engine.layout_cache_stats().hits, 0);
+    }
+
+    #[test]
+    fn aligned_text_recomputes_offsets_for_its_actual_container_width() {
+        let resources = TextResources::empty();
+        for align in [TextAlign::Center, TextAlign::End] {
+            let mut engine = TextEngine::from_resources(&resources);
+            let style = TextStyle::default();
+            let policy = TextLayout {
+                align,
+                ..TextLayout::default()
+            };
+            let _ = engine.shape("12 mm", &style, policy, None);
+            let wide = engine.shape("12 mm", &style, policy, Some(120.));
+            let narrow = engine.shape("12 mm", &style, policy, Some(80.));
+            let wide_offset = wide.lines().next().unwrap().metrics().offset;
+            let narrow_offset = narrow.lines().next().unwrap().metrics().offset;
+            assert!(wide_offset > narrow_offset);
+            assert_eq!(engine.layout_cache_len(), 3);
+        }
+    }
+
+    #[test]
+    fn cached_logical_alignment_matches_fresh_layout_across_widths() {
+        let resources = TextResources::empty();
+        let style = TextStyle::default();
+        for (text, base_direction, align, can_reuse) in [
+            ("العربية", BaseDirection::Auto, TextAlign::Start, false),
+            ("العربية", BaseDirection::Auto, TextAlign::End, true),
+            ("Label", BaseDirection::Auto, TextAlign::Start, true),
+            ("Label", BaseDirection::Auto, TextAlign::End, false),
+            ("Label", BaseDirection::Rtl, TextAlign::Start, false),
+            ("Label", BaseDirection::Rtl, TextAlign::End, true),
+        ] {
+            let mut engine = TextEngine::from_resources(&resources);
+            let policy = TextLayout {
+                align,
+                base_direction,
+                ..TextLayout::default()
+            };
+            let _ = engine.shape(text, &style, policy, Some(180.0));
+            let warm = engine.shape(text, &style, policy, Some(120.0));
+            let cold =
+                TextEngine::from_resources(&resources).shape(text, &style, policy, Some(120.0));
+            assert_eq!(
+                warm.lines().next().unwrap().metrics().offset,
+                cold.lines().next().unwrap().metrics().offset,
+                "{text} {base_direction:?} {align:?}",
+            );
+            assert_eq!(
+                engine.layout_cache_stats().hits,
+                if can_reuse { 1 } else { 0 }
+            );
+        }
     }
 
     #[test]
