@@ -16,8 +16,8 @@ std = ["overstory/std"]
 system-fonts = ["overstory/system-fonts"]
 
 [dependencies]
-overstory.workspace = true
 footfall_session = { optional = true, workspace = true }
+overstory.workspace = true
 
 [dev-dependencies]
 overstory = { features = ["system-fonts"], workspace = true }

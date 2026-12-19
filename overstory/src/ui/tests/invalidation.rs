@@ -1,3 +1,6 @@
+// Copyright 2026 the Overstory Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
 use super::{LAYOUT, PAINT};
 use crate::{Panel, TYPE_GENERIC, Text, Ui};
 use peniko::{Brush, Color};

@@ -1,5 +1,6 @@
 // Copyright 2026 the Overstory Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
+
 use super::*;
 use crate::channels::{ARRANGE, COMPOSE, GEOMETRY, LAYOUT, PAINT};
 use crate::motion::{

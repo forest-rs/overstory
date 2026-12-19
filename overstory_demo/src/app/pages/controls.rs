@@ -1,3 +1,6 @@
+// Copyright 2026 the Overstory Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
 use super::super::*;
 
 #[derive(Clone, Copy, Debug)]
