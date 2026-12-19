@@ -9,6 +9,7 @@ description = "Winit native host for Overstory applications."
 publish = false
 
 [features]
+classic-vello = ["overstory_presenter_wgpu/classic-vello"]
 default = []
 footfall = ["overstory_host/footfall"]
 

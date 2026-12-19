@@ -23,9 +23,9 @@ Full documentation at https://github.com/orium/cargo-rdme -->
 
 This crate owns the backend work that starts after a native host has created
 a [`wgpu::Surface`]: adapter/device selection, surface configuration,
-rendering a prepared Overstory scene through `imaging_vello`, blitting that
-offscreen texture into the presentation surface, and reporting renderer
-timings.
+rendering a prepared Overstory scene through `imaging_vello_gpu` (the
+default) or `imaging_vello`, blitting that offscreen texture into the
+presentation surface, and reporting CPU timings.
 
 It explicitly does not own native windows, event loops, input translation,
 accessibility, timers, frame scheduling, or platform-specific surface
@@ -37,9 +37,27 @@ creation.
 
 - adapter and device selection for a host-created `wgpu::Surface`;
 - surface configuration and resize handling;
-- rendering prepared Overstory scenes through `imaging_vello`;
+- rendering prepared Overstory scenes through either imaging backend;
 - blitting the offscreen render target into the presentation surface;
 - renderer timing collection for host diagnostics.
+
+## Renderer migration
+
+This workspace uses Imaging 0.0.3 and its 0.0.4 adapters with wgpu 30.0.2.
+The default renderer, `RendererBackend::VelloGpu`, uses Vello GPU 0.5 and
+supports isolated-group filter chains including blur and drop shadow.
+The `classic-vello` feature switches the default to
+`RendererBackend::VelloResearch` (Vello 0.12). This also applies to
+`--all-features`. An explicit `descriptor.renderer` overrides the default.
+
+`WgpuPresenterDescriptor` gained a `renderer` field. Update struct literals
+with `..WgpuPresenterDescriptor::new(label)` or set the field explicitly.
+Existing `present_scene` callers remain valid.
+
+Vello GPU rendering and the final blit share one command encoder and
+submission. Vello Research submits its own rendering commands before the
+blit. `UiRendererTimings::blit` measures CPU time encoding the blit.
+The total includes submission and presentation overhead.
 
 ## Minimum Supported Rust Version (MSRV)
 

@@ -9,6 +9,7 @@ description = "Application runner facade for Overstory native hosts."
 publish = false
 
 [features]
+classic-vello = ["overstory_host_winit?/classic-vello", "overstory_host_appkit?/classic-vello", "overstory_host_wayland?/classic-vello"]
 footfall = ["overstory_host_winit?/footfall", "overstory_host_appkit?/footfall", "overstory_host_wayland?/footfall"]
 default = ["winit-host"]
 appkit-host = ["dep:overstory_host_appkit"]
