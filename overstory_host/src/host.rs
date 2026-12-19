@@ -596,7 +596,7 @@ impl UiHost {
 
     fn take_ready_frame(&mut self, opportunity: FrameOpportunity) -> Option<ActiveFrame> {
         #[cfg(feature = "footfall")]
-        self.capture.sync(opportunity.tick.now);
+        self.capture.opportunity(&opportunity);
         let begin = self.frame_driver.begin_frame(opportunity);
         if let Some(summary) = begin.resolved_feedback {
             self.record_frame_timing_summary(summary);

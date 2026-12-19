@@ -19,7 +19,8 @@ overstory_host.workspace = true
 
 [dev-dependencies]
 criterion = "0.8.2"
-footfall_analysis = "0.1.0"
+footfall_analysis = "0.2.0"
+footfall_core.workspace = true
 footfall_runtime = { features = ["std"], workspace = true }
 footfall_session = { features = ["std"], workspace = true }
 frameclock.workspace = true

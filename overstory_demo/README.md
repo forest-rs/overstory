@@ -28,8 +28,8 @@ the public control-building path feels coherent.
 
 ## Frameclock release exercise
 
-The workspace pins Frameclock to `forest-rs/frameclock` revision `f12fbc0`
-and uses published Footfall 0.1.0. Rendering uses Imaging 0.0.3 with its
+The workspace pins Frameclock to `forest-rs/frameclock` revision `d0a7521`
+and uses published Footfall 0.2.0. Rendering uses Imaging 0.0.3 with its
 0.0.4 adapters and wgpu 30.0.2. The default renderer is `imaging_vello_gpu`.
 Add `classic-vello` to compare Vello Research against Vello GPU with the
 same application.
@@ -51,9 +51,9 @@ and the in-process inspector, then close the window to finish the capture.
 The worker writes newer events every 250 ms and reports events missed by its
 bounded runtime buffer. Without `OVERSTORY_CAPTURE`, no backend is installed.
 
-Analyze the file with the Footfall CLI (`footfall analyze pacing <path>`). Apple/wgpu
-currently supplies commit timing, so these captures can diagnose frame work,
-submission deadlines, and scheduler decisions. The `footfall` feature also
+Use `footfall analyze pacing <path>` from Footfall 0.2 to inspect the
+opportunities offered by the host, scheduler plans and submission deadlines.
+Apple/wgpu supplies commit timing. The `footfall` feature also
 records renderer CPU scopes, supported GPU timestamp durations, and messages
 attributed to their original frames. GPU durations appear in
 `footfall analyze summary`. Their clock has no calibration to the CPU timeline.
