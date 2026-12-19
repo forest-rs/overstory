@@ -204,10 +204,10 @@ impl FixedVirtualViewport {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
-            reason = "positive viewport/item ratio is clamped to at least one visible item"
+            reason = "casting the positive ratio counts whole items, with a minimum of one"
         )]
         {
-            (viewport_extent / item_extent).floor().max(1.0) as usize
+            (viewport_extent / item_extent).max(1.0) as usize
         }
     }
 

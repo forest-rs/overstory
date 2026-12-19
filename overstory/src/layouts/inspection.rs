@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 
 pub(crate) fn scalar_summary(value: impl Into<f64>) -> String {
     let value = value.into();
-    if value.fract().abs() < f64::EPSILON {
+    if (value % 1.0).abs() < f64::EPSILON {
         format!("{value:.0}")
     } else {
         format!("{value:.3}")
