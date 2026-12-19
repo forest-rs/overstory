@@ -62,6 +62,18 @@ pub use structured_row::{
 };
 pub use styles::{default_style_cascade, install_default_styles, remove_default_styles};
 
+// Region classes belong to the immediate owner, never nested controls.
+fn child_with_class(
+    ui: &overstory::Ui,
+    owner: &overstory::Element,
+    class: overstory::ClassId,
+) -> Option<overstory::ElementId> {
+    owner.children().iter().copied().find(|child| {
+        ui.get(*child)
+            .is_some_and(|element| element.classes().contains(&class))
+    })
+}
+
 /// Common imports for authoring UIs with this crate's controls.
 pub mod prelude {
     pub use crate::{

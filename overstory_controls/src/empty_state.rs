@@ -345,7 +345,7 @@ pub fn empty_state_region(
     let element = ui
         .get(state)
         .filter(|element| element.type_tag() == Some(tokens.type_tag))?;
-    find_by_class(ui, element, tokens.class_for(region))
+    crate::child_with_class(ui, element, tokens.class_for(region))
 }
 
 /// Returns the resolved title.
@@ -401,19 +401,6 @@ fn set_empty_state_text(
     }
     ui.set_local(element, property, text);
     true
-}
-
-fn find_by_class(ui: &Ui, element: &Element, class: ClassId) -> Option<ElementId> {
-    for child in element.children() {
-        let child_element = ui.get(*child)?;
-        if child_element.classes().contains(&class) {
-            return Some(*child);
-        }
-        if let Some(found) = find_by_class(ui, child_element, class) {
-            return Some(found);
-        }
-    }
-    None
 }
 
 /// Scoped rich-content authoring methods for an [`EmptyState`] parent.
@@ -512,6 +499,23 @@ mod tests {
         assert_eq!(
             empty_state_title(&ui, state).as_deref(),
             Some("Still empty")
+        );
+    }
+
+    #[test]
+    fn nested_illustration_does_not_capture_outer_title_or_actions() {
+        let mut ui = test_ui();
+        let outer = ui.append(ui.root(), EmptyState::new("Outer"));
+        let actions = empty_state_region(&ui, outer, EmptyStateRegion::Actions).unwrap();
+        let inner = ui.with_children(outer, |empty| {
+            empty.illustration(|content| content.add(EmptyState::new("Inner")))
+        });
+
+        assert!(set_empty_state_title(&mut ui, outer, "Updated"));
+        assert_eq!(empty_state_title(&ui, inner).as_deref(), Some("Inner"));
+        assert_eq!(
+            empty_state_region(&ui, outer, EmptyStateRegion::Actions),
+            Some(actions)
         );
     }
 
