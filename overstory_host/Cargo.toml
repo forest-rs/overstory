@@ -14,8 +14,8 @@ footfall = ["dep:footfall_core", "dep:frameclock_footfall"]
 
 [dependencies]
 accesskit.workspace = true
-frameclock.workspace = true
 footfall_core = { optional = true, workspace = true }
+frameclock.workspace = true
 frameclock_footfall = { optional = true, workspace = true }
 hashbrown.workspace = true
 imaging.workspace = true

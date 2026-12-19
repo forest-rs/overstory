@@ -13,9 +13,11 @@ extend-ignore-re = ["\\bove-[0-9a-z]{4}\\b"]
 
 # Match Identifier - Case Sensitive
 [default.extend-identifiers]
+S8ND29ZBZL = "S8ND29ZBZL" # Apple development team
 
 # Match Inside a Word - Case Insensitive
 [default.extend-words]
+udid = "udid" # Apple device identifier
 
 [files]
 # Include .github, .cargo, etc.

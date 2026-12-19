@@ -22,13 +22,13 @@ path = "src/main.rs"
 required-features = ["host-runner"]
 
 [dependencies]
+footfall_runtime = { features = ["std"], optional = true, workspace = true }
+footfall_session = { features = ["std"], optional = true, workspace = true }
 frameclock.workspace = true
-footfall_runtime = { optional = true, features = ["std"], workspace = true }
-footfall_session = { optional = true, features = ["std"], workspace = true }
 overstory = { features = ["system-fonts"], workspace = true }
 overstory_app = { default-features = false, optional = true, workspace = true }
 overstory_controls.workspace = true
-overstory_devtools = { features = ["live-inspection", "footfall-snapshot"], workspace = true }
+overstory_devtools = { features = ["footfall-snapshot", "live-inspection"], workspace = true }
 overstory_svg.workspace = true
 overstory_transcript.workspace = true
 peniko.workspace = true
