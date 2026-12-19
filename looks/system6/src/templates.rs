@@ -6,7 +6,7 @@
 //! Proof-of-concept that a look can own a control's *structure*, not just its
 //! styling, by setting the `control_template` property from its cascade (the
 //! same mechanism the framework uses for its defaults). The look's
-//! [`cascade`](crate::cascade) installs [`check_box`] on `TYPE_CHECK_BOX`,
+//! [`cascade`](fn@crate::cascade) installs [`check_box`] on `TYPE_CHECK_BOX`,
 //! overriding the framework's default template.
 //!
 //! The structure here matches the framework's checkbox contract (a box holding

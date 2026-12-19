@@ -198,7 +198,7 @@ impl Ui {
     /// Toggles the desired `Focusable` flag for `id`.
     ///
     /// Focusable, enabled elements participate in [`Self::focus_navigate`] and
-    /// can receive keyboard events via [`Self::on_key`]. If an element is
+    /// can receive keyboard events via [`crate::RoutedEvents::key`]. If an element is
     /// disabled, the preference is retained but its box-tree focus flag stays
     /// cleared until it is re-enabled. No-op for stale ids.
     pub fn set_focusable(&mut self, id: ElementId, focusable: bool) {

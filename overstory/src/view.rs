@@ -4,7 +4,7 @@
 //! Reusable authoring units for building retained UI subtrees.
 //!
 //! A [`View`] is not a runtime widget. It is an app-authoring component that
-//! receives a scoped [`ChildUi`](crate::ChildUi) and appends ordinary controls.
+//! receives a scoped [`ChildUi`] and appends ordinary controls.
 //! The retained tree still contains elements and widgets created through
 //! [`AppendSpec`](crate::AppendSpec).
 //!

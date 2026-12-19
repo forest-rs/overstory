@@ -36,7 +36,7 @@ impl Ui {
     /// Tab / Shift+Tab focus navigation is handled by `Ui` before
     /// ordinary key handlers run. Other keys route along the
     /// responder capture → target → bubble path rooted at the
-    /// focused element. A handler can call [`KeyEvent::mark_handled`]
+    /// focused element. A handler can call [`crate::KeyEvent::mark_handled`]
     /// to skip ordinary handlers that did not opt into handled events.
     #[must_use]
     pub fn dispatch_key(&mut self, event: &KeyboardEvent) -> KeyDispatchResult {

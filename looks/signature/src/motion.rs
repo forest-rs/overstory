@@ -4,7 +4,7 @@
 //! Signature interaction motion.
 //!
 //! These builders produce transition declarations that the
-//! [`cascade`](crate::cascade) layers onto interactive controls. Durations, easing, and color
+//! [`cascade`](fn@crate::cascade) layers onto interactive controls. Durations, easing, and color
 //! interpolation are read from theme resources, so retuning motion is a theme
 //! swap rather than a cascade rebuild.
 //!

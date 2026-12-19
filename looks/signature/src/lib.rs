@@ -20,15 +20,15 @@
 //! ## Architecture
 //!
 //! Everything is a **token**. No color, duration, or radius literal lives in a
-//! style rule — rules only reference [`tokens`] by [`ResourceKey`] or
-//! [`ClassId`]. The literal values live in exactly two places: the [`palette`]
+//! style rule — rules only reference [`tokens`] by [`overstory::ResourceKey`] or
+//! [`overstory::ClassId`]. The literal values live in exactly two places: the [`palette`]
 //! module (where tokens are *defined* in Rust) and `DESIGN.md` (the same token
 //! table authored as Markdown, loaded by [`design_md`]).
 //!
 //! Signature reuses Overstory's built-in palette roles (`overstory::theme::*`,
 //! e.g. [`ACCENT_BG`](tokens::ACCENT_BG)) so the framework's default control
 //! cascade re-skins automatically, and adds extended roles (gradients, glow,
-//! elevation) that its own [`cascade`] consumes.
+//! elevation) that its own [`fn@cascade`] consumes.
 //!
 //! ## Usage
 //!
