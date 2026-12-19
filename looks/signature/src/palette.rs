@@ -42,8 +42,8 @@ fn diagonal(start: Color, end: Color) -> Brush {
 
 /// The seed colors and motion durations a Signature theme is derived from.
 ///
-/// Override a field and call [`token_values`] (via the crate's theme builder) to
-/// re-derive the whole palette. `DESIGN.md` is the Markdown form of this struct.
+/// Override a field and use the theme builder to derive a new palette.
+/// `DESIGN.md` is the Markdown form of this struct.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seeds {
     /// Primary action color; the accent gradient and focus glow derive from it.

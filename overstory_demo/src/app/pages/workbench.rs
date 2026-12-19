@@ -7,8 +7,7 @@
 //! live control through the real systems. Every inspector edit calls the same
 //! `set_local` / `clear_local` / `set_theme` paths an application would, so the
 //! stage reacts through the genuine property, cascade, transition, and theme
-//! machinery rather than a bespoke preview. It is also a forcing function for
-//! the styling story; see [`append_provenance_note`] for the gap it exposes.
+//! machinery. [`append_provenance_section`] shows where the resolved values come from.
 
 use overstory::pseudos::PSEUDO_HOVER;
 
@@ -391,10 +390,6 @@ fn accent_from_label(label: &str) -> Option<DemoAccent> {
     DemoAccent::ALL.into_iter().find(|a| a.label() == label)
 }
 
-/// Surfaces a real toolkit gap, honestly. The workbench would like to show
-/// "which selector set this value?" for each resolved property. understory now
-/// computes that provenance internally, but overstory has not yet surfaced a
-/// public `Ui::property_provenance` to read it — the next step for this page.
 /// Live provenance readout: shows where the subject's corner radius and
 /// background resolve from, refreshed on a timer so it reflects the current
 /// resolved state after slider edits and accent changes.

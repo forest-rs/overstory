@@ -34,7 +34,7 @@ struct PreservedSlotChildren {
 /// parent element and forwards to the same [`Ui::append`] primitive app code
 /// can call directly. Custom controls remain first-class because [`Self::add`],
 /// [`Self::with_child`], [`Self::add_with_children`], and [`Self::children`]
-/// accept any [`AppendSpec`](crate::AppendSpec).
+/// accept any [`AppendSpec`].
 #[derive(Debug)]
 pub struct ChildUi<'a> {
     ui: &'a mut Ui,
@@ -420,7 +420,7 @@ impl Ui {
         (child, result)
     }
 
-    /// Lower-level entry point used by [`AppendSpec`](crate::widget::AppendSpec)
+    /// Lower-level entry point used by [`AppendSpec`]
     /// implementations.
     ///
     /// Allocates a new element under `parent` carrying the supplied

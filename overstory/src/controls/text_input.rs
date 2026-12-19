@@ -4,7 +4,7 @@
 //! `TextInput`: single-line editable text field.
 //!
 //! Roadmap:
-//! - Keep Parley's [`PlainEditor`] as the editing, cursor, selection, and IME
+//! - Keep Parley's [`parley::PlainEditor`] as the editing, cursor, selection, and IME
 //!   layout core for plain text.
 //! - Make the control feel complete through Overstory-owned behavior: platform
 //!   keybindings, single-line policy, caret reveal / horizontal scrolling,

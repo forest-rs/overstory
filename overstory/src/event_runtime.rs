@@ -891,7 +891,7 @@ impl ClickEvent<'_> {
 /// This framework-created payload is non-exhaustive because routed scroll
 /// consumption carries dispatch-private state. Callers migrating from direct
 /// struct construction should synthesize or dispatch scroll input through
-/// [`Ui`](crate::Ui) instead.
+/// [`Ui`] instead.
 #[derive(Copy, Clone, Debug)]
 #[non_exhaustive]
 pub struct ScrollEvent<'a> {

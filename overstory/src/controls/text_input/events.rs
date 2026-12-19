@@ -54,7 +54,7 @@ pub(super) type TextInputEditCommittedSlot = CallbackSlot<TextInputEditCommitted
 pub(super) type TextInputEditRejectedHandler = EventHandler<TextInputEditRejectedEvent>;
 pub(super) type TextInputEditRejectedSlot = CallbackSlot<TextInputEditRejectedEvent>;
 
-/// Action returned by a [`TextInput::on_submit`] handler.
+/// Action returned by a [`crate::TextInput::on_submit`] handler.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum TextInputSubmitAction {
     /// Leave the editable text unchanged.
@@ -66,16 +66,16 @@ pub enum TextInputSubmitAction {
     Replace(String),
 }
 
-/// Source of a text change reported by [`TextInput::on_text_changed`].
+/// Source of a text change reported by [`crate::TextInput::on_text_changed`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TextInputTextChangeSource {
     /// Text changed through keyboard editing.
     Keyboard,
     /// Text changed through an accessibility action.
     Accessibility,
-    /// Text changed through [`set_text_input_text`].
+    /// Text changed through [`crate::set_text_input_text`].
     Programmatic,
-    /// Text changed by the action returned from [`TextInput::on_submit`].
+    /// Text changed by the action returned from [`crate::TextInput::on_submit`].
     SubmitAction,
     /// Text changed because the current edit session was rejected.
     Reject,
@@ -95,7 +95,7 @@ pub enum TextInputEditRejectReason {
     Escape,
 }
 
-/// Submit event emitted by a single-line [`TextInput`].
+/// Submit event emitted by a single-line [`crate::TextInput`].
 ///
 /// The event carries a snapshot of the editable text at the moment Enter was
 /// pressed. Return a [`TextInputSubmitAction`] from the handler to keep, clear,
@@ -135,7 +135,7 @@ impl core::fmt::Debug for TextInputSubmitEvent {
     }
 }
 
-/// Event delivered after a [`TextInput`] changes text.
+/// Event delivered after a [`crate::TextInput`] changes text.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TextInputTextChangedEvent {
     /// The text input whose content changed.
@@ -148,7 +148,7 @@ pub struct TextInputTextChangedEvent {
     pub source: TextInputTextChangeSource,
 }
 
-/// Event delivered when a [`TextInput`] commits an edit session without submit.
+/// Event delivered when a [`crate::TextInput`] commits an edit session without submit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TextInputEditCommittedEvent {
     /// The text input whose edit session was committed.
@@ -161,7 +161,7 @@ pub struct TextInputEditCommittedEvent {
     pub reason: TextInputEditCommitReason,
 }
 
-/// Event delivered when a [`TextInput`] rejects an edit session.
+/// Event delivered when a [`crate::TextInput`] rejects an edit session.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TextInputEditRejectedEvent {
     /// The text input whose edit session was rejected.

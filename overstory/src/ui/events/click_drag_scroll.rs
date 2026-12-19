@@ -58,7 +58,8 @@ impl Ui {
     /// Builds the responder dispatch sequence for `target` and runs
     /// each element's click handler along it (capture, then target,
     /// then bubble). Called when the click recognizer returns
-    /// [`ClickResult::Click`] or by [`Self::synthesize_click`].
+    /// [`ClickResult::Click`](understory_event_state::click::ClickResult::Click)
+    /// or by [`Self::synthesize_click`].
     pub(in crate::ui) fn dispatch_click(
         &mut self,
         target: ElementId,
