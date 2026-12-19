@@ -39,15 +39,21 @@ cargo run --release -p overstory_wind_tunnel --bin profile_build_dashboard -- 64
 cargo run --release -p overstory_wind_tunnel --bin profile_ui_pipeline -- layout_dashboard 64 30
 ```
 
-## Status
+## Checks
 
-There is no CI for this repository yet. Until that exists, use the local checks
-below before publishing or pushing release-facing work:
+[CI](.github/workflows/ci.yml) checks pull requests, merge groups and pushes
+to `main`. It checks individual features with cargo-hack, runs Nextest and
+doctests on Linux, macOS and Windows, and checks UIKit on macOS. The portable
+crates also build without `std` and on WebAssembly. WASI runs a subset of the
+tests because it lacks system fonts. The workflow also checks the minimum
+Rust version, nightly rustdoc, formatting, license headers and spelling.
+
+Run the main workspace checks locally with Cargo.
 
 ```sh
-cargo fmt --all
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-features
+cargo fmt --all --check
+cargo clippy --locked --profile ci --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --profile ci --workspace --all-features
 ```
 
 The core crate is intended to stay `no_std` where practical. Host crates, demos,
