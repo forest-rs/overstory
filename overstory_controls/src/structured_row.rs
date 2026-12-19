@@ -302,20 +302,15 @@ pub fn structured_row_region(
     let element = ui
         .get(row)
         .filter(|element| element.type_tag() == Some(tokens.type_tag))?;
-    find_region(ui, element, tokens.class_for(region))
-}
-
-fn find_region(ui: &Ui, element: &Element, class: ClassId) -> Option<ElementId> {
-    for child in element.children() {
-        let child_element = ui.get(*child)?;
-        if child_element.classes().contains(&class) {
-            return Some(*child);
+    // Only the content column owns nested regions. User-authored
+    // descendants can contain other rows with the same region classes.
+    let owner = match region {
+        StructuredRowRegion::Primary | StructuredRowRegion::Secondary => {
+            ui.get(crate::child_with_class(ui, element, tokens.content)?)?
         }
-        if let Some(region) = find_region(ui, child_element, class) {
-            return Some(region);
-        }
-    }
-    None
+        _ => element,
+    };
+    crate::child_with_class(ui, owner, tokens.class_for(region))
 }
 
 /// Scoped region-authoring methods for a [`StructuredRow`] parent.
@@ -435,6 +430,22 @@ mod tests {
                 1,
             );
         }
+    }
+
+    #[test]
+    fn nested_row_does_not_capture_outer_regions() {
+        let mut ui = test_ui();
+        let row = ui.append(ui.root(), StructuredRow::new());
+        let region = |ui: &Ui, part| structured_row_region(ui, row, part).unwrap();
+        let primary = region(&ui, StructuredRowRegion::Primary);
+        let trailing = region(&ui, StructuredRowRegion::Trailing);
+        ui.append(
+            region(&ui, StructuredRowRegion::Leading),
+            StructuredRow::new(),
+        );
+
+        assert_eq!(region(&ui, StructuredRowRegion::Primary), primary);
+        assert_eq!(region(&ui, StructuredRowRegion::Trailing), trailing);
     }
 
     #[test]
