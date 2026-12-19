@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 kurbo.workspace = true
-overstory.workspace = true
+overstory = { features = ["std"], workspace = true }
 understory_precise_hit = { features = ["std"], workspace = true }
 usvg.workspace = true
 

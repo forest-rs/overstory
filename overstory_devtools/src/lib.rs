@@ -2023,7 +2023,7 @@ fn inspection_property_value(value: &ElementPropertyInspectionValue) -> Property
 }
 
 fn number_summary(value: f64) -> String {
-    if value.fract().abs() < f64::EPSILON {
+    if (value % 1.0).abs() < f64::EPSILON {
         format!("{value:.0}")
     } else {
         format!("{value:.3}")
