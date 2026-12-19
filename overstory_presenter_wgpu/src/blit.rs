@@ -152,18 +152,10 @@ impl BlitState {
         self.offscreen.as_ref().map(|target| &target.view)
     }
 
-    pub(crate) fn blit(
-        &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        output: &wgpu::TextureView,
-    ) {
+    pub(crate) fn blit(&self, encoder: &mut wgpu::CommandEncoder, output: &wgpu::TextureView) {
         let Some(target) = self.offscreen.as_ref() else {
             return;
         };
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("overstory_presenter_wgpu blit"),
-        });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("overstory_presenter_wgpu blit pass"),
@@ -185,7 +177,6 @@ impl BlitState {
             pass.set_bind_group(0, &target.bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        queue.submit([encoder.finish()]);
     }
 }
 

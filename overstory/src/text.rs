@@ -21,14 +21,14 @@
 
 use alloc::{collections::VecDeque, rc::Rc, string::String, vec::Vec};
 use hashbrown::{Equivalent, HashMap};
-use imaging::{PaintSink, Painter, record::Glyph};
+use imaging::{GlyphPixelSnap, PaintSink, Painter, record::Glyph};
 use kurbo::Affine;
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFeatures, FontVariations, Layout, LayoutContext,
     LineHeight, PlainEditor, PlainEditorDriver, PositionedLayoutItem, StyleProperty,
     fontique::{Blob, Collection, CollectionOptions, SourceCache},
 };
-use peniko::{Brush, Fill, Style};
+use peniko::Brush;
 use understory_presentation::{
     BaseDirection, TextAlign, TextLayout as PresentationTextLayout, TextLineHeight,
     TextStyle as PresentationTextStyle,
@@ -692,16 +692,13 @@ pub(crate) fn render_text<S>(
                 .glyphs(run.font(), brush)
                 .transform(transform)
                 .font_size(run.font_size())
-                .hint(true)
+                .pixel_snap(GlyphPixelSnap::Hinted)
                 .normalized_coords(run.normalized_coords())
-                .draw(
-                    &Style::Fill(Fill::NonZero),
-                    glyph_run.positioned_glyphs().map(|g| Glyph {
-                        id: g.id,
-                        x: g.x,
-                        y: g.y,
-                    }),
-                );
+                .fill_glyphs(glyph_run.positioned_glyphs().map(|g| Glyph {
+                    id: g.id,
+                    x: g.x,
+                    y: g.y,
+                }));
         }
     }
 }

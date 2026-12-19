@@ -29,7 +29,10 @@ the public control-building path feels coherent.
 ## Frameclock release exercise
 
 The workspace pins Frameclock to `forest-rs/frameclock` revision `f12fbc0`
-and uses published Footfall 0.1.0. The imaging dependency versions are unchanged.
+and uses published Footfall 0.1.0. Rendering uses Imaging 0.0.3 with its
+0.0.4 adapters and wgpu 30.0.2. The default renderer is `imaging_vello_gpu`.
+Add `classic-vello` to compare Vello Research against Vello GPU with the
+same application.
 
 On macOS, exercise the native display-link path with:
 

@@ -9,6 +9,7 @@ description = "Demo binary for Overstory native hosts."
 publish = false
 
 [features]
+classic-vello = ["overstory_app?/classic-vello"]
 footfall = ["overstory_app?/footfall", "dep:footfall_runtime", "dep:footfall_session"]
 default = ["winit-host"]
 appkit-host = ["host-runner", "overstory_app/appkit-host"]

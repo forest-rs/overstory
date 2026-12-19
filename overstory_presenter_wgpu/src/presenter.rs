@@ -5,13 +5,12 @@ use alloc::format;
 use core::fmt;
 
 use imaging::record::Scene;
-use imaging_vello::VelloRenderer;
-use imaging_wgpu::{TextureRenderer, TextureViewTarget};
 use overstory::UiRendererTimings;
 use web_time::Instant;
 
 use crate::blit::BlitState;
-use crate::{WgpuPresenterDescriptor, WgpuPresenterError};
+use crate::renderer::SceneRenderer;
+use crate::{RendererBackend, WgpuPresenterDescriptor, WgpuPresenterError};
 
 /// Result of attempting to present one prepared scene.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,7 +29,7 @@ pub struct WgpuPresenter {
     surface_config: wgpu::SurfaceConfiguration,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    renderer: VelloRenderer,
+    renderer: SceneRenderer,
     blit: BlitState,
 }
 
@@ -55,6 +54,7 @@ impl WgpuPresenter {
                     power_preference: descriptor.power_preference,
                     force_fallback_adapter: descriptor.force_fallback_adapter,
                     compatible_surface: Some(&surface),
+                    ..Default::default()
                 })
                 .await
                 .map_err(WgpuPresenterError::RequestAdapter)?;
@@ -81,8 +81,7 @@ impl WgpuPresenter {
         surface_config.usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
         surface.configure(&device, &surface_config);
 
-        let renderer = VelloRenderer::new(device.clone(), queue.clone())
-            .map_err(WgpuPresenterError::Renderer)?;
+        let renderer = SceneRenderer::new(descriptor.renderer, &device, &queue)?;
         let blit = BlitState::new(&device, surface_config.format);
         Ok(Self {
             surface,
@@ -113,30 +112,24 @@ impl WgpuPresenter {
         self.blit.invalidate_offscreen();
     }
 
-    /// Presents `scene` into the configured surface.
+    /// Returns the selected renderer backend.
+    #[must_use]
+    pub const fn renderer_backend(&self) -> RendererBackend {
+        self.renderer.backend()
+    }
+
+    /// Presents a prepared scene through the selected renderer.
     pub fn present_scene(
         &mut self,
         scene: &Scene,
     ) -> Result<WgpuPresentResult, WgpuPresenterError> {
+        let total_start = Instant::now();
         let (width, height) = self.size();
         if width == 0 || height == 0 {
             return Ok(WgpuPresentResult::Skipped);
         }
 
-        self.blit.ensure_offscreen(&self.device, width, height);
-        let offscreen_view = self
-            .blit
-            .offscreen_view()
-            .expect("offscreen target should exist after ensure_offscreen");
-        let target = TextureViewTarget::new(offscreen_view, width, height);
-
-        let mut source = scene;
-        let phase_start = Instant::now();
-        self.renderer
-            .render_source_into_texture(&mut source, target)
-            .map_err(WgpuPresenterError::Texture)?;
-        let scene_to_texture = phase_start.elapsed();
-
+        // Skip scene encoding when the surface is unavailable or occluded.
         let phase_start = Instant::now();
         let output = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(output)
@@ -154,22 +147,39 @@ impl WgpuPresenter {
         };
         let surface_acquire = phase_start.elapsed();
 
+        self.blit.ensure_offscreen(&self.device, width, height);
+        let offscreen_view = self
+            .blit
+            .offscreen_view()
+            .expect("offscreen target exists after ensure_offscreen");
+        let scene_start = Instant::now();
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("overstory renderer and blit"),
+            });
+        self.renderer
+            .render(scene, offscreen_view, &mut encoder)
+            .map_err(WgpuPresenterError::Texture)?;
+        let scene_to_texture = scene_start.elapsed();
+
         let output_view = output
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let phase_start = Instant::now();
-        self.blit.blit(&self.device, &self.queue, &output_view);
+        self.blit.blit(&mut encoder, &output_view);
         let blit = phase_start.elapsed();
+        self.queue.submit([encoder.finish()]);
 
         let phase_start = Instant::now();
-        output.present();
+        self.queue.present(output);
         let present = phase_start.elapsed();
         Ok(WgpuPresentResult::Presented(UiRendererTimings {
             scene_to_texture,
             surface_acquire,
             blit,
             present,
-            total: scene_to_texture + surface_acquire + blit + present,
+            total: total_start.elapsed(),
         }))
     }
 
@@ -183,6 +193,7 @@ impl fmt::Debug for WgpuPresenter {
         f.debug_struct("WgpuPresenter")
             .field("size", &self.size())
             .field("surface_format", &self.surface_config.format)
+            .field("backend", &self.renderer_backend())
             .finish_non_exhaustive()
     }
 }

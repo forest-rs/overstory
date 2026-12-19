@@ -277,11 +277,11 @@ pub struct UiRendererTimings {
     pub scene_to_texture: Duration,
     /// Time spent acquiring the presentation surface texture.
     pub surface_acquire: Duration,
-    /// Time spent blitting or copying the rendered texture to the presentation
-    /// surface.
+    /// CPU time encoding the blit or copy to the presentation surface.
     pub blit: Duration,
     /// Time spent presenting the frame to the platform surface.
     pub present: Duration,
-    /// Total CPU-side backend render submission time.
+    /// Total CPU time including submission and presentation overhead.
+    /// This may exceed the sum of the individual phases.
     pub total: Duration,
 }

@@ -400,7 +400,10 @@ fn paint_keeps_default_text_on_one_line() {
             continue;
         };
         saw_glyph_run = true;
-        assert!(run.hint, "UI text glyph runs should enable hinting");
+        assert!(
+            run.pixel_snap.hints(),
+            "UI text glyph runs should enable hinting"
+        );
         for glyph in &run.glyphs {
             min_y = min_y.min(glyph.y);
             max_y = max_y.max(glyph.y);
