@@ -16,7 +16,7 @@ Remote inspection needs its own future protocol.
 - Replace `spoor-session` with `live-inspection`. This feature has no telemetry
   dependency and keeps the in-process client, mirror, and subscriptions.
 - Replace `spoor-snapshot-session` with `footfall-snapshot`; enable
-  `live-inspection` separately when needed. Footfall 0.1.0 uses `alloc` here.
+  `live-inspection` separately when needed. Footfall 0.2.0 uses `alloc` here.
 - Import `InspectionRequestId`, `InspectionStreamId`, `InspectionMethod`,
   `InspectionError`, and `InspectionErrorCode` from `overstory_devtools` rather
   than Spoor's `Session*` types. `LiveInspection*` messages are now concrete

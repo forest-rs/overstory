@@ -8,9 +8,10 @@
 use std::time::Duration;
 
 use footfall_analysis::Trace;
+use footfall_core::FramePointKind;
 use footfall_runtime::Runtime;
 use footfall_session::{
-    Chunking, OwnedSnapshot,
+    Chunking, OwnedObservation, OwnedSnapshot,
     capture::{CaptureReader, CaptureRecorder},
 };
 use frameclock::{
@@ -42,7 +43,8 @@ fn host_frames_survive_incremental_capture_and_inspection_attachment() {
     );
     host.record_frame_submission(
         UiRendererTimings::default(),
-        FrameSubmission::deferred(HostTime(now.0 + 1_000_000)),
+        FrameSubmission::deferred(HostTime(now.0 + 1_000_000))
+            .with_buffer_wait(HostTime(now.0 + 100_000), HostTime(now.0 + 350_000)),
     );
     assert!(
         host.needs_frame_tick(),
@@ -85,6 +87,46 @@ fn host_frames_survive_incremental_capture_and_inspection_attachment() {
     let trace = Trace::from_snapshot(joined.snapshot());
     let pacing = trace.pacing(Duration::from_millis(1));
     assert_eq!(pacing.unplaced_points(), 0);
+    assert_eq!(
+        pacing.opportunities().recorded,
+        3,
+        "include the feedback-only tick"
+    );
+    assert_eq!(pacing.opportunities().unplaced, 0);
+    assert_eq!(pacing.planned(), 2);
+    assert!(
+        pacing
+            .frames()
+            .iter()
+            .all(|frame| frame.scheduled().is_some())
+    );
+    let presented = pacing
+        .frames()
+        .iter()
+        .find(|frame| frame.presented().is_some())
+        .unwrap();
+    assert!(presented.buffer_wait().is_some());
+    // The simulated clock advances independently of wall time. Check
+    // exact offsets in recorded ticks, before runtime interpolation.
+    let ticks = |point| {
+        joined
+            .snapshot()
+            .events()
+            .iter()
+            .find_map(|event| match event.observation() {
+                OwnedObservation::FramePoint {
+                    number,
+                    kind,
+                    time: Some(time),
+                    ..
+                } if *number == presented.number() && *kind == point => Some(time.ticks()),
+                _ => None,
+            })
+            .expect("recorded frame point")
+    };
+    let submitted = ticks(FramePointKind::Submitted);
+    assert_eq!(submitted - ticks(FramePointKind::BufferRequested), 900_000);
+    assert_eq!(submitted - ticks(FramePointKind::BufferAcquired), 650_000);
     assert_eq!(pacing.streams().len(), 2);
     assert_eq!(pacing.frames().len(), 2);
     assert!(

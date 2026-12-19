@@ -1189,9 +1189,9 @@ dependencies = [
 
 [[package]]
 name = "footfall_analysis"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12a0b2c9c3cbcff8da727a738bae38e035e46d47e39a8d745cce0a25cda7db5e"
+checksum = "7f23dce820cfe53a39e91928aa1ac4d477001850017522482baaa3d68d9dede9"
 dependencies = [
  "footfall_core",
  "footfall_runtime",
@@ -1201,15 +1201,15 @@ dependencies = [
 
 [[package]]
 name = "footfall_core"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db020d5500dbddd4cf30551c3c4b059b5bb81c0e566dc228e292a7af73afe988"
+checksum = "81209ef1cee55968ced92e5489f78516eee23524b0e2c17661da52dcd5321338"
 
 [[package]]
 name = "footfall_runtime"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2cd557dcfc02137b43c291ab6bbe7acc2be363126028c911d76970b9a6153e4d"
+checksum = "bf31ac21426cc0e5ceffe0cc81388c1233ad17497728a9584ba1f84c0ceca1f8"
 dependencies = [
  "footfall_core",
  "hashbrown 0.17.1",
@@ -1217,9 +1217,9 @@ dependencies = [
 
 [[package]]
 name = "footfall_session"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20eb90d4c918b8be434220d6e9e3b1ed0af6a241f32d571c30848bd07a0ab711"
+checksum = "665b89b8ac534b819262bc0f2d09bf164f1c5193d258b22292f04220a0f6c480"
 dependencies = [
  "footfall_core",
  "footfall_runtime",
@@ -1256,12 +1256,12 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 [[package]]
 name = "frameclock"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/frameclock.git?rev=f12fbc078370ec6f90ed61b7e54a968dff9d0a94#f12fbc078370ec6f90ed61b7e54a968dff9d0a94"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=d0a7521205ad265749ca4a17711a5686a993b2a3#d0a7521205ad265749ca4a17711a5686a993b2a3"
 
 [[package]]
 name = "frameclock_apple"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/frameclock.git?rev=f12fbc078370ec6f90ed61b7e54a968dff9d0a94#f12fbc078370ec6f90ed61b7e54a968dff9d0a94"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=d0a7521205ad265749ca4a17711a5686a993b2a3#d0a7521205ad265749ca4a17711a5686a993b2a3"
 dependencies = [
  "dispatch2",
  "frameclock",
@@ -1274,7 +1274,7 @@ dependencies = [
 [[package]]
 name = "frameclock_footfall"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/frameclock.git?rev=f12fbc078370ec6f90ed61b7e54a968dff9d0a94#f12fbc078370ec6f90ed61b7e54a968dff9d0a94"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=d0a7521205ad265749ca4a17711a5686a993b2a3#d0a7521205ad265749ca4a17711a5686a993b2a3"
 dependencies = [
  "footfall_core",
  "frameclock",
@@ -1283,7 +1283,7 @@ dependencies = [
 [[package]]
 name = "frameclock_wayland"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/frameclock.git?rev=f12fbc078370ec6f90ed61b7e54a968dff9d0a94#f12fbc078370ec6f90ed61b7e54a968dff9d0a94"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=d0a7521205ad265749ca4a17711a5686a993b2a3#d0a7521205ad265749ca4a17711a5686a993b2a3"
 dependencies = [
  "frameclock",
  "rustix 1.1.4",
@@ -2919,6 +2919,7 @@ version = "0.0.1"
 dependencies = [
  "criterion",
  "footfall_analysis",
+ "footfall_core",
  "footfall_runtime",
  "footfall_session",
  "frameclock",

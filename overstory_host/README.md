@@ -59,12 +59,19 @@ let _scene = host.prepare_frame(viewport);
 ## Frame timing and capture
 
 The optional `footfall` feature connects `frameclock_footfall`. Install a
-Footfall backend in the application to record numbered CPU frames and every
-resolved timing summary, including deferred feedback, expiry, and discards.
-Each host gets a distinct frame stream. Its normalized nanosecond clock is
-mapped from its first opportunity into a shared capture epoch, so unrelated
-window clock anchors do not share unadjusted readings of the recorder's clock.
-This calibration is sampled at host dispatch; it is not hardware clock sync.
+Footfall 0.2 backend in the application to record every frame opportunity,
+including ticks that only deliver feedback. Captures include numbered CPU
+frames, scheduler plans and resolved timing summaries, including expiry,
+discards and any buffer waits reported by the host.
+
+Each host gets a distinct frame stream. At the first opportunity, Overstory
+aligns the window's local clock to the shared capture clock with
+`Recorder::with_clock_anchor`. Frameclock applies that offset to later ticks
+and delayed reports. The first alignment uses the host dispatch time, so
+it cannot recover any delay before that first dispatch.
+
+Upgrade the application backend and analysis tools together to Footfall 0.2.
+The application and recorder must share one copy of `footfall_core`.
 
 When migrating to the pinned Frameclock revision, construct scheduler configs
 with `Timebase::NANOS`. `pending_frame_start()` now reports timer wakes only;

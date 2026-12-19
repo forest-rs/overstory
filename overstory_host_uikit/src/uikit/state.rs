@@ -344,7 +344,7 @@ where
     )?;
     let host = UiHost::with_scheduler_config(build_ui(), uikit_scheduler_config());
     let time_map = AppleTimeMap::new();
-    let display_link = CaDisplayLink::new(handle_display_tick, OutputId(0), mtm);
+    let display_link = CaDisplayLink::new(handle_display_tick, OutputId(0));
 
     let view_controller =
         UIViewController::initWithNibName_bundle(mtm.alloc::<UIViewController>(), None, None);

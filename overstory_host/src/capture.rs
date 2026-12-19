@@ -7,7 +7,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
 
 use footfall_core::{ContextHandle, FrameStream, ScopeDesc, ScopeGuard};
-use frameclock::{ActiveFrame, FrameTimingSummary, HostTime, time::Timebase};
+use frameclock::{ActiveFrame, FrameOpportunity, FrameTimingSummary, HostTime, time::Timebase};
 use frameclock_footfall::Recorder;
 use web_time::Instant;
 
@@ -25,56 +25,43 @@ pub(crate) fn scope(desc: &'static ScopeDesc) -> ScopeGuard {
 static NEXT_STREAM: AtomicU32 = AtomicU32::new(1);
 static CAPTURE_START: OnceLock<Instant> = OnceLock::new();
 
+// The unanchored recorder reads the shared epoch directly. Each window
+// records its local frame times through a separately anchored recorder.
+const CAPTURE_CLOCK: Recorder = Recorder::new(Timebase::NANOS);
+
 #[derive(Debug)]
 pub(crate) struct FrameCapture {
     recorder: Recorder,
-    origin: Option<ClockOrigin>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct ClockOrigin {
-    host: HostTime,
-    capture: HostTime,
-}
-
-impl ClockOrigin {
-    fn map(self, time: HostTime) -> HostTime {
-        if time >= self.host {
-            HostTime(self.capture.0.saturating_add(time.0 - self.host.0))
-        } else {
-            HostTime(self.capture.0.saturating_sub(self.host.0 - time.0))
-        }
-    }
+    anchored: bool,
 }
 
 impl FrameCapture {
     pub(crate) fn new() -> Self {
-        // Keep the epoch older than this host's first tick, including when
-        // several hosts use different local clock anchors.
         CAPTURE_START.get_or_init(Instant::now);
         Self {
-            recorder: Recorder::new(Timebase::NANOS).with_stream(FrameStream::new(
+            recorder: CAPTURE_CLOCK.with_stream(FrameStream::new(
                 NEXT_STREAM.fetch_add(1, Ordering::Relaxed),
             )),
-            origin: None,
+            anchored: false,
         }
     }
 
-    pub(crate) fn sync(&mut self, now: HostTime) {
-        let origin = *self.origin.get_or_insert_with(|| ClockOrigin {
-            host: now,
-            capture: HostTime(
-                u64::try_from(
-                    CAPTURE_START
-                        .get()
-                        .expect("capture epoch initialized")
-                        .elapsed()
-                        .as_nanos(),
-                )
-                .unwrap_or(u64::MAX),
-            ),
-        });
-        self.recorder.sync(origin.map(now));
+    pub(crate) fn opportunity(&mut self, opportunity: &FrameOpportunity) {
+        // A tick may have waited for dispatch. Sync at dispatch, then report
+        // the original tick in the same coordinates as any later feedback.
+        let elapsed = CAPTURE_START
+            .get()
+            .expect("capture epoch initialized")
+            .elapsed();
+        let shared = HostTime(u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX));
+        CAPTURE_CLOCK.sync(shared);
+        if !self.anchored {
+            self.recorder = self
+                .recorder
+                .with_clock_anchor(opportunity.tick.now, shared);
+            self.anchored = true;
+        }
+        self.recorder.opportunity(opportunity);
     }
 
     pub(crate) fn number(&self, index: u64) -> footfall_core::FrameNumber {
@@ -90,40 +77,29 @@ impl FrameCapture {
     }
 
     pub(crate) fn record(&self, summary: &FrameTimingSummary) {
-        let Some(origin) = self.origin else {
-            return;
-        };
-        let mut summary = *summary;
-        summary.tick_time = origin.map(summary.tick_time);
-        summary.predicted_present = summary.predicted_present.map(|time| origin.map(time));
-        summary.frame_start = origin.map(summary.frame_start);
-        summary.build_start = summary.build_start.map(|time| origin.map(time));
-        summary.sample_time = origin.map(summary.sample_time);
-        summary.target_present = summary.target_present.map(|time| origin.map(time));
-        summary.commit_deadline = origin.map(summary.commit_deadline);
-        summary.submitted_at = summary.submitted_at.map(|time| origin.map(time));
-        summary.expected_present = summary.expected_present.map(|time| origin.map(time));
-        summary.actual_present = summary.actual_present.map(|time| origin.map(time));
-        self.recorder.record(&summary);
+        self.recorder.record(summary);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use frameclock::{Duration, OutputId};
 
     #[test]
-    fn unrelated_host_epochs_map_into_the_same_capture_clock() {
-        let first = ClockOrigin {
-            host: HostTime(50),
-            capture: HostTime(100),
-        };
-        let second = ClockOrigin {
-            host: HostTime(1_000),
-            capture: HostTime(200),
-        };
-        assert_eq!(first.map(HostTime(175)), second.map(HostTime(1_025)));
-        assert_eq!(first.map(HostTime(25)), HostTime(75));
+    fn later_opportunities_keep_the_first_clock_anchor() {
+        let mut capture = FrameCapture::new();
+        let start = HostTime(9_000_000_000);
+        let interval = Duration(16_666_667);
+        let tick = |now| FrameOpportunity::pacing_only(now, interval, OutputId(0));
+        capture.opportunity(&tick(start));
+        let first = capture.recorder.reading(start).unwrap().ticks();
+        capture.opportunity(&tick(start + interval));
+        assert_eq!(capture.recorder.reading(start).unwrap().ticks(), first);
+        assert_eq!(
+            capture.recorder.reading(start + interval).unwrap().ticks(),
+            first + interval.ticks()
+        );
     }
 
     #[test]

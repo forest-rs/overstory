@@ -62,15 +62,15 @@ understory_filter_selection = { default-features = false, path = "understory_fil
 accesskit = { default-features = false, version = "0.24.0" }
 accesskit_macos = { version = "0.26.1" }
 chronostore = { default-features = false, git = "https://github.com/forest-rs/chronostore.git", rev = "f618fbf045db7767e4ca6c68e12b86a327447ad2" }
-footfall_core = { default-features = false, version = "0.1.0" }
-footfall_runtime = { default-features = false, version = "0.1.0" }
-footfall_session = { default-features = false, version = "0.1.0" }
-frameclock = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
+footfall_core = { default-features = false, version = "0.2.0" }
+footfall_runtime = { default-features = false, version = "0.2.0" }
+footfall_session = { default-features = false, version = "0.2.0" }
+frameclock = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
 frameclock_apple = { default-features = false, features = [
     "ca-display-link",
-], git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
-frameclock_footfall = { git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
-frameclock_wayland = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
+], git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
+frameclock_footfall = { git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
+frameclock_wayland = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
 hashbrown = { default-features = false, features = [
     "alloc",
     "default-hasher",
@@ -208,4 +208,4 @@ debug-assertions = true
 # subduction_core still re-exports frameclock types. Keep that transitive edge
 # on the same pre-release revision as the native hosts.
 [patch."https://github.com/forest-rs/subduction.git"]
-frameclock = { git = "https://github.com/forest-rs/frameclock.git", rev = "f12fbc078370ec6f90ed61b7e54a968dff9d0a94" }
+frameclock = { git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
