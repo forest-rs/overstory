@@ -126,9 +126,8 @@ pub struct Ui {
     text: RefCell<TextEngine>,
     /// Property binding graph; temporarily absent while a drain owns it.
     bindings: Option<BindingGraph<BindingOwner, LocalValueSource>>,
-    /// Template owners whose binding-driven template write is deferred until
-    /// the active graph drain releases the graph.
-    binding_retemplates: Vec<ElementId>,
+    /// Host effects that require the graph after an active drain.
+    binding_effects: Vec<bindings::BindingEffect>,
     /// Local app state and external value adapters that feed bindings.
     binding_sources: BindingSourceRuntime,
     /// Routed event handlers, pointer capture, hover, click, and drag state.
@@ -341,7 +340,7 @@ impl Ui {
             templates: TemplateRuntime::new(),
             text: RefCell::new(text_engine),
             bindings: Some(BindingGraph::new(BINDING)),
-            binding_retemplates: Vec::new(),
+            binding_effects: Vec::new(),
             binding_sources: BindingSourceRuntime::new(),
             events: EventRuntime::new(),
             focus: FocusRuntime::new(),

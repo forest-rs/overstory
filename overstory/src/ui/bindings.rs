@@ -20,6 +20,11 @@ use crate::element::ElementId;
 use super::Ui;
 use super::property_changes::{PropertyChange, StateProjectionPolicy, TemplateRefreshPolicy};
 
+pub(super) enum BindingEffect {
+    Retemplate(ElementId),
+    CoercedValue(ElementId),
+}
+
 impl Ui {
     pub(in crate::ui) fn binding_graph(
         &mut self,
@@ -199,8 +204,13 @@ impl Ui {
             template_refresh: TemplateRefreshPolicy::RefreshRuntimeTemplate,
             state_projection: StateProjectionPolicy::ProjectSemanticState,
         });
-        self.binding_graph()
-            .mark_endpoint_changed(EndpointKey::new(BindingOwner::element(id), value.id()));
+        // The graph knows about the bound range endpoint. Coercion is a
+        // separate host write to Value and must notify its own readers.
+        if let Some(graph) = &mut self.bindings {
+            graph.mark_endpoint_changed(EndpointKey::new(BindingOwner::element(id), value.id()));
+        } else {
+            self.binding_effects.push(BindingEffect::CoercedValue(id));
+        }
     }
 
     /// Applies an erased local value during initial element construction.
@@ -432,6 +442,8 @@ impl Ui {
     /// Drains the binding set, propagating dirty bindings through the host.
     /// Channels affected by binding writes are unioned into the invalidation
     /// tracker as a side effect of the host's `set_erased` impl.
+    /// If a bound range limit clamps a value, the clamp takes effect immediately
+    /// and readers of that value are scheduled for the next drain.
     pub fn try_flush_bindings(
         &mut self,
     ) -> Result<TwoWayReport<BindingOwner>, Box<TwoWayDrainError<BindingOwner>>> {
@@ -441,8 +453,14 @@ impl Ui {
             .expect("binding graph is only absent while flushing");
         let result = bindings.drain(self);
         self.bindings = Some(bindings);
-        for owner in core::mem::take(&mut self.binding_retemplates) {
-            self.retemplate_if_needed(owner);
+        for effect in core::mem::take(&mut self.binding_effects) {
+            match effect {
+                BindingEffect::Retemplate(owner) => self.retemplate_if_needed(owner),
+                BindingEffect::CoercedValue(id) => {
+                    let endpoint = Self::element_endpoint(id, self.properties.value);
+                    self.binding_graph().mark_source_changed(endpoint);
+                }
+            }
         }
         match &result {
             Ok(report) => self.frame_stats.binding_work.record(report, false),
@@ -496,7 +514,7 @@ impl BindingHost<BindingOwner, LocalValueSource> for Ui {
                     return BindingWrite::unchanged();
                 };
                 if refresh == TemplateRefreshPolicy::DoNotRefreshTemplate {
-                    self.binding_retemplates.push(id);
+                    self.binding_effects.push(BindingEffect::Retemplate(id));
                 }
                 // Erased property writes conservatively report the property's
                 // full channel set because the store cannot compare typed old

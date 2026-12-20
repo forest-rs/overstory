@@ -303,3 +303,40 @@ fn paint_skips_zero_area_elements() {
     ui.paint(&mut output);
     assert!(output.is_empty(), "zero-area element should record nothing");
 }
+
+#[test]
+fn bound_range_changes_notify_bindings_of_the_coerced_value() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let target = ui.append(root, crate::Panel::new());
+    ui.set_local(target, ui.properties().maximum, 10.0);
+    let value = ui.properties().value;
+    ui.set_local(root, ui.properties().maximum, 10.0);
+    ui.set_local(root, value, 3.0);
+    let minimum = ui.local_state(1.0);
+    ui.bind(
+        minimum.endpoint(),
+        Ui::element_endpoint(root, ui.properties().minimum),
+    )
+    .unwrap();
+    ui.bind(
+        Ui::element_endpoint(root, value),
+        Ui::element_endpoint(target, value),
+    )
+    .unwrap();
+    ui.try_flush_bindings().unwrap();
+    assert_eq!(ui.resolved_value(target, value), Some(3.0));
+
+    ui.set_local_state(minimum, 5.0);
+    ui.try_flush_bindings().unwrap();
+    assert_eq!(ui.resolved_value(root, value), Some(5.0));
+    ui.try_flush_bindings().unwrap();
+    assert_eq!(ui.resolved_value(target, value), Some(5.0));
+    assert_eq!(
+        ui.try_flush_bindings()
+            .unwrap()
+            .forward()
+            .evaluated_bindings(),
+        0
+    );
+}
