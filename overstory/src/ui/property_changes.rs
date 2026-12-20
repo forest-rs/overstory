@@ -10,7 +10,7 @@
 
 use invalidation::ChannelSet;
 use smallvec::SmallVec;
-use understory_property::PropertyId;
+use understory_property::{DependencyObject, PropertyId};
 
 use crate::element::ElementId;
 
@@ -61,12 +61,7 @@ impl Ui {
     /// selector matching, timeline sampling, and binding endpoint notification.
     pub(in crate::ui) fn apply_property_change(&mut self, change: PropertyChange) -> ChannelSet {
         let mut channels = self.surface_aware_channels(change.property, change.channels);
-        self.apply_effective_property_channels(change.element, change.property, channels);
-        channels |= self.mark_expression_property_dependents(
-            change.element,
-            change.property,
-            change.template_refresh,
-        );
+        channels |= self.mark_property_dependents(change, channels);
         self.sync_element_lifecycle_projection(change.element, change.property);
         if change.state_projection == StateProjectionPolicy::ProjectSemanticState {
             self.sync_state_property_projection(change.element, change.property);
@@ -89,47 +84,78 @@ impl Ui {
             return;
         }
         self.mark_channels(element, channels);
-        self.mark_inherited_property_descendants(element, property, channels);
         self.mark_template_owner_property_dependents(element, property, channels);
     }
 
-    fn mark_expression_property_dependents(
+    fn mark_property_dependents(
         &mut self,
-        element: ElementId,
-        property: PropertyId,
-        template_refresh: TemplateRefreshPolicy,
+        change: PropertyChange,
+        source_channels: ChannelSet,
     ) -> ChannelSet {
         let mut affected = ChannelSet::empty();
-        let mut pending = SmallVec::<[PropertyId; 4]>::new();
-        let mut seen = SmallVec::<[PropertyId; 8]>::new();
-
-        push_property_once(&mut seen, property);
-        pending.push(property);
-
-        while let Some(dependency) = pending.pop() {
-            let state = self.style.match_state(element);
-            let targets = self
-                .style
-                .expression_targets_depending_on(state, dependency);
-            for target in targets {
-                if !push_property_once(&mut seen, target) {
-                    continue;
+        // An inherited input can drive a different expression at each match
+        // state, even if the input itself has no invalidation channels.
+        // Keep one worklist per subject so converging paths visit a property
+        // once and an inherited expression result can feed the next level.
+        type Inputs = SmallVec<[PropertyId; 4]>;
+        let mut work = SmallVec::<[(ElementId, Inputs); 4]>::new();
+        work.push((change.element, Inputs::from_slice(&[change.property])));
+        while let Some((id, mut inputs)) = work.pop() {
+            let inherited_count = inputs.len();
+            let mut index = 0;
+            while index < inputs.len() {
+                let dependency = inputs[index];
+                let channels = if dependency == change.property {
+                    source_channels
+                } else {
+                    self.surface_aware_channels(
+                        dependency,
+                        self.registry.affects_channels(dependency),
+                    )
+                };
+                self.apply_effective_property_channels(id, dependency, channels);
+                if index >= inherited_count {
+                    affected |= channels;
+                    self.sync_element_lifecycle_projection(id, dependency);
+                    if change.template_refresh == TemplateRefreshPolicy::RefreshRuntimeTemplate
+                        && dependency == self.properties.control_template.id()
+                    {
+                        self.retemplate_if_needed(id);
+                    }
                 }
-
-                let channels =
-                    self.surface_aware_channels(target, self.registry.affects_channels(target));
-                affected |= channels;
-                self.apply_effective_property_channels(element, target, channels);
-                self.sync_element_lifecycle_projection(element, target);
-                if template_refresh == TemplateRefreshPolicy::RefreshRuntimeTemplate
-                    && target == self.properties.control_template.id()
+                index += 1;
+                let state = self.style.match_state(id);
+                for target in self
+                    .style
+                    .expression_targets_depending_on(state, dependency)
                 {
-                    self.retemplate_if_needed(element);
+                    if !inputs.contains(&target) {
+                        inputs.push(target);
+                    }
                 }
-                pending.push(target);
+            }
+
+            inputs.retain(|input| self.registry.inherits(*input));
+            if inputs.is_empty() {
+                continue;
+            }
+            let Some(parent) = self.get(id) else { continue };
+            for &child in parent.children() {
+                let Some(element) = self.get(child) else {
+                    continue;
+                };
+                let mut inherited = inputs.clone();
+                inherited.retain(|input| {
+                    element
+                        .property_store()
+                        .effective_local_erased(*input)
+                        .is_none()
+                });
+                if !inherited.is_empty() {
+                    work.push((child, inherited));
+                }
             }
         }
-
         affected
     }
 
@@ -187,16 +213,6 @@ impl Ui {
             .collect();
         for dependent in dependents {
             self.mark_channels(dependent, channels);
-        }
-    }
-}
-
-fn push_property_once(properties: &mut SmallVec<[PropertyId; 8]>, property: PropertyId) -> bool {
-    match properties.binary_search(&property) {
-        Ok(_) => false,
-        Err(index) => {
-            properties.insert(index, property);
-            true
         }
     }
 }

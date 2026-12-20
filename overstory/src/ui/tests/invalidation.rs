@@ -121,3 +121,50 @@ fn expression_dependency_write_invalidates_transitive_target_channels() {
         high,
     );
 }
+
+#[test]
+fn inherited_expression_input_invalidates_paint_only_where_consumed() {
+    let mut ui = Ui::new();
+    let driver = ui.registry_mut().register(
+        "Test.InheritedDriver",
+        PropertyMetadataBuilder::new(0.0_f64).inherits(true).build(),
+    );
+    let background = ui.properties().surface.background;
+    let high = Some(Brush::Solid(Color::from_rgba8(0xff, 0x70, 0x20, 0xff)));
+    let style = StyleBuilder::new()
+        .set_expr(
+            background,
+            expr::cond(
+                expr::gt(expr::prop(driver), expr::lit(1.0)),
+                expr::lit(high.clone()),
+                expr::lit(None),
+            ),
+        )
+        .build();
+    ui.set_cascade(
+        StyleCascadeBuilder::new()
+            .push_rule(
+                StyleOrigin::Sheet,
+                crate::selectors::type_tag(TYPE_GENERIC),
+                style,
+            )
+            .build(),
+    );
+    let root = ui.root();
+    let parent = ui.append(root, Panel::new());
+    let child = ui.append(parent, Panel::new());
+    let shadowed = ui.append(parent, Panel::new());
+    ui.set_local(shadowed, driver, 0.0);
+    ui.invalidation.clear(PAINT);
+
+    ui.set_local(root, driver, 2.0);
+    assert_eq!(ui.resolved_value(child, background), Some(high));
+    assert!(ui.invalidation().is_invalidated(child, PAINT));
+    assert!(!ui.invalidation().is_invalidated(root, PAINT));
+    assert!(!ui.invalidation().is_invalidated(shadowed, PAINT));
+
+    ui.invalidation.clear(PAINT);
+    ui.clear_local(root, driver);
+    assert_eq!(ui.resolved_value(child, background), Some(None));
+    assert!(ui.invalidation().is_invalidated(child, PAINT));
+}
