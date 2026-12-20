@@ -176,6 +176,20 @@ impl CompositionRuntime {
         self.layer_to_element.insert(layer, id);
     }
 
+    pub(crate) fn reparent(&mut self, id: ElementId, parent: Option<ElementId>) {
+        let entry = self.elements.get(id).expect("retained child has a layer");
+        if entry.policy.uses_overlay_root() {
+            return;
+        }
+        let layer = entry.layer;
+        if let Some(parent) = parent {
+            let parent = self.layer_for(parent).expect("slot has a layer");
+            self.layers.reparent(layer, parent);
+        } else {
+            self.layers.remove_from_parent(layer);
+        }
+    }
+
     /// Removes the layer for `id` and any remaining descendant layers.
     pub(crate) fn remove_element(&mut self, id: ElementId) {
         let Some(entry) = self.elements.remove(id) else {

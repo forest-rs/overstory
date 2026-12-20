@@ -48,6 +48,21 @@ impl LayoutRuntime {
         }
     }
 
+    pub(crate) fn reparent(&mut self, id: ElementId, parent: Option<ElementId>) {
+        let node = self.node_for(id).expect("retained child has a layout node");
+        if let Some(old) = self.taffy.parent(node) {
+            self.taffy
+                .remove_child(old, node)
+                .expect("layout child belongs to its parent");
+        }
+        if let Some(parent) = parent {
+            let parent = self.node_for(parent).expect("slot has a layout node");
+            self.taffy
+                .add_child(parent, node)
+                .expect("layout child is detached");
+        }
+    }
+
     pub(crate) fn remove_element(&mut self, id: ElementId) {
         if let Some(taffy_node) = self.element_to_taffy.remove(id) {
             let _ = self.taffy.remove(taffy_node);

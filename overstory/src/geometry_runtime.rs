@@ -60,6 +60,15 @@ impl GeometryRuntime {
         tree_node
     }
 
+    pub(crate) fn reparent(&mut self, id: ElementId, parent: Option<ElementId>) {
+        let parent = parent.map(|id| self.box_for(id).expect("slot has a primary box"));
+        if let Some(nodes) = self.element_to_nodes.get(id) {
+            for &node in nodes {
+                self.tree.reparent(node, parent);
+            }
+        }
+    }
+
     pub(crate) fn remove_element(&mut self, id: ElementId) -> Vec<NodeId> {
         let Some(nodes) = self.element_to_nodes.remove(id) else {
             return Vec::new();

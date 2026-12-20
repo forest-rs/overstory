@@ -1047,3 +1047,51 @@ fn owner_pseudo_selector_can_style_template_descendant() {
         .clone();
     assert_eq!(foreground, Some(red));
 }
+
+#[test]
+fn replacing_a_template_keeps_slot_content_in_layout_hit_testing_and_composition() {
+    use crate::{
+        Button, ControlTemplate, LayoutSize, Panel, SLOT_BUTTON_CONTENT, TemplateNode, TemplateSpec,
+    };
+    let template = |tag| {
+        ControlTemplate::from(TemplateSpec::from_nodes([TemplateNode::surface_part(
+            PartTag(tag),
+        )
+        .with_child(TemplateNode::content_presenter(SLOT_BUTTON_CONTENT))]))
+    };
+    let mut ui = Ui::new();
+    let owner = ui.append(ui.root(), Button::new("Owner").template(template(0x48)));
+    let child = ui
+        .slot_children(owner, SLOT_BUTTON_CONTENT, |content| {
+            content.add(Panel::new())
+        })
+        .unwrap();
+    let viewport = Size::new(300.0, 200.0);
+    ui.set_layout(child, Layout::new().logical_size(40.0, 30.0));
+    ui.compute_layout(viewport);
+    let node = ui.box_for(child).unwrap();
+    let layer = ui.composition.layer_for(child).unwrap();
+    assert_eq!(
+        ui.hit_test(ui.effective_bounds(child).center()),
+        Some(child)
+    );
+
+    ui.set_local(
+        owner,
+        ui.properties().control_template,
+        Some(template(0x49)),
+    );
+    ui.set_layout_size(child, LayoutSize::logical(78.0, 50.0));
+    ui.compute_layout(viewport);
+
+    let slot = ui.slot(owner, SLOT_BUTTON_CONTENT).unwrap();
+    let bounds = ui.effective_bounds(child);
+    assert_eq!(bounds.width(), 78.0);
+    assert_eq!(ui.hit_test(bounds.center()), Some(child));
+    assert_eq!(ui.box_for(child), Some(node));
+    assert_eq!(ui.composition.layer_for(child), Some(layer));
+    assert_eq!(
+        ui.composition_layers().parent(layer),
+        ui.composition.layer_for(slot)
+    );
+}
