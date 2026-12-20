@@ -588,6 +588,19 @@ impl Ui {
             .unwrap_or_default()
     }
 
+    // Slot teardown removes whole subtrees in the backing trees. Detach
+    // authored content from all of them before retiring the generated parts.
+    fn reparent_slot_child(&mut self, child: ElementId, parent: Option<ElementId>) {
+        if let Some(parent) = parent {
+            self.elements.move_child(child, parent);
+        } else {
+            self.elements.detach_from_parent(child);
+        }
+        self.layout.reparent(child, parent);
+        self.geometry.reparent(child, parent);
+        self.composition.reparent(child, parent);
+    }
+
     fn detach_authored_slot_children(&mut self, owner: ElementId) -> Vec<PreservedSlotChildren> {
         let parts = self
             .templates
@@ -614,7 +627,7 @@ impl Ui {
                 })
                 .unwrap_or_default();
             for child in &children {
-                let _ = self.elements.detach_from_parent(*child);
+                self.reparent_slot_child(*child, None);
             }
             if !children.is_empty() {
                 preserved.push(PreservedSlotChildren {
@@ -641,8 +654,18 @@ impl Ui {
             });
             let target = target.unwrap_or(owner);
             for child in preserved.children {
-                let _ = self.elements.move_child(child, target);
-                self.invalidation.mark(target, COMPOSE);
+                if self.get(child).is_none() {
+                    continue;
+                }
+                self.reparent_slot_child(child, Some(target));
+                // The new ancestors can change selectors, inheritance and
+                // interaction eligibility anywhere below the slot.
+                self.restyle_subtree(child);
+                self.reconcile_enabled_subtree(child);
+                for id in collect_preorder(self, child) {
+                    self.invalidation.mark(id, LAYOUT);
+                }
+                self.invalidation.mark(target, LAYOUT);
                 self.mark_child_dependent_presentation(target);
                 self.record_element_tree_upsert(child);
             }
