@@ -176,11 +176,6 @@ impl AppendSpec for SegmentedControl {
             .take_initial_local(props, props.selected_index)
             .flatten();
         let selected_index = selected_enabled_index(&self.options, requested);
-        let enabled = self
-            .element
-            .control_state()
-            .map(|state| state.enabled)
-            .unwrap_or(true);
         let id = ui.append_widget(
             parent,
             Box::new(SegmentedControlWidget {
@@ -196,7 +191,7 @@ impl AppendSpec for SegmentedControl {
         let indicator = append_segmented_indicator(ui, id);
         let mut segments = Vec::with_capacity(self.options.len());
         for (index, option) in self.options.into_iter().enumerate() {
-            let segment = append_segmented_item(ui, id, index, option, enabled);
+            let segment = append_segmented_item(ui, id, index, option);
             set_segmented_item_selected(ui, segment, Some(index) == selected_index);
             segments.push(segment);
         }
@@ -476,9 +471,8 @@ fn append_segmented_item(
     segmented: ElementId,
     index: usize,
     option: ChoiceOption,
-    segmented_enabled: bool,
 ) -> ElementId {
-    let enabled = segmented_enabled && option.is_enabled();
+    let enabled = option.is_enabled();
     let id = ui.append_widget(segmented, Box::new(SegmentedItemWidget { index }));
     ui.set_local(id, ui.properties().content, option.into_label());
     ui.set_control_state(

@@ -1417,3 +1417,62 @@ fn retained_selection_uses_the_last_initial_index() {
         assert_eq!(ui.resolved_value(id, index), Some(Some(1)));
     }
 }
+
+#[test]
+fn enabled_preference_obeys_builder_order_and_internal_children_inherit_it() {
+    use crate::controls::{
+        scroll::{scroll_area_vertical_bar, scroll_area_viewport},
+        segmented::segmented_item,
+    };
+    use crate::{ChoiceOption, Panel, RadioGroup, ScrollArea, SegmentedControl};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let enabled = ui.properties().is_enabled;
+    let panel = ui.append(root, Panel::new().disabled().local(enabled, true));
+    assert!(ui.is_enabled(panel));
+    let options = [ChoiceOption::new("A"), ChoiceOption::new("B").disabled()];
+    let radio = ui.append(root, RadioGroup::new().items(options.clone()).disabled());
+    let segments = ui.append(root, SegmentedControl::new().items(options).disabled());
+    let area = ui.append(root, ScrollArea::new().local(enabled, true).disabled());
+    for group in [radio, segments, area] {
+        assert!(!ui.is_enabled(group));
+        ui.set_enabled(group, true);
+    }
+    let radios = ui.get(radio).unwrap().children();
+    assert!(ui.is_enabled(radios[0]));
+    assert!(!ui.is_enabled(radios[1]));
+    assert!(ui.is_enabled(segmented_item(&ui, segments, 0).unwrap()));
+    assert!(!ui.is_enabled(segmented_item(&ui, segments, 1).unwrap()));
+    assert!(ui.is_enabled(scroll_area_viewport(&ui, area).unwrap()));
+    assert!(ui.is_enabled(scroll_area_vertical_bar(&ui, area).unwrap()));
+}
+
+#[test]
+fn reserved_bar_uses_its_sibling_list_preference_without_copying_ancestor_state() {
+    use crate::controls::list::list_box_scroll_area_scrollbar;
+    use crate::{ListBox, Panel};
+
+    let mut ui = Ui::new();
+    let parent = ui.append(ui.root(), Panel::new().disabled());
+    let enabled = ui.properties().is_enabled;
+    let frame = ui.append(
+        parent,
+        ListBox::new()
+            .disabled()
+            .local(enabled, true)
+            .with_vertical_scrollbar(),
+    );
+    let bar = list_box_scroll_area_scrollbar(&ui, frame).unwrap();
+    assert!(!ui.is_enabled(bar));
+    ui.set_enabled(parent, true);
+    assert!(ui.is_enabled(bar));
+    let frame = ui.append(
+        parent,
+        ListBox::new()
+            .local(enabled, false)
+            .with_vertical_scrollbar(),
+    );
+    let bar = list_box_scroll_area_scrollbar(&ui, frame).unwrap();
+    assert!(!ui.is_enabled(bar));
+}

@@ -6,12 +6,11 @@ use alloc::boxed::Box;
 use kurbo::Axis;
 use understory_style::TypeTag;
 
-use crate::ElementSpecExt;
 use crate::behavior::{ArrangeContext, ArrangeResult};
 use crate::controls::support::ElementSlot;
 use crate::element::{Element, ElementId};
 use crate::layouts::{Layout, LayoutSize};
-use crate::ui::{ControlState, Ui};
+use crate::ui::Ui;
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
 
 use super::bar::{ScrollBar, scroll_bar_size};
@@ -153,10 +152,6 @@ impl AppendSpec for ScrollArea {
             on_offset_changed,
             element,
         } = self;
-        let control_state = element
-            .control_state()
-            .unwrap_or_else(|| ControlState::interactive().focusable(false));
-
         let widget = ScrollAreaWidget {
             gap,
             scrollbar_thickness,
@@ -200,8 +195,7 @@ impl AppendSpec for ScrollArea {
             ScrollView::new()
                 .size(metrics.viewport_width, metrics.viewport_height)
                 .scroll_offset_y(scroll_offset_y)
-                .on_offset_changed_option(on_offset_changed)
-                .enabled(control_state.enabled),
+                .on_offset_changed_option(on_offset_changed),
         );
         if horizontal_scrollbar {
             let bar = ui.append(
@@ -209,8 +203,7 @@ impl AppendSpec for ScrollArea {
                 ScrollBar::horizontal(viewport)
                     .length(metrics.viewport_width)
                     .thickness(scrollbar_thickness)
-                    .thumb_extent(thumb_extent)
-                    .enabled(control_state.enabled),
+                    .thumb_extent(thumb_extent),
             );
             set_scroll_area_horizontal_bar(ui, area, bar);
         }
@@ -220,8 +213,7 @@ impl AppendSpec for ScrollArea {
                 ScrollBar::vertical(viewport)
                     .length(metrics.viewport_height)
                     .thickness(scrollbar_thickness)
-                    .thumb_extent(thumb_extent)
-                    .enabled(control_state.enabled),
+                    .thumb_extent(thumb_extent),
             );
             set_scroll_area_vertical_bar(ui, area, bar);
         }
