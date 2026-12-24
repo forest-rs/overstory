@@ -19,7 +19,7 @@ use crate::test_support::{
 use crate::{
     CompositionPolicy, ElementRef, ElementRefSpecExt, ElementSpecExt, FocusChangeReason,
     KeyDispatchResult, Layout, Navigation, Phase, PointerEventKind, RangeSpecExt, RoutedEventKind,
-    RoutedHandlerOptions, SurfaceSpecExt, TooltipSpecExt,
+    RoutedHandlerOptions, SurfaceSpecExt, TextSpecExt, TooltipSpecExt,
     binding::BindingOwner,
     layouts::LayoutPlacement,
     style::{

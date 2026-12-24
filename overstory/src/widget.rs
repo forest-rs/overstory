@@ -592,6 +592,25 @@ impl ElementConfig {
         }
     }
 
+    // Controls with retained state (such as the text editor) need a value
+    // before insertion. Consume both registered and built-in writes in the
+    // same order as apply_to, leaving the control to install it once.
+    pub(crate) fn take_initial_local<T: Clone + 'static>(
+        &mut self,
+        properties: &BuiltInProperties,
+        property: Property<T>,
+    ) -> Option<T> {
+        let mut value = None;
+        self.local_properties.retain(|write| {
+            if write.target.resolve(properties) != property.id() {
+                return true;
+            }
+            value = write.value.downcast_ref::<T>().cloned();
+            false
+        });
+        value
+    }
+
     pub(crate) fn set_built_in_local<T>(&mut self, property: BuiltInPropertyKey, value: T)
     where
         T: Clone + 'static,
@@ -672,7 +691,6 @@ pub(crate) enum BuiltInPropertyKey {
     ParagraphDirection,
     SelectedIndex,
     SmallChange,
-    Text,
     TextAlign,
     TextLanguage,
     TextWrapMode,
@@ -734,7 +752,6 @@ impl BuiltInPropertyKey {
             Self::ParagraphDirection => properties.paragraph_direction.id(),
             Self::SelectedIndex => properties.selected_index.id(),
             Self::SmallChange => properties.small_change.id(),
-            Self::Text => properties.text.id(),
             Self::TextAlign => properties.text_align.id(),
             Self::TextLanguage => properties.text_language.id(),
             Self::TextWrapMode => properties.text_wrap_mode.id(),

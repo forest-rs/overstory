@@ -86,7 +86,6 @@ pub struct RadioSelectionChangedEvent {
 pub struct RadioButton {
     content: String,
     initial_checked: bool,
-    font_size: Option<f64>,
     element: ElementConfig,
     on_checked_changed: Option<CheckedChangedHandler>,
 }
@@ -109,7 +108,6 @@ impl RadioButton {
         Self {
             content: content.into(),
             initial_checked: false,
-            font_size: None,
             element,
             on_checked_changed: None,
         }
@@ -119,13 +117,6 @@ impl RadioButton {
     #[must_use]
     pub fn checked(mut self, checked: bool) -> Self {
         self.initial_checked = checked;
-        self
-    }
-
-    /// Overrides the label font size.
-    #[must_use]
-    pub fn font_size(mut self, font_size: f64) -> Self {
-        self.font_size = Some(font_size);
         self
     }
 
@@ -147,11 +138,7 @@ impl AppendSpec for RadioButton {
             Box::new(RadioButtonWidget::new(self.on_checked_changed)),
         );
         let content_prop = ui.properties().content;
-        let font_size_prop = ui.properties().font_size;
         ui.set_local(id, content_prop, self.content);
-        if let Some(font_size) = self.font_size {
-            ui.set_local(id, font_size_prop, font_size);
-        }
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
         set_radio_button_checked(ui, id, self.initial_checked);

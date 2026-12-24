@@ -612,7 +612,7 @@ fn inspection_snapshot_reports_effective_property_summaries() {
         ElementPropertyInspectionGroup, ElementPropertyInspectionOrigin,
         ElementPropertyInspectionValue,
     };
-    use crate::{Language, SurfaceSpecExt, TextSpecExt};
+    use crate::{Language, SurfaceSpecExt};
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -822,7 +822,7 @@ fn ui_resolves_style_token_sets() {
 
 #[test]
 fn element_spec_ext_applies_initial_local_properties() {
-    use crate::{SurfaceSpecExt, TextSpecExt};
+    use crate::SurfaceSpecExt;
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -838,7 +838,7 @@ fn element_spec_ext_applies_initial_local_properties() {
             .corner_radius(6.0)
             .padding_xy(14.0, 8.0)
             .opacity(0.5)
-            .content("Configured"),
+            .local(ui.properties().content, String::from("Configured")),
     );
     let element = ui.get(panel).unwrap();
 
@@ -974,8 +974,6 @@ fn surface_padding_shorthand_writes_surface_padding() {
 
 #[test]
 fn element_spec_ext_applies_text_and_range_property_helpers() {
-    use crate::TextSpecExt;
-
     let mut ui = Ui::new();
     let root = ui.root();
     let feature = parley::FontFeature::parse_css_list("\"tnum\" on")
@@ -984,8 +982,7 @@ fn element_spec_ext_applies_text_and_range_property_helpers() {
         .expect("feature should be valid");
     let text = ui.append(
         root,
-        crate::Text::new("0000")
-            .text("1234")
+        crate::Text::new("1234")
             .font_features(Box::from([feature]))
             .letter_spacing(1.25)
             .text_wrap_mode(crate::TextWrapMode::Wrap),
@@ -1243,4 +1240,85 @@ fn numeric_specs_apply_the_final_limits_before_the_value() {
     }
     let clamped = ui.append(root, crate::Slider::new().value(42.0).range(20.0, 10.0));
     assert_eq!(ui.resolved_value(clamped, value), Some(20.0));
+}
+
+#[test]
+fn initial_text_properties_follow_the_last_builder_call() {
+    use crate::{
+        AccordionSection, Button, CheckBox, Expander, RadioButton, Text, TextInput, Tooltip,
+    };
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let size = ui.properties().font_size;
+    let fg = ui.properties().foreground;
+    let red = Brush::from(Color::from_rgba8(255, 0, 0, 255));
+    let blue = Brush::from(Color::from_rgba8(0, 0, 255, 255));
+    for id in [
+        ui.append(root, Text::new("Label").local(size, 12.0).font_size(24.0)),
+        ui.append(root, Button::new("Save").local(size, 12.0).font_size(24.0)),
+        ui.append(
+            root,
+            CheckBox::new("Auto").local(size, 12.0).font_size(24.0),
+        ),
+        ui.append(
+            root,
+            RadioButton::new("Manual").local(size, 12.0).font_size(24.0),
+        ),
+        ui.append(
+            root,
+            Expander::new("More").local(size, 12.0).font_size(24.0),
+        ),
+        ui.append(
+            root,
+            AccordionSection::new("More")
+                .local(size, 12.0)
+                .font_size(24.0),
+        ),
+        ui.append(root, TextInput::new().local(size, 12.0).font_size(24.0)),
+        ui.append(
+            root,
+            Tooltip::new("Help")
+                .font_size(30.0)
+                .local(size, 12.0)
+                .font_size(24.0),
+        ),
+        ui.append(root, Text::new("Label").font_size(12.0).local(size, 24.0)),
+    ] {
+        assert_eq!(ui.resolved_value(id, size), Some(24.0));
+    }
+    let label = ui.append(
+        root,
+        Text::new("Label")
+            .local(fg, red.clone())
+            .foreground(blue.clone()),
+    );
+    let button = ui.append(
+        root,
+        Button::new("Save")
+            .foreground(blue.clone())
+            .local(fg, red.clone()),
+    );
+    assert_eq!(ui.resolved_value(label, fg), Some(blue));
+    assert_eq!(ui.resolved_value(button, fg), Some(red));
+}
+
+#[test]
+fn initial_editor_content_agrees_with_the_last_local_write() {
+    use crate::controls::text_input::{TextInput, text_input_text};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let content = ui.properties().content;
+    for spec in [
+        TextInput::new()
+            .local(content, String::from("before"))
+            .text("after"),
+        TextInput::new()
+            .text("before")
+            .local(content, String::from("after")),
+    ] {
+        let id = ui.append(root, spec);
+        assert_eq!(ui.resolved_value(id, content).as_deref(), Some("after"));
+        assert_eq!(text_input_text(&ui, id).as_deref(), Some("after"));
+    }
 }

@@ -4,7 +4,7 @@
 use alloc::vec::Vec;
 
 use overstory::{
-    Button, ChildUi, ElementId, ElementSpecExt, Layout, Panel, SurfaceSpecExt, Text,
+    Button, ChildUi, ElementId, ElementSpecExt, Layout, Panel, SurfaceSpecExt, Text, TextSpecExt,
     layouts::{LayoutAlign, LayoutAlignment},
 };
 

@@ -9,7 +9,7 @@ use overstory::RangeSpecExt;
 use overstory::controls::list::{list_scroll_offset_y, set_list_scroll_offset_y};
 use overstory::{
     Button, Edges, Layout, ListBox, Panel, ProgressBar, ScrollStateSnapshot, Slider, Text,
-    TextInput, TextLayoutCacheStats, TextResources, ToggleSwitch, Ui,
+    TextInput, TextLayoutCacheStats, TextResources, TextSpecExt, ToggleSwitch, Ui,
     controls::toggle::toggle_checked, diagnostics::UiFrameStats, theme,
 };
 use overstory_host::{FrameDiagnostics, FrameTimings, FrameViewport, UiHost};

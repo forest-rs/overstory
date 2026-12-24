@@ -12,7 +12,7 @@ use alloc::string::ToString;
 
 use overstory::{
     Button, ChildUi, ChoiceOption, ElementId, ElementSpecExt, Layout, Panel, Select,
-    SurfaceSpecExt, Text, Ui,
+    SurfaceSpecExt, Text, TextSpecExt, Ui,
     layouts::{LayoutAlign, LayoutAlignment, LayoutDimension, LayoutSize},
 };
 
