@@ -171,7 +171,7 @@ impl Element {
 
     /// Adds `class` to this element if not already present. Returns
     /// `true` if the set changed.
-    pub fn add_class(&mut self, class: ClassId) -> bool {
+    pub(crate) fn add_class(&mut self, class: ClassId) -> bool {
         match self.classes.binary_search(&class) {
             Ok(_) => false,
             Err(idx) => {
@@ -183,7 +183,7 @@ impl Element {
 
     /// Removes `class` from this element. Returns `true` if it was
     /// present.
-    pub fn remove_class(&mut self, class: ClassId) -> bool {
+    pub(crate) fn remove_class(&mut self, class: ClassId) -> bool {
         match self.classes.binary_search(&class) {
             Ok(idx) => {
                 self.classes.remove(idx);
@@ -195,7 +195,7 @@ impl Element {
 
     /// Adds `pseudo` to this element if not already present.
     /// Returns `true` if the set changed.
-    pub fn add_pseudo(&mut self, pseudo: PseudoClassId) -> bool {
+    pub(crate) fn add_pseudo(&mut self, pseudo: PseudoClassId) -> bool {
         match self.pseudos.binary_search(&pseudo) {
             Ok(_) => false,
             Err(idx) => {
@@ -207,7 +207,7 @@ impl Element {
 
     /// Removes `pseudo` from this element. Returns `true` if it was
     /// present.
-    pub fn remove_pseudo(&mut self, pseudo: PseudoClassId) -> bool {
+    pub(crate) fn remove_pseudo(&mut self, pseudo: PseudoClassId) -> bool {
         match self.pseudos.binary_search(&pseudo) {
             Ok(idx) => {
                 self.pseudos.remove(idx);
@@ -282,7 +282,7 @@ impl Element {
     /// timers updating a phase counter).
     #[must_use]
     #[inline]
-    pub fn widget_mut(&mut self) -> Option<&mut dyn Widget> {
+    pub(crate) fn widget_mut(&mut self) -> Option<&mut dyn Widget> {
         self.widget.as_deref_mut()
     }
 

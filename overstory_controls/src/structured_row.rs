@@ -392,7 +392,7 @@ mod tests {
     fn scoped_authoring_puts_content_in_stable_semantic_regions() {
         let mut ui = test_ui();
         let root = ui.root();
-        let row = ui.add_with_children(root, StructuredRow::new(), |row| {
+        let (row, ()) = ui.children(root, StructuredRow::new(), |row| {
             row.leading(|leading| {
                 leading.add(Text::new("leading"));
             });
@@ -478,7 +478,7 @@ mod tests {
     fn accessibility_keeps_row_content_and_trailing_actions_separate() {
         let mut ui = test_ui();
         let root = ui.root();
-        ui.add_with_children(root, StructuredRow::new(), |row| {
+        ui.with_child(root, StructuredRow::new(), |row| {
             row.primary(|primary| {
                 primary.add(Text::new("Build release artifacts"));
             });

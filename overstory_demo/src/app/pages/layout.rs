@@ -16,7 +16,7 @@ impl View for LayoutPage {
             |row| {
                 row.demo_responsive_card("RESIZABLE PANES", PAGE_CARD_WIDTH, |panes| {
                     panes.with_child(Panel::row(8.0).align_center(), |split_row| {
-                        let left_pane = split_row.add_with_children(
+                        let (left_pane, ()) = split_row.children(
                             Panel::column(8.0)
                                 .class(CLASS_DEMO_SPLIT_SCENE)
                                 .padding_all(14.0)

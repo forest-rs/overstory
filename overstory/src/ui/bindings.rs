@@ -250,7 +250,7 @@ impl Ui {
 
     /// Reads a local state value by handle.
     #[must_use]
-    pub fn local_state_value<T>(&self, state: LocalState<T>) -> Option<T>
+    pub(crate) fn local_state_value<T>(&self, state: LocalState<T>) -> Option<T>
     where
         T: Clone + 'static,
     {
@@ -261,7 +261,7 @@ impl Ui {
     ///
     /// Returns `true` when the stored value changed and dependent bindings were
     /// marked dirty.
-    pub fn set_local_state<T>(&mut self, state: LocalState<T>, value: T) -> bool
+    pub(crate) fn set_local_state<T>(&mut self, state: LocalState<T>, value: T) -> bool
     where
         T: Clone + PartialEq + 'static,
     {
@@ -287,7 +287,7 @@ impl Ui {
     }
 
     /// Marks an external source dirty.
-    pub fn notify_external_source_changed<T>(&mut self, source: ExternalSource<T>) -> bool
+    pub(crate) fn notify_external_source_changed<T>(&mut self, source: ExternalSource<T>) -> bool
     where
         T: Clone + 'static,
     {

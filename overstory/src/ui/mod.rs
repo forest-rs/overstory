@@ -408,6 +408,16 @@ impl Ui {
 
     /// Returns a reference to the element with the given id, or `None` if the
     /// id is stale.
+    ///
+    /// Use [`Self::add_class`] and [`Self::remove_class`] for style changes so
+    /// the affected selectors are reevaluated.
+    ///
+    /// ```compile_fail
+    /// use overstory::prelude::*;
+    /// let mut ui = Ui::new();
+    /// let root = ui.root();
+    /// ui.get_mut(root).unwrap();
+    /// ```
     #[must_use]
     pub fn get(&self, id: ElementId) -> Option<&Element> {
         self.elements.get(id)
@@ -415,7 +425,7 @@ impl Ui {
 
     /// Returns a mutable reference to the element with the given id.
     #[must_use]
-    pub fn get_mut(&mut self, id: ElementId) -> Option<&mut Element> {
+    pub(crate) fn get_mut(&mut self, id: ElementId) -> Option<&mut Element> {
         if self.elements.get(id).is_some() {
             self.inspection_changes.record_tree_update(id);
         }

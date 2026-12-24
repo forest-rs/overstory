@@ -33,7 +33,7 @@
 //!                 row.add(Text::new("Live rollout"));
 //!             });
 //!
-//!             card.add_with_children(Panel::column(6.0), |status| {
+//!             card.with_child(Panel::column(6.0), |status| {
 //!                 status.add(Text::new("").bind_text(
 //!                     deploy_count.map(|count| format!("Deploy attempts: {count}")),
 //!                 ));

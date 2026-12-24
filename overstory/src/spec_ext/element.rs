@@ -26,6 +26,13 @@ pub trait ElementSpec: AppendSpec {
 /// `.class(...)`, `.layout(...)`, `.enabled(...)`, `.disabled()`,
 /// `.focusable(...)`, and low-level `.local(...)` surface on specs that
 /// implement [`ElementSpec`].
+///
+/// Semantic setters belong to the controls that support them.
+///
+/// ```compile_fail
+/// use overstory::prelude::*;
+/// Text::new("Label").checked(true);
+/// ```
 pub trait ElementSpecExt: ElementSpec + Sized {
     /// Writes an initial local dependency-property value when the element is
     /// appended.

@@ -11,7 +11,6 @@ use understory_style::PartTag;
 
 use crate::binding::{BindingOwner, LocalState};
 use crate::channels::{COMPOSE, LAYOUT, PAINT};
-use crate::controls::panel::Panel;
 use crate::element::ElementId;
 use crate::template::{
     ControlTemplate, TemplateContext, TemplateExpansionReport, TemplateInstance, TemplateItemKey,
@@ -33,7 +32,7 @@ struct PreservedSlotChildren {
 /// `ChildUi` does not own a separate tree or state model. It only remembers a
 /// parent element and forwards to the same [`Ui::append`] primitive app code
 /// can call directly. Custom controls remain first-class because [`Self::add`],
-/// [`Self::with_child`], [`Self::add_with_children`], and [`Self::children`]
+/// [`Self::with_child`], and [`Self::children`]
 /// accept any [`AppendSpec`].
 #[derive(Debug)]
 pub struct ChildUi<'a> {
@@ -84,21 +83,6 @@ impl<'a> ChildUi<'a> {
         self.ui.append(self.parent, spec)
     }
 
-    /// Adds `spec` under this builder's parent, then runs `f` with the
-    /// inserted element id.
-    ///
-    /// Use this for element-level setup that is not part of the spec's builder
-    /// surface yet, such as registering shared runtime state. Prefer ordinary
-    /// builder methods for values that belong to the spec itself.
-    pub fn add_with<S>(&mut self, spec: S, f: impl FnOnce(&mut Ui, ElementId)) -> ElementId
-    where
-        S: AppendSpec,
-    {
-        let id = self.add(spec);
-        f(&mut *self.ui, id);
-        id
-    }
-
     /// Adds `spec`, scopes `f` to the inserted element's children, and returns
     /// the inserted element id with the closure's result.
     pub fn children<S, R>(
@@ -125,19 +109,6 @@ impl<'a> ChildUi<'a> {
         S: AppendSpec,
     {
         self.children(spec, f).1
-    }
-
-    /// Adds `spec`, scopes `f` to the inserted element's children, and returns
-    /// the inserted element id.
-    ///
-    /// Use this when the nested body only populates the child. Use
-    /// [`Self::children`] when the caller needs both the owner id and a value
-    /// produced by the nested body.
-    pub fn add_with_children<S>(&mut self, spec: S, f: impl FnOnce(&mut ChildUi<'_>)) -> ElementId
-    where
-        S: AppendSpec,
-    {
-        self.children(spec, f).0
     }
 
     /// Scopes `f` to a template slot exposed by `owner`.
@@ -190,26 +161,6 @@ impl<'a> ChildUi<'a> {
         let child = self.add(spec);
         let result = self.slot_children(child, S::CONTENT_SLOT, f);
         (child, result)
-    }
-
-    /// Adds `panel`, scopes `f` to the inserted panel's children, and returns
-    /// the panel id with the closure's result.
-    pub fn panel<R>(
-        &mut self,
-        panel: Panel,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> (ElementId, R) {
-        self.children(panel, f)
-    }
-
-    /// Adds a horizontal flex row with `gap` and scopes `f` to its children.
-    pub fn row<R>(&mut self, gap: f64, f: impl FnOnce(&mut ChildUi<'_>) -> R) -> (ElementId, R) {
-        self.panel(Panel::row(gap), f)
-    }
-
-    /// Adds a vertical flex column with `gap` and scopes `f` to its children.
-    pub fn column<R>(&mut self, gap: f64, f: impl FnOnce(&mut ChildUi<'_>) -> R) -> (ElementId, R) {
-        self.panel(Panel::column(gap), f)
     }
 
     /// Builds `view` under this builder's parent.
@@ -346,24 +297,6 @@ impl Ui {
         S: AppendSpec,
     {
         self.children(parent, spec, f).1
-    }
-
-    /// Adds `spec` under `parent`, scopes `f` to the inserted element's
-    /// children, and returns the inserted element id.
-    ///
-    /// Use this when the nested body only populates the child. Use
-    /// [`Self::children`] when the caller needs both the owner id and a value
-    /// produced by the nested body.
-    pub fn add_with_children<S>(
-        &mut self,
-        parent: ElementId,
-        spec: S,
-        f: impl FnOnce(&mut ChildUi<'_>),
-    ) -> ElementId
-    where
-        S: AppendSpec,
-    {
-        self.children(parent, spec, f).0
     }
 
     /// Scopes `f` to a template slot exposed by `owner`.
