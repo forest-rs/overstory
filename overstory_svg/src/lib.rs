@@ -516,7 +516,7 @@ fn affine_from_usvg(transform: usvg::Transform) -> Affine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use overstory::{Size, TYPE_VECTOR_PATH};
+    use overstory::{Size, controls::vector_path::TYPE_VECTOR_PATH};
 
     #[test]
     fn imports_rect_as_vector_path_element() {

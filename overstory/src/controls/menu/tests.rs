@@ -15,7 +15,7 @@ use crate::element::ElementId;
 use crate::layouts::{Layout, LayoutDirection};
 use crate::pseudos::PSEUDO_EXPANDED;
 use crate::test_support::{pointer_down, pointer_move};
-use crate::{Button, SLOT_MENU_ITEM_INDICATOR, Ui, Visibility};
+use crate::{Button, Ui, Visibility, controls::menu::SLOT_MENU_ITEM_INDICATOR};
 
 const VIEWPORT: Size = Size::new(640.0, 420.0);
 

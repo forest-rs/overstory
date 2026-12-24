@@ -595,7 +595,7 @@ mod tests {
         let root = ui.root();
         let button = ui.append(root, Button::new("Deploy"));
         let label = ui
-            .slot(button, crate::SLOT_BUTTON_CONTENT)
+            .slot(button, crate::controls::button::SLOT_BUTTON_CONTENT)
             .expect("button template should expose label slot");
         ui.compute_layout(Size::new(240.0, 120.0));
 
@@ -624,7 +624,7 @@ mod tests {
         let english_text = ui.append(root, Text::new("AR-1082-B").text_language(english));
         let button = ui.append(root, Button::new("Open").text_language(english));
         let button_label = ui
-            .slot(button, crate::SLOT_BUTTON_CONTENT)
+            .slot(button, crate::controls::button::SLOT_BUTTON_CONTENT)
             .expect("button should realize its content presenter");
         ui.compute_layout(Size::new(320.0, 120.0));
 

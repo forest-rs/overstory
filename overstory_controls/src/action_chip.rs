@@ -12,9 +12,11 @@
 use alloc::string::String;
 
 use overstory::{
-    AppendSpec, Button, ButtonActivatedEvent, ContentSlotSpec, ControlTemplateSpec, Element,
-    ElementConfig, ElementId, ElementSpec, ElementSpecExt, SLOT_BUTTON_CONTENT, StyleTokenSet,
-    StyleVocabulary, Ui,
+    AppendSpec, Button, ContentSlotSpec, Element, ElementConfig, ElementId, ElementSpec,
+    ElementSpecExt, Ui,
+    controls::button::{ButtonActivatedEvent, SLOT_BUTTON_CONTENT},
+    style::{StyleTokenSet, StyleVocabulary},
+    template::ControlTemplateSpec,
 };
 
 const ACTION_CHIP_CLASS_NAME: &str = ".action-chip";
@@ -27,7 +29,7 @@ pub struct ActionChipStyleTokens;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ActionChipTokens {
     /// Class attached to the underlying button element.
-    pub class: overstory::ClassId,
+    pub class: overstory::style::ClassId,
 }
 
 impl StyleTokenSet for ActionChipStyleTokens {
@@ -115,7 +117,7 @@ impl ElementSpec for ActionChip {
 impl ControlTemplateSpec for ActionChip {}
 
 impl ContentSlotSpec for ActionChip {
-    const CONTENT_SLOT: overstory::TemplateSlot = SLOT_BUTTON_CONTENT;
+    const CONTENT_SLOT: overstory::template::TemplateSlot = SLOT_BUTTON_CONTENT;
 }
 
 /// Returns whether `element` is an [`ActionChip`].
@@ -158,7 +160,7 @@ pub fn set_action_chip_label(ui: &mut Ui, chip: ElementId, label: impl Into<Stri
 
 fn action_chip_element(ui: &Ui, chip: ElementId, tokens: ActionChipTokens) -> Option<&Element> {
     ui.get(chip).filter(|element| {
-        element.type_tag() == Some(overstory::TYPE_BUTTON)
+        element.type_tag() == Some(overstory::controls::button::TYPE_BUTTON)
             && element.classes().contains(&tokens.class)
     })
 }

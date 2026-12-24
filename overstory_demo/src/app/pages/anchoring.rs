@@ -426,7 +426,7 @@ fn anchor_popup_handler(
     open_popup: Rc<Cell<Option<(ElementId, ElementId)>>>,
     placement: Placement,
     title: &'static str,
-) -> impl FnMut(&mut Ui, overstory::ButtonActivatedEvent) + 'static {
+) -> impl FnMut(&mut Ui, overstory::controls::button::ButtonActivatedEvent) + 'static {
     move |ui, event| {
         if let Some((target, popup)) = open_popup.take()
             && ui.close_popup(popup)

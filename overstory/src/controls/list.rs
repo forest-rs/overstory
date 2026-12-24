@@ -983,8 +983,8 @@ struct RealizedListItem {
 
 static LIST_ITEM_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(list_item_template_spec);
 
-pub(crate) fn default_list_item_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&LIST_ITEM_TEMPLATE)
+pub(crate) fn default_list_item_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&LIST_ITEM_TEMPLATE)
 }
 
 fn list_item_template_spec() -> TemplateSpec {
@@ -1543,7 +1543,10 @@ mod tests {
             .expect("virtual list should record the boundary");
         let remainder = list_change.unconsumed_delta.y;
         assert!(remainder > 0.0);
-        assert_eq!(crate::scroll_offset_y(&ui, outer), Some(remainder));
+        assert_eq!(
+            crate::controls::scroll::scroll_offset_y(&ui, outer),
+            Some(remainder)
+        );
         let outer_change = ui
             .scroll_state_snapshot(outer)
             .and_then(|snapshot| snapshot.last_command)

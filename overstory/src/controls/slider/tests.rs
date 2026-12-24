@@ -16,8 +16,8 @@ use ui_events::keyboard::{Code, Key, KeyboardEvent, NamedKey};
 fn custom_track_and_thumb_geometry_controls_both_value_placement_and_pointer_mapping() {
     #[derive(Debug)]
     struct Compact;
-    impl crate::Template for Compact {
-        fn instantiate(&self, cx: &mut crate::TemplateContext<'_>) {
+    impl crate::template::Template for Compact {
+        fn instantiate(&self, cx: &mut crate::template::TemplateContext<'_>) {
             let track = cx.surface_slot(SLOT_SLIDER_TRACK);
             cx.set_layout(
                 track,
@@ -35,7 +35,7 @@ fn custom_track_and_thumb_geometry_controls_both_value_placement_and_pointer_map
             );
         }
     }
-    use crate::{ControlTemplateSpecExt, ElementSpecExt};
+    use crate::{ElementSpecExt, template::ControlTemplateSpecExt};
     let mut ui = Ui::new();
     let root = ui.root();
     let slider = ui.append(
@@ -43,7 +43,7 @@ fn custom_track_and_thumb_geometry_controls_both_value_placement_and_pointer_map
         Slider::new()
             .range(0., 100.)
             .value(0.)
-            .template(crate::ControlTemplate::new(Compact))
+            .template(crate::template::ControlTemplate::new(Compact))
             .layout(Layout::new().absolute_at(20., 20.).logical_size(340., 32.)),
     );
     ui.compute_layout(Size::new(400., 100.));

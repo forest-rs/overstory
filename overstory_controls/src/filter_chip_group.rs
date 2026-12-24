@@ -15,8 +15,10 @@ use alloc::vec::Vec;
 use overstory::accesskit::Role;
 use overstory::{
     AccessibilityContext, AppendSpec, CheckBox, Element, ElementConfig, ElementId, ElementSpec,
-    ElementSpecExt, Layout, LayoutAlign, LayoutAlignment, StyleTokenSet, StyleVocabulary, TypeTag,
-    Ui, Widget, set_check_box_checked,
+    ElementSpecExt, Layout, Ui, Widget,
+    controls::checkbox::set_check_box_checked,
+    layouts::{LayoutAlign, LayoutAlignment},
+    style::{StyleTokenSet, StyleVocabulary, TypeTag},
 };
 use understory_filter_selection::{FilterSelection, SelectionMutation};
 
@@ -35,7 +37,7 @@ pub struct FilterChipGroupTokens {
     /// Global selector identity for a filter chip group.
     pub type_tag: TypeTag,
     /// Class attached to each canonical checkbox used as a filter chip.
-    pub chip: overstory::ClassId,
+    pub chip: overstory::style::ClassId,
 }
 
 impl StyleTokenSet for FilterChipGroupStyleTokens {

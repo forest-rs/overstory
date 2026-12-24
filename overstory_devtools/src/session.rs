@@ -19,7 +19,7 @@ use alloc::vec::Vec;
 use footfall_session::{AssembleError, OwnedSessionEnvelope, OwnedSnapshot};
 #[cfg(feature = "live-inspection")]
 use overstory::inspection::UiInspectionChanges;
-use overstory::{ElementId, OutlineNodeKey};
+use overstory::{ElementId, controls::outline::OutlineNodeKey};
 
 #[cfg(feature = "live-inspection")]
 use crate::InspectionRevisionMismatch;

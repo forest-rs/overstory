@@ -13,8 +13,9 @@ use alloc::string::String;
 
 use overstory::accesskit::{Live, Node, Role};
 use overstory::{
-    AccessibilityContext, AppendSpec, ClassId, Element, ElementConfig, ElementId, ElementSpec,
-    Layout, PseudoClassId, StyleTokenSet, StyleVocabulary, Text, TypeTag, Ui, Widget,
+    AccessibilityContext, AppendSpec, Element, ElementConfig, ElementId, ElementSpec, Layout, Text,
+    Ui, Widget,
+    style::{ClassId, PseudoClassId, StyleTokenSet, StyleVocabulary, TypeTag},
 };
 
 const TYPE_NAME: &str = "OverstoryControls.StatusIndicator";

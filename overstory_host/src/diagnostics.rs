@@ -6,7 +6,7 @@
 use core::time::Duration;
 
 use frameclock::FrameTimingSummary;
-use overstory::UiFrameStats;
+use overstory::diagnostics::UiFrameStats;
 
 /// Wall-clock timings for one host frame preparation.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

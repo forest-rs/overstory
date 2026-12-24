@@ -7,11 +7,20 @@ use overstory::pseudos::{
     PSEUDO_CHECKED, PSEUDO_DISABLED, PSEUDO_FOCUS_VISIBLE, PSEUDO_HOVER, PSEUDO_PRESSED,
 };
 use overstory::{
-    BuiltInProperties, FontWeight, LayoutAlign, LayoutAlignment, LayoutContainer, LayoutJustify,
-    LayoutSize, LayoutSpacing, PART_CHECK_BOX_BOX, PART_CHECK_BOX_LABEL, PART_CHECK_BOX_MARK,
-    PartTag, PseudoClassId, Selector, SelectorStep, StyleBuilder, StyleCascade,
-    StyleCascadeBuilder, StyleOrigin, SurfaceStyleExt, TYPE_BUTTON, TYPE_CHECK_BOX, TYPE_TEXT,
-    TextAlign, Ui, theme,
+    BuiltInProperties, FontWeight, TextAlign, Ui,
+    controls::button::TYPE_BUTTON,
+    controls::checkbox::{
+        PART_CHECK_BOX_BOX, PART_CHECK_BOX_LABEL, PART_CHECK_BOX_MARK, TYPE_CHECK_BOX,
+    },
+    controls::text::TYPE_TEXT,
+    layouts::{
+        LayoutAlign, LayoutAlignment, LayoutContainer, LayoutJustify, LayoutSize, LayoutSpacing,
+    },
+    style::{
+        PartTag, PseudoClassId, Selector, SelectorStep, StyleBuilder, StyleCascade,
+        StyleCascadeBuilder, StyleOrigin, SurfaceStyleExt,
+    },
+    theme,
 };
 
 use crate::{
@@ -515,7 +524,7 @@ fn centered_alignment() -> LayoutAlignment {
         .align_items(LayoutAlign::Center)
 }
 
-fn text_class_selector(class: overstory::ClassId) -> Selector {
+fn text_class_selector(class: overstory::style::ClassId) -> Selector {
     Selector::single(SelectorStep::type_tag(TYPE_TEXT).with_class(class))
 }
 
@@ -598,7 +607,7 @@ mod tests {
         );
         let backend = filter_chip(&ui, filters, "backend").expect("filter chip should be retained");
         let mark = ui
-            .slot(backend, overstory::SLOT_CHECK_BOX_MARK)
+            .slot(backend, overstory::controls::checkbox::SLOT_CHECK_BOX_MARK)
             .expect("filter chip should retain the canonical check mark");
         assert_eq!(
             ui.resolved_value(backend, background).as_ref(),

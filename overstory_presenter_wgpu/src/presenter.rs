@@ -5,7 +5,7 @@ use alloc::format;
 use core::fmt;
 
 use imaging::record::Scene;
-use overstory::UiRendererTimings;
+use overstory::diagnostics::UiRendererTimings;
 use web_time::Instant;
 
 use crate::blit::BlitState;

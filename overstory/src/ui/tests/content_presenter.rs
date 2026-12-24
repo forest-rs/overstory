@@ -4,8 +4,10 @@
 use super::presented_element_text;
 use super::{COMPOSE, LAYOUT};
 use crate::{
-    Button, ControlTemplateSpecExt, SLOT_BUTTON_CONTENT, SLOT_SELECT_LABEL, Select, TYPE_BUTTON,
-    TemplateNode, TemplateSlot, TemplateSpec, Ui, selected_select_item, set_select_index,
+    Button, Select, Ui,
+    controls::button::{SLOT_BUTTON_CONTENT, TYPE_BUTTON},
+    controls::select::{SLOT_SELECT_LABEL, selected_select_item, set_select_index},
+    template::{ControlTemplateSpecExt, TemplateNode, TemplateSlot, TemplateSpec},
 };
 use alloc::string::String;
 use understory_style::{

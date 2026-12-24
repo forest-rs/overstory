@@ -304,7 +304,7 @@ fn inspector_target_subtitle(index: usize) -> &'static str {
     }
 }
 
-fn selection_summary(event: &overstory::ListSelectionChangedEvent) -> String {
+fn selection_summary(event: &overstory::controls::list::ListSelectionChangedEvent) -> String {
     if event.selected_indices.is_empty() {
         return "Selected: none".to_owned();
     }

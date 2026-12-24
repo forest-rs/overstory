@@ -367,7 +367,7 @@ fn describe_resolved_source(source: &ResolvedSource, vocabulary: &StyleVocabular
 
 #[cfg(test)]
 mod provenance_tests {
-    use crate::{Button, ResolvedSource, Ui};
+    use crate::{Button, Ui, style::ResolvedSource};
 
     #[test]
     fn resolved_value_and_explain_property_report_source() {

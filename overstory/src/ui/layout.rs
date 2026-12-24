@@ -238,7 +238,9 @@ impl Ui {
         layout.merge_overflow(self.resolve_value_for(element, self.properties.layout_overflow));
         layout.merge_placement(self.resolve_value_for(element, self.properties.layout_placement));
         if self.resolve_value_for(element, self.properties.visibility) == Visibility::Collapsed {
-            layout.merge_container(LayoutContainer::new().display(crate::LayoutDisplay::None));
+            layout.merge_container(
+                LayoutContainer::new().display(crate::layouts::LayoutDisplay::None),
+            );
         }
         layout
     }

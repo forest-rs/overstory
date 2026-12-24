@@ -66,7 +66,7 @@ pub use styles::{default_style_cascade, install_default_styles, remove_default_s
 fn child_with_class(
     ui: &overstory::Ui,
     owner: &overstory::Element,
-    class: overstory::ClassId,
+    class: overstory::style::ClassId,
 ) -> Option<overstory::ElementId> {
     owner.children().iter().copied().find(|child| {
         ui.get(*child)

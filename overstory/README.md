@@ -19,47 +19,52 @@ Full documentation at https://github.com/orium/cargo-rdme -->
 
 <!-- cargo-rdme start -->
 
-Overstory: a WPF / WinUI 3-inspired UI toolkit built on
-`understory` and `imaging`.
+Build retained interfaces with controls, scoped children and typed state.
 
-Each control is a struct that implements [`AppendSpec`] (the
-builder + entry point) and produces a [`Widget`] instance that
-lives on the element. Application code can use `Ui::with_children`
-/ `Ui::children` and `ChildUi::add` to keep parentage lexical while
-preserving the same retained tree machinery:
+Start with [`prelude`]. Build the tree once and bind values that change.
+A [`View`] can build a reusable section and return handles to its controls.
 
 ```rust
-ui.children(root, Panel::column(12.0), |ui| {
-    ui.add(Text::new("Inputs"));
-    ui.add(Button::new("Apply").on_activate(|_, _| {}));
-    ui.children(Panel::row(8.0), |row| {
-        row.add(ToggleSwitch::new().checked(true));
-        row.add(Text::new("Live rendering"));
-    });
+use overstory::prelude::*;
+
+let mut ui = Ui::new();
+let count = ui.local_state(0_u32);
+ui.with_child(ui.root(), Panel::column(12.0), |column| {
+    column.add(Text::new("").bind_text(count.map(|n| format!("Clicks: {n}"))));
+    column.add(Button::new("Click me").on_activate(move |ui, _| {
+        count.update(ui, |n| *n += 1);
+    }));
 });
 ```
 
-`Ui::append` remains the primitive explicit-parent path; `insert_child`
-lives on the toolkit-internal side for templates building their own parts.
-`set_local` remains public for power users (bindings, dynamic theming,
-custom controls), but isn't the typical app-level entry point.
+[`ChildUi::add`] inserts a control. [`ChildUi::with_child`] scopes a group
+of controls under one parent. Use [`ChildUi::children`] when you also need
+the parent's [`ElementId`], or [`ChildUi::content`] for a control's content slot.
 
-Roadmap:
-- Keep `overstory` itself as the no-std core toolkit: retained UI tree,
-  controls, styling, layout intent, routed events, presentation lowering,
-  and compositor-neutral composition data.
-- Keep platform integration in host crates. Windowing, GPU setup, clipboard,
-  IME, accessibility bridges, frame pacing, and native compositor surfaces
-  should not leak into core controls.
-- Grow public APIs from repeated control needs, not from mirroring WPF,
-  WinUI, Taffy, Subduction, Parley, or any host backend wholesale.
-- Make diagnostics first-class: invalidation, layout, text shaping,
-  composition, timers, and event dispatch should all become measurable.
-- Preserve one obvious path for app authors: construct controls, bind or
-  style properties, handle routed events, and let the frame pipeline do the
-  rest.
+# Focused imports
 
-Detailed roadmap tickets live under `.tickets/`; see epic `ove-p3tl`.
+- [`controls`] groups events, operations and template parts by control.
+- [`binding`] connects local state and external data to properties.
+- [`style`], [`theme`] and [`template`] customize control appearance.
+- [`layouts`] and [`motion`] provide layout and animation details.
+- [`inspection`] and [`diagnostics`] expose retained state and frame work.
+
+Implement [`AppendSpec`] for a new builder and [`Widget`] for custom
+retained behavior. [`Ui::append`] accepts an explicit parent.
+
+# Semantic callback ordering
+
+Control callbacks run after the emitting widget has been restored to its
+retained element. For callbacks caused by routed input, Overstory first
+completes the route and its toolkit behavior. Delivery is still synchronous:
+callbacks and any nested semantic changes settle before the outer dispatch or
+direct mutation returns.
+
+Nested callbacks are delivered in FIFO order. A pending callback is discarded
+if its emitting element is removed or no longer has a widget before delivery.
+Reparenting does not cancel it. Repeated callbacks that do not converge panic
+at a bounded dispatch budget instead of leaving a synchronous operation only
+partially settled.
 
 <!-- cargo-rdme end -->
 

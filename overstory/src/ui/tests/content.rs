@@ -27,7 +27,7 @@ fn button_label_content_presenter_reads_owner_content() {
 
 #[test]
 fn content_presenter_hosts_retained_children_over_text_fallback() {
-    use crate::{Button, SLOT_BUTTON_CONTENT, Text};
+    use crate::{Button, Text, controls::button::SLOT_BUTTON_CONTENT};
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -74,7 +74,7 @@ fn button_uses_shared_content_slot_authoring() {
     );
     let child = child.expect("button template should expose content slot");
     let presenter = ui
-        .slot(button, crate::SLOT_BUTTON_CONTENT)
+        .slot(button, crate::controls::button::SLOT_BUTTON_CONTENT)
         .expect("button template should expose content slot");
 
     assert_eq!(ui.get(child).unwrap().parent(), Some(presenter));
@@ -88,8 +88,8 @@ fn button_uses_shared_content_slot_authoring() {
 #[test]
 fn label_controls_use_shared_content_slot_authoring() {
     use crate::{
-        CheckBox, RadioButton, SLOT_CHECK_BOX_LABEL, SLOT_RADIO_BUTTON_LABEL, SLOT_TOOLTIP_CONTENT,
-        Text, Tooltip,
+        CheckBox, RadioButton, Text, Tooltip, controls::checkbox::SLOT_CHECK_BOX_LABEL,
+        controls::radio::SLOT_RADIO_BUTTON_LABEL, controls::tooltip::SLOT_TOOLTIP_CONTENT,
     };
 
     let mut ui = Ui::new();

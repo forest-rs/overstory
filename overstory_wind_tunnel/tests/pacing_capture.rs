@@ -17,7 +17,7 @@ use footfall_session::{
 use frameclock::{
     Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission, HostTime, OutputId,
 };
-use overstory::{Ui, UiRendererTimings};
+use overstory::{Ui, diagnostics::UiRendererTimings};
 use overstory_devtools::DevtoolsSession;
 use overstory_host::{FrameViewport, UiHost};
 

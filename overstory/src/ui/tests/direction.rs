@@ -8,9 +8,9 @@ use ui_events::keyboard::{Code, Key, KeyboardEvent, NamedKey};
 use understory_presentation::{BaseDirection, TextAlign};
 
 use crate::{
-    Button, Expander, LayoutDirection, Panel, ParagraphDirection, Popup, SLOT_BUTTON_CONTENT,
-    SLOT_EXPANDER_DISCLOSURE, SLOT_SLIDER_THUMB, SegmentedControl, Slider, Text, TextSpecExt,
-    accessibility::accesskit_node_id,
+    Button, Expander, LayoutDirection, Panel, ParagraphDirection, Popup, SegmentedControl, Slider,
+    Text, TextSpecExt, accessibility::accesskit_node_id, controls::button::SLOT_BUTTON_CONTENT,
+    controls::expander::SLOT_EXPANDER_DISCLOSURE, controls::slider::SLOT_SLIDER_THUMB,
 };
 
 fn presented_base_direction(ui: &Ui, text: ElementId) -> BaseDirection {
@@ -238,7 +238,7 @@ fn paragraph_policy_participates_in_styles_and_bindings() {
     let cascade = StyleCascadeBuilder::new()
         .push_rule(
             StyleOrigin::Sheet,
-            SelectorBuilder::new(SelectorStep::type_tag(crate::TYPE_TEXT)).build(),
+            SelectorBuilder::new(SelectorStep::type_tag(crate::controls::text::TYPE_TEXT)).build(),
             StyleBuilder::new()
                 .set(property, ParagraphDirection::Rtl)
                 .build(),

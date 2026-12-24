@@ -117,14 +117,14 @@ fn clean_compute_layout_skips_widget_layout_work() {
 
     assert_eq!(
         ui.compute_layout(Size::new(100.0, 50.0)),
-        crate::LayoutOutcome::Stable { passes: 1 }
+        crate::diagnostics::LayoutOutcome::Stable { passes: 1 }
     );
     assert_eq!(count.get(), 1);
 
     ui.set_now(1);
     assert_eq!(
         ui.compute_layout(Size::new(100.0, 50.0)),
-        crate::LayoutOutcome::Stable { passes: 0 }
+        crate::diagnostics::LayoutOutcome::Stable { passes: 0 }
     );
     assert_eq!(count.get(), 1);
 
@@ -161,9 +161,12 @@ fn layout_stabilization_exhaustion_preserves_layout_work() {
 
     let expected = [LayoutStabilizationCause {
         element: child,
-        phase: crate::LayoutStabilizationPhase::Arrange,
+        phase: crate::diagnostics::LayoutStabilizationPhase::Arrange,
     }];
-    assert_eq!(outcome, crate::LayoutOutcome::Deferred { passes: 4 });
+    assert_eq!(
+        outcome,
+        crate::diagnostics::LayoutOutcome::Deferred { passes: 4 }
+    );
     assert_eq!(ui.frame_stats().layout_passes, 4);
     assert_eq!(ui.frame_stats().layout_stabilization_causes, 1);
     assert!(ui.invalidation().has_invalidated(LAYOUT));
@@ -193,7 +196,10 @@ fn virtualized_list_stabilizes_after_late_realization() {
 
     let outcome = ui.compute_layout(Size::new(200.0, 100.0));
 
-    assert_eq!(outcome, crate::LayoutOutcome::Stable { passes: 2 });
+    assert_eq!(
+        outcome,
+        crate::diagnostics::LayoutOutcome::Stable { passes: 2 }
+    );
     assert!(ui.inspection_snapshot().layout.causes.is_empty());
 }
 
@@ -295,14 +301,15 @@ fn set_layout_size_does_not_replace_styled_box_padding() {
                 .padding_all(ui.properties(), 10.0)
                 .set(
                     ui.properties().layout_alignment,
-                    crate::LayoutAlignment::new().justify_content(crate::LayoutJustify::Center),
+                    crate::layouts::LayoutAlignment::new()
+                        .justify_content(crate::layouts::LayoutJustify::Center),
                 )
                 .build(),
         )
         .build();
     ui.set_cascade(cascade);
 
-    ui.set_layout_size(row, crate::LayoutSize::logical(120.0, 40.0));
+    ui.set_layout_size(row, crate::layouts::LayoutSize::logical(120.0, 40.0));
     ui.compute_layout(Size::new(200.0, 100.0));
 
     assert_eq!(ui.effective_bounds(row), Rect::new(0.0, 0.0, 120.0, 40.0));
@@ -314,7 +321,7 @@ fn set_layout_size_does_not_replace_styled_box_padding() {
 
 #[test]
 fn layout_longhands_extend_size_and_spacing_without_taffy_leakage() {
-    use crate::{LayoutDimension, LayoutSize};
+    use crate::layouts::{LayoutDimension, LayoutSize};
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -438,7 +445,10 @@ fn inspection_snapshot_reports_elements_and_composition() {
         .find(|row| row.id == button)
         .expect("button row should be present");
     assert_eq!(button_row.parent, Some(root));
-    assert_eq!(button_row.type_tag, Some(crate::TYPE_BUTTON));
+    assert_eq!(
+        button_row.type_tag,
+        Some(crate::controls::button::TYPE_BUTTON)
+    );
     assert!(button_row.has_widget_identity);
     assert!(button_row.state.enabled);
     assert!(button_row.state.focusable);
@@ -447,7 +457,7 @@ fn inspection_snapshot_reports_elements_and_composition() {
     assert!(button_row.layer.is_some());
 
     let button_label = ui
-        .slot(button, crate::SLOT_BUTTON_CONTENT)
+        .slot(button, crate::controls::button::SLOT_BUTTON_CONTENT)
         .expect("button template should expose content slot");
     let label_row = snapshot
         .elements
@@ -455,7 +465,10 @@ fn inspection_snapshot_reports_elements_and_composition() {
         .find(|row| row.id == button_label)
         .expect("button label row should be present");
     assert_eq!(label_row.templated_parent, Some(button));
-    assert_eq!(label_row.part_tag, Some(crate::PART_BUTTON_LABEL));
+    assert_eq!(
+        label_row.part_tag,
+        Some(crate::controls::button::PART_BUTTON_LABEL)
+    );
     assert_eq!(label_row.template_slot, Some("content"));
     assert_eq!(label_row.template_key, None);
 
@@ -989,19 +1002,22 @@ fn inspection_snapshot_reports_retained_timeline_animations() {
         .expect("explicit effect row should be inspectable");
     assert_eq!(effect.element, panel);
     assert_eq!(effect.target, PresentationTarget::visual_translation());
-    assert_eq!(effect.state, crate::AnimationPlayState::Running);
+    assert_eq!(effect.state, crate::motion::AnimationPlayState::Running);
     assert_eq!(effect.current_time, Some(0));
     let effect_timing = effect
         .timing_sample
         .expect("effect row should expose timing");
-    assert_eq!(effect_timing.phase, crate::TimingPhase::Active);
+    assert_eq!(effect_timing.phase, crate::motion::TimingPhase::Active);
     assert_eq!(effect_timing.iteration, Some(0));
     assert_eq!(effect_timing.progress, Some(0.0));
     assert_eq!(effect_timing.eased_progress, Some(0.0));
     assert_eq!(effect.playback_rate, 1.0);
-    assert_eq!(effect.composite, crate::CompositeOperation::Replace);
+    assert_eq!(effect.composite, crate::motion::CompositeOperation::Replace);
     assert_eq!(effect.value_kind, Some(PresentationValueKind::Offset2d));
-    assert_eq!(effect.timeline, crate::AnimationTimelineId::DOCUMENT);
+    assert_eq!(
+        effect.timeline,
+        crate::motion::AnimationTimelineId::DOCUMENT
+    );
 
     assert!(ui.cancel_animation(effect_id));
     let snapshot = ui.inspection_snapshot();

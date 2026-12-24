@@ -54,8 +54,9 @@ use core::ops::Range;
 use overstory::{
     AccessibilityContext, AppendSpec, ArrangeContext, ArrangeResult, Brush, ChildUi, Color,
     Element, ElementConfig, ElementId, ElementRealizeContext, ElementRealizeResult, ElementSpec,
-    Layout, LayoutDimension, LayoutSize, Panel, Phase, ScrollBar, ScrollEvent, ScrollState, Size,
-    SurfaceSpecExt, Text, Ui, Vec2, Widget, WidgetEventContext, accesskit,
+    Layout, Panel, Phase, ScrollBar, ScrollEvent, ScrollState, Size, SurfaceSpecExt, Text, Ui,
+    Vec2, Widget, WidgetEventContext, accesskit,
+    layouts::{LayoutDimension, LayoutSize},
 };
 pub use understory_transcript::{
     AnnotationLevel, EntryBody, EntryId, EntryKind, EntryStatus, MessageRole, NewEntry,
@@ -988,7 +989,7 @@ mod tests {
     use alloc::format;
     use overstory::RangeSpecExt;
 
-    use overstory::{Panel, ProgressBar, Size, Text, scroll_offset_y};
+    use overstory::{Panel, ProgressBar, Size, Text, controls::scroll::scroll_offset_y};
 
     use super::*;
 

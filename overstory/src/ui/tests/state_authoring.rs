@@ -51,11 +51,15 @@ fn press_marks_templated_control_not_inner_part() {
     let mut ui = Ui::new();
     let root = ui.root();
     let button = ui.append(root, Button::new("Click me"));
-    let label = ui.part(button, crate::PART_BUTTON_LABEL).unwrap();
+    let label = ui
+        .part(button, crate::controls::button::PART_BUTTON_LABEL)
+        .unwrap();
     let retained_label = ui
-        .slot_children(button, crate::SLOT_BUTTON_CONTENT, |content| {
-            content.add(Text::new("Retained"))
-        })
+        .slot_children(
+            button,
+            crate::controls::button::SLOT_BUTTON_CONTENT,
+            |content| content.add(Text::new("Retained")),
+        )
         .expect("button template should expose content slot");
 
     assert_eq!(ui.press_visual_target(label), button);
@@ -136,7 +140,9 @@ fn disabled_container_owns_effective_enabled_state_for_its_subtree() {
     let container = ui.append(root, Panel::new().disabled());
     let inherited = ui.append(container, Button::new("Inherited"));
     let direct = ui.append(container, Button::new("Direct").disabled());
-    let label = ui.part(inherited, crate::PART_BUTTON_LABEL).unwrap();
+    let label = ui
+        .part(inherited, crate::controls::button::PART_BUTTON_LABEL)
+        .unwrap();
 
     for id in [container, inherited, direct, label] {
         assert!(!ui.is_enabled(id));
@@ -169,7 +175,7 @@ fn disabled_container_owns_effective_enabled_state_for_its_subtree() {
 
 #[test]
 fn styled_enabled_preference_uses_the_same_subtree_projection() {
-    use crate::{Button, Panel, TYPE_BUTTON};
+    use crate::{Button, Panel, controls::button::TYPE_BUTTON};
 
     const DISABLED_CONTAINER: ClassId = ClassId(91);
     const DISABLED_CONTROL: ClassId = ClassId(92);
@@ -581,7 +587,7 @@ fn element_spec_ext_applies_shared_settings() {
     assert_eq!(
         ui.effective_layout(button),
         Layout::new()
-            .container(crate::LayoutContainer::row())
+            .container(crate::layouts::LayoutContainer::row())
             .logical_size(80.0, 30.0)
             .align_center()
             .justify_center()
@@ -964,7 +970,7 @@ fn surface_padding_shorthand_writes_surface_padding() {
     );
     assert_eq!(
         element.get_local_value(ui.properties().layout_spacing),
-        Some(&crate::LayoutSpacing::gap(4.0))
+        Some(&crate::layouts::LayoutSpacing::gap(4.0))
     );
 }
 
@@ -1090,7 +1096,7 @@ fn more_control_specs_share_element_settings() {
     let mut ui = Ui::new();
     let root = ui.root();
     let class = ClassId(88);
-    let layout_size = crate::LayoutSize::logical(72.0, 24.0);
+    let layout_size = crate::layouts::LayoutSize::logical(72.0, 24.0);
     let layout = Layout::new().size(layout_size);
 
     let divider = ui.append(

@@ -24,8 +24,15 @@
 
 use overstory::pseudos::{PSEUDO_DISABLED, PSEUDO_FOCUS_VISIBLE, PSEUDO_PRESSED};
 use overstory::{
-    Brush, BuiltInProperties, Color, LayoutSize, SurfaceStyleExt, TYPE_BUTTON, TYPE_GENERIC,
-    TYPE_SELECT, TYPE_SLIDER, TYPE_TEXT, TYPE_TEXT_INPUT, TYPE_TOGGLE,
+    Brush, BuiltInProperties, Color,
+    controls::button::TYPE_BUTTON,
+    controls::select::TYPE_SELECT,
+    controls::slider::TYPE_SLIDER,
+    controls::text::TYPE_TEXT,
+    controls::text_input::TYPE_TEXT_INPUT,
+    controls::toggle::TYPE_TOGGLE,
+    layouts::LayoutSize,
+    style::{SurfaceStyleExt, TYPE_GENERIC},
 };
 use understory_style::{
     ClassId, PseudoClassId, Selector, SelectorStep, StyleBuilder, StyleCascade,

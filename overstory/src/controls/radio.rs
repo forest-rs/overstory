@@ -615,8 +615,8 @@ impl RadioGroupWidget {
 static RADIO_BUTTON_TEMPLATE: TemplateSpecRecipe =
     TemplateSpecRecipe::new(radio_button_template_spec);
 
-pub(crate) fn default_radio_button_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&RADIO_BUTTON_TEMPLATE)
+pub(crate) fn default_radio_button_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&RADIO_BUTTON_TEMPLATE)
 }
 
 fn radio_button_template_spec() -> TemplateSpec {

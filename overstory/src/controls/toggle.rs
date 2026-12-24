@@ -243,8 +243,8 @@ impl Widget for ToggleWidget {
 
 static TOGGLE_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(toggle_template_spec);
 
-pub(crate) fn default_toggle_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&TOGGLE_TEMPLATE)
+pub(crate) fn default_toggle_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&TOGGLE_TEMPLATE)
 }
 
 fn toggle_template_spec() -> TemplateSpec {

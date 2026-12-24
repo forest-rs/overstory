@@ -269,8 +269,8 @@ impl Widget for CheckBoxWidget {
 
 static CHECK_BOX_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(check_box_template_spec);
 
-pub(crate) fn default_check_box_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&CHECK_BOX_TEMPLATE)
+pub(crate) fn default_check_box_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&CHECK_BOX_TEMPLATE)
 }
 
 fn check_box_template_spec() -> TemplateSpec {

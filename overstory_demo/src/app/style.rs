@@ -151,10 +151,10 @@ pub(super) struct DemoResources {
 
 pub(super) struct DemoStyleTokens;
 
-impl overstory::StyleTokenSet for DemoStyleTokens {
+impl overstory::style::StyleTokenSet for DemoStyleTokens {
     type Resolved = DemoTokens;
 
-    fn resolve(vocabulary: &mut overstory::StyleVocabulary) -> Self::Resolved {
+    fn resolve(vocabulary: &mut overstory::style::StyleVocabulary) -> Self::Resolved {
         DemoTokens {
             classes: DemoClasses {
                 demo_root: vocabulary.class_id(CLASS_DEMO_ROOT),

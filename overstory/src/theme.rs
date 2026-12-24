@@ -16,7 +16,7 @@
 //!
 //! ```ignore
 //! use overstory::theme;
-//! use overstory::SurfaceStyleExt;
+//! use overstory::style::SurfaceStyleExt;
 //! use understory_style::StyleBuilder;
 //!
 //! let style = StyleBuilder::new()

@@ -26,8 +26,8 @@ use super::ids::{
 
 static SLIDER_TEMPLATE: SliderTemplate = SliderTemplate;
 
-pub(crate) fn default_slider_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&SLIDER_TEMPLATE)
+pub(crate) fn default_slider_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&SLIDER_TEMPLATE)
 }
 
 #[derive(Debug, Default)]

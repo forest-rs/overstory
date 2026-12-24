@@ -11,9 +11,10 @@ use alloc::boxed::Box;
 
 use overstory::accesskit::Role;
 use overstory::{
-    AccessibilityContext, AppendSpec, ChildUi, ClassId, Element, ElementConfig, ElementId,
-    ElementSpec, Layout, LayoutDimension, LayoutSize, Panel, PseudoClassId, StyleTokenSet,
-    StyleVocabulary, TypeTag, Ui, Widget,
+    AccessibilityContext, AppendSpec, ChildUi, Element, ElementConfig, ElementId, ElementSpec,
+    Layout, Panel, Ui, Widget,
+    layouts::{LayoutDimension, LayoutSize},
+    style::{ClassId, PseudoClassId, StyleTokenSet, StyleVocabulary, TypeTag},
 };
 
 const TYPE_NAME: &str = "OverstoryControls.StructuredRow";

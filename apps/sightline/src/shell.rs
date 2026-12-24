@@ -11,8 +11,9 @@ use alloc::rc::Rc;
 use alloc::string::ToString;
 
 use overstory::{
-    Button, ChildUi, ChoiceOption, ElementId, ElementSpecExt, Layout, LayoutAlign, LayoutAlignment,
-    LayoutDimension, LayoutSize, Panel, Select, SurfaceSpecExt, Text, Ui,
+    Button, ChildUi, ChoiceOption, ElementId, ElementSpecExt, Layout, Panel, Select,
+    SurfaceSpecExt, Text, Ui,
+    layouts::{LayoutAlign, LayoutAlignment, LayoutDimension, LayoutSize},
 };
 
 use crate::app::AppState;

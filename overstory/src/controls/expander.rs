@@ -283,8 +283,8 @@ impl ExpanderWidget {
 
 static EXPANDER_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(expander_template_spec);
 
-pub(crate) fn default_expander_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&EXPANDER_TEMPLATE)
+pub(crate) fn default_expander_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&EXPANDER_TEMPLATE)
 }
 
 fn expander_template_spec() -> TemplateSpec {

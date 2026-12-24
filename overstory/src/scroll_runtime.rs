@@ -135,7 +135,7 @@ pub struct ScrollStateSnapshot {
 /// The raw setters are synchronization hooks for adapters whose backing model
 /// remains authoritative. They do not issue a command or invalidate a retained
 /// target. Ordinary app requests should use target-level helpers such as
-/// [`crate::set_scroll_offset_y`] so mutation and invalidation stay together.
+/// [`crate::controls::scroll::set_scroll_offset_y`] so mutation and invalidation stay together.
 #[derive(Clone)]
 pub struct ScrollState {
     inner: Rc<ScrollStateInner>,
@@ -260,7 +260,7 @@ impl ScrollState {
     ///
     /// This is primarily for viewport widgets that already used their own
     /// virtualization model to clamp the offset. General callers should prefer
-    /// higher-level helpers such as [`crate::set_scroll_offset_y`].
+    /// higher-level helpers such as [`crate::controls::scroll::set_scroll_offset_y`].
     ///
     /// This now treats every distinct normalized offset as a change rather
     /// than suppressing sub-epsilon differences. Callers that need an

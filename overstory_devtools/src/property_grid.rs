@@ -15,8 +15,10 @@ use alloc::vec::Vec;
 
 use overstory::color::DynamicColor;
 use overstory::{
-    Brush, Color, ElementId, Layout, LayoutAlign, LayoutAlignment, LayoutDimension, LayoutSize,
-    OutlineNodeKey, Panel, SurfaceSpecExt, Text, TooltipSpecExt, Ui, select_outline_key, theme,
+    Brush, Color, ElementId, Layout, Panel, SurfaceSpecExt, Text, TooltipSpecExt, Ui,
+    controls::outline::{OutlineNodeKey, select_outline_key},
+    layouts::{LayoutAlign, LayoutAlignment, LayoutDimension, LayoutSize},
+    theme,
 };
 
 #[cfg(not(feature = "live-inspection"))]

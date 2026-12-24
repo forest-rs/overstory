@@ -23,6 +23,8 @@ use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
+#[cfg(feature = "live-inspection")]
+use overstory::controls::outline::{expanded_outline_keys, replace_outline_nodes};
 use overstory::inspection::{
     CompositionInspectionSnapshot, CompositionLayerInspectionRow, ElementInspectionRow,
     ElementPropertyInspectionGroup, ElementPropertyInspectionValue, ElementTreeInspectionPatch,
@@ -31,12 +33,12 @@ use overstory::inspection::{
     UiInspectionChanges, UiInspectionSnapshot, UiStorageInspectionSnapshot,
 };
 use overstory::{
-    ElementId, ElementSpecExt, Layout, OutlineNodeKey, OutlineView, OutlineViewNode, Panel,
-    ScrollArea, SurfaceSpecExt, TemplateDiagnostic, TemplateItemKey, Text, Ui,
-    scroll_area_viewport, theme,
+    ElementId, ElementSpecExt, Layout, OutlineView, Panel, ScrollArea, SurfaceSpecExt, Text, Ui,
+    controls::outline::{OutlineNodeKey, OutlineViewNode},
+    controls::scroll::scroll_area_viewport,
+    template::{TemplateDiagnostic, TemplateItemKey},
+    theme,
 };
-#[cfg(feature = "live-inspection")]
-use overstory::{expanded_outline_keys, replace_outline_nodes};
 
 #[cfg(feature = "live-inspection")]
 mod client;
@@ -2129,7 +2131,7 @@ fn axis_boundary_summary(offset: f64, max: f64) -> &'static str {
 mod tests {
     use super::*;
     use overstory::pseudos::PSEUDO_HOVER;
-    use overstory::{ControlTemplateSpecExt, SurfaceSpecExt, TextSpecExt};
+    use overstory::{SurfaceSpecExt, TextSpecExt, template::ControlTemplateSpecExt};
     use understory_property::DependencyObjectExt;
 
     #[test]
@@ -2731,7 +2733,9 @@ mod tests {
             );
         }
         ui.compute_layout(overstory::Size::new(180.0, 120.0));
-        assert!(overstory::set_scroll_offset_y(&mut ui, scroll, 12.0));
+        assert!(overstory::controls::scroll::set_scroll_offset_y(
+            &mut ui, scroll, 12.0
+        ));
         let snapshot = DevtoolsSnapshot::capture(&ui);
         let row = snapshot
             .element(scroll)
@@ -2768,7 +2772,7 @@ mod tests {
         let root = ui.root();
         let child = ui.append(root, Panel::new());
         let custom_class = ui.class_id(".custom-row");
-        ui.add_class(child, overstory::CLASS_SLIDER_MAJOR_TICK);
+        ui.add_class(child, overstory::controls::slider::CLASS_SLIDER_MAJOR_TICK);
         ui.add_class(child, custom_class);
         ui.add_pseudo(child, PSEUDO_HOVER);
         let snapshot = DevtoolsSnapshot::capture(&ui);
@@ -3095,13 +3099,14 @@ mod tests {
 
         inspector.compute_layout(overstory::Size::new(520.0, 520.0));
 
-        assert!(overstory::set_scroll_offset_y(
+        assert!(overstory::controls::scroll::set_scroll_offset_y(
             &mut inspector,
             viewport,
             48.0
         ));
         assert!(
-            overstory::scroll_offset_y(&inspector, viewport).is_some_and(|offset| offset > 0.0),
+            overstory::controls::scroll::scroll_offset_y(&inspector, viewport)
+                .is_some_and(|offset| offset > 0.0),
             "details scroll area should expose non-zero overflow"
         );
     }
@@ -3112,7 +3117,7 @@ mod tests {
         let root = ui.root();
         let button = ui.append(root, overstory::Button::new("Run"));
         let label = ui
-            .slot(button, overstory::SLOT_BUTTON_CONTENT)
+            .slot(button, overstory::controls::button::SLOT_BUTTON_CONTENT)
             .expect("button template should expose a content part");
         let snapshot = DevtoolsSnapshot::capture(&ui);
         let button_row = snapshot
@@ -3269,7 +3274,10 @@ mod tests {
     #[test]
     fn selected_element_property_grid_reports_template_contract_diagnostics() {
         use overstory::{
-            Button, SLOT_BUTTON_CONTENT, Template, TemplateChild, TemplateContext, TextWidget,
+            Button,
+            controls::button::SLOT_BUTTON_CONTENT,
+            controls::text::TextWidget,
+            template::{Template, TemplateChild, TemplateContext},
         };
 
         struct DuplicateButtonTemplate;
@@ -3329,7 +3337,7 @@ mod tests {
         let root = ui.root();
         let slider = ui.append(root, overstory::Slider::new());
         let track = ui
-            .slot(slider, overstory::SLOT_SLIDER_TRACK)
+            .slot(slider, overstory::controls::slider::SLOT_SLIDER_TRACK)
             .expect("slider template should expose a track part");
         let snapshot = DevtoolsSnapshot::capture(&ui);
 
@@ -3438,10 +3446,10 @@ mod tests {
     #[test]
     fn selected_element_property_grid_reports_degraded_optional_template_slots() {
         struct MinimalSliderTemplate;
-        impl overstory::Template for MinimalSliderTemplate {
-            fn instantiate(&self, cx: &mut overstory::TemplateContext<'_>) {
-                let _thumb = cx.insert(overstory::TemplateChild::surface_slot(
-                    overstory::SLOT_SLIDER_THUMB,
+        impl overstory::template::Template for MinimalSliderTemplate {
+            fn instantiate(&self, cx: &mut overstory::template::TemplateContext<'_>) {
+                let _thumb = cx.insert(overstory::template::TemplateChild::surface_slot(
+                    overstory::controls::slider::SLOT_SLIDER_THUMB,
                 ));
             }
         }
@@ -3455,7 +3463,7 @@ mod tests {
             overstory::Slider::new().template(&MINIMAL_SLIDER_TEMPLATE),
         );
         let thumb = ui
-            .slot(slider, overstory::SLOT_SLIDER_THUMB)
+            .slot(slider, overstory::controls::slider::SLOT_SLIDER_THUMB)
             .expect("minimal template should expose slider thumb");
         let snapshot = DevtoolsSnapshot::capture(&ui);
         let slider_row = snapshot
@@ -3534,10 +3542,10 @@ mod tests {
             .expect("details should contain selected element text");
 
         assert_eq!(
-            overstory::selected_outline_key(&inspector, elements.outline),
+            overstory::controls::outline::selected_outline_key(&inspector, elements.outline),
             Some(child_key)
         );
-        assert!(overstory::select_outline_key(
+        assert!(overstory::controls::outline::select_outline_key(
             &mut inspector,
             elements.outline,
             grandchild_key
@@ -3550,7 +3558,7 @@ mod tests {
         assert!(detail_children.len() >= 5);
         assert_ne!(detail_children[0], first_detail_before);
         assert_eq!(
-            overstory::selected_outline_key(&inspector, elements.outline),
+            overstory::controls::outline::selected_outline_key(&inspector, elements.outline),
             Some(grandchild_key)
         );
     }
@@ -3573,7 +3581,7 @@ mod tests {
         let root = inspector.root();
         let elements = append_session_view(&mut inspector, root, session.clone());
 
-        assert!(overstory::select_outline_key(
+        assert!(overstory::controls::outline::select_outline_key(
             &mut inspector,
             elements.outline,
             grandchild_key
@@ -3643,13 +3651,13 @@ mod tests {
         let group_key = previous_tree
             .outline_key_for_element(group)
             .expect("group should have an outline key");
-        assert!(overstory::set_outline_key_expanded(
+        assert!(overstory::controls::outline::set_outline_key_expanded(
             &mut inspector,
             elements.outline,
             group_key,
             false
         ));
-        assert!(overstory::set_outline_scroll_offset_y(
+        assert!(overstory::controls::outline::set_outline_scroll_offset_y(
             &mut inspector,
             elements.outline,
             120.0
@@ -3677,15 +3685,19 @@ mod tests {
             .outline_key_for_element(group)
             .expect("group should keep an outline key");
         assert_eq!(
-            overstory::outline_key_expanded(&inspector, refreshed.outline, refreshed_group_key),
+            overstory::controls::outline::outline_key_expanded(
+                &inspector,
+                refreshed.outline,
+                refreshed_group_key
+            ),
             Some(false)
         );
         assert_eq!(
-            overstory::outline_scroll_offset_y(&inspector, refreshed.outline),
+            overstory::controls::outline::outline_scroll_offset_y(&inspector, refreshed.outline),
             Some(120.0)
         );
         assert_eq!(
-            overstory::selected_outline_key(&inspector, refreshed.outline),
+            overstory::controls::outline::selected_outline_key(&inspector, refreshed.outline),
             devtools.mirror().outline_key_for_element(group)
         );
     }
@@ -3722,7 +3734,7 @@ mod tests {
             Some(target_root)
         );
         assert_eq!(
-            overstory::selected_outline_key(&inspector, elements.outline),
+            overstory::controls::outline::selected_outline_key(&inspector, elements.outline),
             Some(root_key)
         );
     }

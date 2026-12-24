@@ -13,12 +13,15 @@ use alloc::vec::Vec;
 use core::cmp::Ordering;
 
 use crate::{DevtoolsSnapshot, ElementOutlineRow, PropertyGrid};
-use overstory::UiFrameStats;
+use overstory::diagnostics::UiFrameStats;
 use overstory::inspection::{
     CompositionInspectionSnapshot, ElementInspectionRow, OverlayInspectionSnapshot,
     TimelineInspectionSnapshot, UiStorageInspectionSnapshot,
 };
-use overstory::{ElementId, OutlineNodeKey, OutlineViewNode};
+use overstory::{
+    ElementId,
+    controls::outline::{OutlineNodeKey, OutlineViewNode},
+};
 
 /// Domain used for Overstory inspection live-session methods.
 pub const INSPECTION_DOMAIN: &str = "overstory.inspection";

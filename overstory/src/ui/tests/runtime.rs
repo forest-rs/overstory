@@ -176,7 +176,7 @@ fn ui_clock_and_timer_pumps_never_regress() {
     assert!(timer_fired.get());
     assert_eq!(
         ui.drain_timeline_cues(90),
-        alloc::vec![crate::TimelineCue {
+        alloc::vec![crate::motion::TimelineCue {
             id: cue,
             target: None,
             payload: 7,
@@ -205,7 +205,7 @@ fn timeline_cues_drain_by_time_and_drop_removed_targets() {
     assert_eq!(ui.drain_timeline_cues(9), alloc::vec![]);
     assert_eq!(
         ui.drain_timeline_cues(10),
-        alloc::vec![crate::TimelineCue {
+        alloc::vec![crate::motion::TimelineCue {
             id: kept,
             target: None,
             payload: 9,
@@ -344,7 +344,7 @@ fn flush_bindings_propagates_template_binding() {
 
 #[test]
 fn element_endpoint_supports_app_element_bind_map() {
-    use crate::{PropertyEndpoint, Text};
+    use crate::{Text, binding::PropertyEndpoint};
     use alloc::format;
 
     let mut ui = Ui::new();
@@ -541,7 +541,7 @@ fn local_state_binding_updates_element_text() {
 
 #[test]
 fn automatic_binding_drains_are_recorded_in_frame_stats() {
-    use crate::{BindingSpecExt, Text, ValueBinding};
+    use crate::{BindingSpecExt, Text, binding::ValueBinding};
     use alloc::format;
 
     let mut ui = Ui::new();
@@ -669,8 +669,8 @@ fn external_source_binding_refreshes_when_notified() {
 
 #[test]
 fn template_expansion_inserts_parts_under_owner() {
+    use crate::template::{ControlTemplate, TemplateNode, TemplateSpec};
     use crate::widget::{AppendSpec, Widget};
-    use crate::{ControlTemplate, TemplateNode, TemplateSpec};
     use understory_style::TypeTag;
 
     // A unit-test widget whose ControlTemplate inserts two child panels. Both
@@ -740,7 +740,8 @@ fn template_expansion_inserts_parts_under_owner() {
 fn template_spec_builds_nested_parts_classes_and_keys() {
     use crate::widget::{AppendSpec, Widget};
     use crate::{
-        ControlTemplate, Layout, TemplateItemKey, TemplateNode, TemplateSlot, TemplateSpec,
+        Layout,
+        template::{ControlTemplate, TemplateItemKey, TemplateNode, TemplateSlot, TemplateSpec},
     };
     use understory_style::TypeTag;
 
@@ -890,7 +891,10 @@ fn viewport_drag_cursor_requires_movement_and_ends_on_release_or_cancel() {
 
 #[test]
 fn slider_cursor_overrides_ancestor_drag_cursor_through_template_parts() {
-    use crate::{CursorIcon, SLOT_SLIDER_THUMB, SLOT_SLIDER_TRACK, Slider, Viewport};
+    use crate::{
+        CursorIcon, Slider, Viewport,
+        controls::slider::{SLOT_SLIDER_THUMB, SLOT_SLIDER_TRACK},
+    };
     let mut ui = Ui::new();
     let root = ui.root();
     ui.set_layout(root, Layout::new().logical_size(400., 200.));
