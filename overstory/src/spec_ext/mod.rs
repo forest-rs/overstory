@@ -9,6 +9,7 @@ mod style;
 mod surface;
 mod template;
 mod text;
+mod wrappers;
 
 pub use element::{ElementSpec, ElementSpecExt};
 pub use range::RangeSpecExt;

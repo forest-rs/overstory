@@ -67,11 +67,3 @@ pub trait RangeSpecExt: ElementSpec + Sized {
 
 impl RangeSpecExt for crate::Slider {}
 impl RangeSpecExt for crate::ProgressBar {}
-impl<S: RangeSpecExt, T> RangeSpecExt for crate::ReferencedSpec<S, T> {}
-impl<S, Source, Target> RangeSpecExt for BoundSpec<S, Source, Target>
-where
-    S: RangeSpecExt,
-    Source: Clone + 'static,
-    Target: Clone + 'static,
-{
-}
