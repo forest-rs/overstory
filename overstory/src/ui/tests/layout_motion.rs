@@ -30,9 +30,9 @@ fn owner_state_layout_change_transitions_descendant_layer_offset() {
                 StyleBuilder::new()
                     .set(
                         ui.properties().layout_alignment,
-                        crate::LayoutAlignment::new()
-                            .align_items(crate::LayoutAlign::Center)
-                            .justify_content(crate::LayoutJustify::Start),
+                        crate::layouts::LayoutAlignment::new()
+                            .align_items(crate::layouts::LayoutAlign::Center)
+                            .justify_content(crate::layouts::LayoutJustify::Start),
                     )
                     .build(),
             )
@@ -42,9 +42,9 @@ fn owner_state_layout_change_transitions_descendant_layer_offset() {
                 StyleBuilder::new()
                     .set(
                         ui.properties().layout_alignment,
-                        crate::LayoutAlignment::new()
-                            .align_items(crate::LayoutAlign::Center)
-                            .justify_content(crate::LayoutJustify::End),
+                        crate::layouts::LayoutAlignment::new()
+                            .align_items(crate::layouts::LayoutAlign::Center)
+                            .justify_content(crate::layouts::LayoutJustify::End),
                     )
                     .build(),
             )
@@ -312,7 +312,10 @@ fn scoped_layout_motion_preserves_the_presented_origin_on_first_move() {
 #[test]
 fn committing_a_drag_does_not_replay_thumb_motion_from_the_minimum() {
     use crate::test_support::{pointer_down, pointer_move, pointer_up};
-    use crate::{SLOT_SLIDER_THUMB, Slider, set_slider_value};
+    use crate::{
+        Slider,
+        controls::slider::{SLOT_SLIDER_THUMB, set_slider_value},
+    };
     let mut ui = Ui::new();
     ui.set_theme(crate::theme::default_theme());
     let root = ui.root();

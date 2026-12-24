@@ -17,11 +17,15 @@ use crate::test_support::{
     touch_down, touch_up,
 };
 use crate::{
-    BindingOwner, CompositionPolicy, ControlTemplateSpecExt, ElementRef, ElementRefSpecExt,
-    ElementSpecExt, FocusChangeReason, KeyDispatchResult, Layout, LayoutPlacement, Navigation,
-    Phase, PointerEventKind, RangeSpecExt, RoutedEventKind, RoutedHandlerOptions, StyleTokenSet,
-    StyleVocabulary, SurfaceSpecExt, SurfaceStyleExt, TYPE_GENERIC, TYPE_ROOT, TemplateContext,
-    TemplateSlot, TooltipSpecExt, UiResolveLookup,
+    CompositionPolicy, ElementRef, ElementRefSpecExt, ElementSpecExt, FocusChangeReason,
+    KeyDispatchResult, Layout, Navigation, Phase, PointerEventKind, RangeSpecExt, RoutedEventKind,
+    RoutedHandlerOptions, SurfaceSpecExt, TooltipSpecExt,
+    binding::BindingOwner,
+    layouts::LayoutPlacement,
+    style::{
+        StyleTokenSet, StyleVocabulary, SurfaceStyleExt, TYPE_GENERIC, TYPE_ROOT, UiResolveLookup,
+    },
+    template::{ControlTemplateSpecExt, TemplateContext, TemplateSlot},
 };
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -86,7 +90,7 @@ fn presented_element_text(ui: &mut Ui, element: ElementId) -> Option<String> {
 }
 
 fn presented_button_label_text(ui: &mut Ui, button: ElementId) -> Option<String> {
-    let label = ui.part(button, crate::PART_BUTTON_LABEL)?;
+    let label = ui.part(button, crate::controls::button::PART_BUTTON_LABEL)?;
     presented_element_text(ui, label)
 }
 

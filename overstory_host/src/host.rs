@@ -13,7 +13,10 @@ use frameclock::{
 };
 use hashbrown::{HashMap, HashSet};
 use imaging::record::Scene;
-use overstory::{CursorIcon, SurfaceId, TimerInstant, Ui, UiFrameTimings, UiRendererTimings};
+use overstory::{
+    CursorIcon, SurfaceId, TimerInstant, Ui,
+    diagnostics::{UiFrameTimings, UiRendererTimings},
+};
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::pointer::PointerEvent;
 use web_time::Instant;
@@ -667,8 +670,8 @@ mod tests {
         PresentationTarget, PresentationValue,
     };
     use overstory::{
-        Button, ChoiceOption, ElementId, Layout, SegmentedControl, ToggleSwitch, segmented_item,
-        selected_segmented_index,
+        Button, ChoiceOption, ElementId, Layout, SegmentedControl, ToggleSwitch,
+        controls::segmented::{segmented_item, selected_segmented_index},
     };
     use ui_events::keyboard::{Code, Key, NamedKey};
     use ui_events::pointer::{
@@ -764,7 +767,7 @@ mod tests {
 
         assert_eq!(
             host.last_frame_diagnostics().ui.layout_outcome,
-            overstory::LayoutOutcome::Deferred { passes: 4 }
+            overstory::diagnostics::LayoutOutcome::Deferred { passes: 4 }
         );
         assert_eq!(host.pending_frame_demand(), FrameDemand::INPUT);
     }

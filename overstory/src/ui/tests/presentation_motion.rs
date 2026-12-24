@@ -485,7 +485,7 @@ fn unregistered_custom_brush_transition_fails_at_the_state_change() {
 
 #[test]
 fn initial_disabled_style_settles_without_transition_motion() {
-    use crate::{Button, TYPE_BUTTON};
+    use crate::{Button, controls::button::TYPE_BUTTON};
 
     let install = |ui: &mut Ui| {
         let opacity = ui.properties().opacity;
@@ -552,7 +552,11 @@ fn initial_disabled_style_settles_without_transition_motion() {
 
 #[test]
 fn initial_template_state_does_not_queue_layout_motion() {
-    use crate::{SLOT_TOGGLE_THUMB, ToggleSwitch, theme, toggle_checked};
+    use crate::{
+        ToggleSwitch,
+        controls::toggle::{SLOT_TOGGLE_THUMB, toggle_checked},
+        theme,
+    };
 
     let mut ui = Ui::new();
     ui.set_theme(theme::default_theme());
@@ -597,7 +601,9 @@ fn slider_initial_value_positions_thumb() {
     );
 
     let slider = ui.append(root, Slider::new().value(0.4));
-    let thumb = ui.part(slider, crate::PART_SLIDER_THUMB).unwrap();
+    let thumb = ui
+        .part(slider, crate::controls::slider::PART_SLIDER_THUMB)
+        .unwrap();
 
     ui.compute_layout(Size::new(300.0, 80.0));
 
@@ -612,7 +618,10 @@ fn slider_initial_value_positions_thumb() {
 
 #[test]
 fn slider_snap_value_change_updates_layer_without_waiting_for_second_layout() {
-    use crate::{SLOT_SLIDER_THUMB, Slider, set_slider_value};
+    use crate::{
+        Slider,
+        controls::slider::{SLOT_SLIDER_THUMB, set_slider_value},
+    };
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -630,7 +639,7 @@ fn slider_snap_value_change_updates_layer_without_waiting_for_second_layout() {
 
 #[test]
 fn slider_value_binding_updates_thumb_layout() {
-    use crate::{BindingSpecExt, SLOT_SLIDER_THUMB, Slider};
+    use crate::{BindingSpecExt, Slider, controls::slider::SLOT_SLIDER_THUMB};
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -667,9 +676,12 @@ fn slider_value_binding_updates_thumb_layout() {
 #[test]
 fn default_templates_label_named_parts() {
     use crate::{
-        Button, PART_BUTTON_LABEL, PART_SLIDER_THUMB, PART_SLIDER_TRACK, PART_TOGGLE_THUMB,
-        SLOT_BUTTON_CONTENT, SLOT_SLIDER_THUMB, SLOT_SLIDER_TRACK, SLOT_TOGGLE_THUMB, Slider,
-        ToggleSwitch,
+        Button, Slider, ToggleSwitch,
+        controls::button::{PART_BUTTON_LABEL, SLOT_BUTTON_CONTENT},
+        controls::slider::{
+            PART_SLIDER_THUMB, PART_SLIDER_TRACK, SLOT_SLIDER_THUMB, SLOT_SLIDER_TRACK,
+        },
+        controls::toggle::{PART_TOGGLE_THUMB, SLOT_TOGGLE_THUMB},
     };
 
     let mut ui = Ui::new();
@@ -714,7 +726,7 @@ fn default_templates_label_named_parts() {
 
 #[test]
 fn toggle_thumb_transition_samples_composition_offset() {
-    use crate::SLOT_TOGGLE_THUMB;
+    use crate::controls::toggle::SLOT_TOGGLE_THUMB;
 
     let (mut ui, toggle, thumb) = animated_toggle_fixture();
     let start_x = layer_x(&ui, thumb);
@@ -922,7 +934,10 @@ fn triggered_effect_queues_animation_lifecycle_events() {
         started[0].target(),
         PresentationTarget::visual_translation()
     );
-    assert_eq!(started[0].kind(), crate::AnimationEventKind::Started);
+    assert_eq!(
+        started[0].kind(),
+        crate::motion::AnimationEventKind::Started
+    );
     assert_eq!(started[0].at(), 0);
 
     ui.set_now(millis(100));
@@ -931,7 +946,10 @@ fn triggered_effect_queues_animation_lifecycle_events() {
     let finished = ui.drain_animation_events();
     assert_eq!(finished.len(), 1);
     assert_eq!(finished[0].id(), started[0].id());
-    assert_eq!(finished[0].kind(), crate::AnimationEventKind::Finished);
+    assert_eq!(
+        finished[0].kind(),
+        crate::motion::AnimationEventKind::Finished
+    );
     assert_eq!(finished[0].at(), millis(100));
 }
 
@@ -959,10 +977,13 @@ fn ui_animate_returns_id_and_controls_playback() {
     let started = ui.drain_animation_events();
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].id(), animation);
-    assert_eq!(started[0].kind(), crate::AnimationEventKind::Started);
+    assert_eq!(
+        started[0].kind(),
+        crate::motion::AnimationEventKind::Started
+    );
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Running)
+        Some(crate::motion::AnimationPlayState::Running)
     );
     assert_eq!(ui.animation_current_time(animation), Some(0));
     assert_eq!(ui.animation_playback_rate(animation), Some(1.0));
@@ -972,7 +993,7 @@ fn ui_animate_returns_id_and_controls_playback() {
     assert!(ui.pause_animation(animation));
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Paused)
+        Some(crate::motion::AnimationPlayState::Paused)
     );
     assert_eq!(ui.animation_current_time(animation), Some(millis(50)));
     assert!(!ui.has_active_presentation_motion());
@@ -988,7 +1009,10 @@ fn ui_animate_returns_id_and_controls_playback() {
     let canceled = ui.drain_animation_events();
     assert_eq!(canceled.len(), 1);
     assert_eq!(canceled[0].id(), animation);
-    assert_eq!(canceled[0].kind(), crate::AnimationEventKind::Canceled);
+    assert_eq!(
+        canceled[0].kind(),
+        crate::motion::AnimationEventKind::Canceled
+    );
     assert_eq!(ui.animation_state(animation), None);
     assert!(!ui.has_active_presentation_motion());
 }
@@ -1008,10 +1032,10 @@ fn ui_animate_uses_clip_timing_policy() {
                 EffectKeyframe::new(0, Vec2::ZERO),
                 EffectKeyframe::new(millis(100), Vec2::new(10.0, 0.0)),
             ])
-            .with_timing(crate::AnimationTiming {
+            .with_timing(crate::motion::AnimationTiming {
                 duration: millis(200),
-                fill: crate::FillMode::Forwards,
-                ..crate::AnimationTiming::new(millis(200))
+                fill: crate::motion::FillMode::Forwards,
+                ..crate::motion::AnimationTiming::new(millis(200))
             }),
         )
         .expect("visual translation clip should match the target");
@@ -1028,13 +1052,13 @@ fn ui_animate_uses_clip_timing_policy() {
     let timing_sample = ui
         .animation_timing_sample(animation)
         .expect("running effect should expose timing");
-    assert_eq!(timing_sample.phase, crate::TimingPhase::Active);
+    assert_eq!(timing_sample.phase, crate::motion::TimingPhase::Active);
     assert_eq!(timing_sample.iteration, Some(0));
     assert_eq!(timing_sample.progress, Some(0.25));
     assert_eq!(timing_sample.eased_progress, Some(0.25));
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Running)
+        Some(crate::motion::AnimationPlayState::Running)
     );
     let row = ui
         .inspection_snapshot()
@@ -1092,7 +1116,7 @@ fn custom_animatable_property_requires_registration() {
         .expect("registered custom property should accept matching scalar animation");
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Running)
+        Some(crate::motion::AnimationPlayState::Running)
     );
 
     ui.set_now(millis(50));
@@ -1120,7 +1144,7 @@ fn native_property_animation_registers_custom_property_target() {
         .expect("native target animation should register and start the property target");
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Running)
+        Some(crate::motion::AnimationPlayState::Running)
     );
 
     ui.set_now(millis(50));
@@ -1153,7 +1177,10 @@ fn native_property_animation_does_not_require_presentation_value_kind() {
     let started = ui.drain_animation_events();
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].id(), animation);
-    assert_eq!(started[0].kind(), crate::AnimationEventKind::Started);
+    assert_eq!(
+        started[0].kind(),
+        crate::motion::AnimationEventKind::Started
+    );
     let row = ui
         .inspection_snapshot()
         .timeline
@@ -1172,13 +1199,13 @@ fn native_property_animation_does_not_require_presentation_value_kind() {
     assert_eq!(ui.animation_current_time(animation), Some(millis(50)));
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Running)
+        Some(crate::motion::AnimationPlayState::Running)
     );
 
     assert!(ui.pause_animation(animation));
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Paused)
+        Some(crate::motion::AnimationPlayState::Paused)
     );
     assert!(ui.seek_animation(animation, millis(75)));
     let element = ui.get(panel).expect("panel should exist");
@@ -1283,7 +1310,7 @@ fn manual_timeline_drives_native_property_animation_without_frame_demand() {
         .expect("manual timeline should drive native property animation");
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Running)
+        Some(crate::motion::AnimationPlayState::Running)
     );
     assert_eq!(ui.manual_animation_timeline_time(timeline), Some(0));
     assert!(
@@ -1304,13 +1331,13 @@ fn manual_timeline_drives_native_property_animation_without_frame_demand() {
     assert!(ui.seek_manual_animation_timeline(timeline, millis(100)));
     assert_eq!(
         ui.animation_state(animation),
-        Some(crate::AnimationPlayState::Running),
+        Some(crate::motion::AnimationPlayState::Running),
         "manual timeline scrubbing should not drop a finite animation at its endpoint",
     );
     assert!(
         ui.drain_animation_events()
             .iter()
-            .all(|event| event.kind() != crate::AnimationEventKind::Finished),
+            .all(|event| event.kind() != crate::motion::AnimationEventKind::Finished),
         "manual timeline seeking should not queue finished events that make later scrubs inert",
     );
     let element = ui.get(panel).expect("panel should exist");
@@ -1347,7 +1374,7 @@ impl Animatable for Degrees {
     }
 }
 
-impl crate::PresentationAnimationValue for Degrees {
+impl crate::motion::PresentationAnimationValue for Degrees {
     const KIND: PresentationValueKind = PresentationValueKind::Scalar64;
 
     fn into_presentation_value(self) -> PresentationValue {
@@ -1440,7 +1467,7 @@ fn styled_effect_rule_targets_property_animation_layer() {
 
 #[test]
 fn styled_transition_rule_controls_button_hover_duration() {
-    use crate::{Button, TYPE_BUTTON};
+    use crate::{Button, controls::button::TYPE_BUTTON};
 
     const TEST_HOVER_DURATION: ResourceKey = ResourceKey::new(900);
 
@@ -1517,11 +1544,12 @@ fn transition_rules_drive_registered_foreground_property() {
     let selected = Color::from_rgba8(0x56, 0xd3, 0xff, 0xff);
     let foreground = ui.properties().foreground;
     let transitions = ui.properties().transitions;
-    let selector =
-        SelectorBuilder::new(SelectorStep::type_tag(crate::TYPE_TEXT).with_class(MOTION_TEXT))
-            .build();
+    let selector = SelectorBuilder::new(
+        SelectorStep::type_tag(crate::controls::text::TYPE_TEXT).with_class(MOTION_TEXT),
+    )
+    .build();
     let selected_selector = SelectorBuilder::new(
-        SelectorStep::type_tag(crate::TYPE_TEXT)
+        SelectorStep::type_tag(crate::controls::text::TYPE_TEXT)
             .with_class(MOTION_TEXT)
             .with_pseudo(PSEUDO_SELECTED),
     )
@@ -1549,9 +1577,10 @@ fn transition_rules_drive_registered_foreground_property() {
     let text = ui.append(
         root,
         crate::Text::new("Foreground").class(MOTION_TEXT).layout(
-            Layout::flex()
-                .logical_size(180.0, 32.0)
-                .alignment(crate::LayoutAlignment::new().align_items(crate::LayoutAlign::Center)),
+            Layout::flex().logical_size(180.0, 32.0).alignment(
+                crate::layouts::LayoutAlignment::new()
+                    .align_items(crate::layouts::LayoutAlign::Center),
+            ),
         ),
     );
     ui.compute_layout(Size::new(240.0, 80.0));
@@ -1587,14 +1616,15 @@ fn interaction_transitions_track_descendant_effective_value_changes() {
     let selected = Color::from_rgba8(0x60, 0x7f, 0xff, 0xff);
     let foreground = ui.properties().foreground;
     let transitions = ui.properties().transitions;
-    let label_selector =
-        SelectorBuilder::new(SelectorStep::type_tag(crate::TYPE_TEXT).with_class(MOTION_LABEL))
-            .build();
+    let label_selector = SelectorBuilder::new(
+        SelectorStep::type_tag(crate::controls::text::TYPE_TEXT).with_class(MOTION_LABEL),
+    )
+    .build();
     let selected_label_selector = understory_style::Selector::from([
         SelectorStep::type_tag(TYPE_GENERIC)
             .with_class(MOTION_ROW)
             .with_pseudo(PSEUDO_SELECTED),
-        SelectorStep::type_tag(crate::TYPE_TEXT).with_class(MOTION_LABEL),
+        SelectorStep::type_tag(crate::controls::text::TYPE_TEXT).with_class(MOTION_LABEL),
     ]);
     ui.set_cascade(
         StyleCascadeBuilder::new()
@@ -1829,7 +1859,7 @@ fn text_input_focus_visible_transitions_border_width() {
 
 #[test]
 fn slider_keyboard_transitions_thumb_offset_but_drag_snaps() {
-    use crate::{SLOT_SLIDER_THUMB, Slider, theme};
+    use crate::{Slider, controls::slider::SLOT_SLIDER_THUMB, theme};
     use ui_events::keyboard::{Code, Key, KeyboardEvent, NamedKey};
 
     let mut ui = Ui::new();
@@ -1869,7 +1899,7 @@ fn slider_keyboard_transitions_thumb_offset_but_drag_snaps() {
 #[test]
 fn slider_thumb_snaps_without_styled_transition_rule() {
     use crate::controls::slider::{PART_SLIDER_THUMB, TYPE_SLIDER};
-    use crate::{SLOT_SLIDER_THUMB, Slider};
+    use crate::{Slider, controls::slider::SLOT_SLIDER_THUMB};
     use ui_events::keyboard::{Code, Key, KeyboardEvent, NamedKey};
 
     let mut ui = Ui::new();
@@ -1906,7 +1936,7 @@ fn slider_thumb_snaps_without_styled_transition_rule() {
 }
 
 fn animated_toggle_fixture() -> (Ui, ElementId, ElementId) {
-    use crate::{SLOT_TOGGLE_THUMB, ToggleSwitch, theme};
+    use crate::{ToggleSwitch, controls::toggle::SLOT_TOGGLE_THUMB, theme};
 
     let mut ui = Ui::new();
     ui.set_theme(theme::default_theme());

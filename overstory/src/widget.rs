@@ -21,7 +21,7 @@
 //!
 //! `AppendSpec::append_to` creates the widget element, writes the builder's
 //! initial properties and handlers, then the UI resolves the
-//! [`ControlTemplate`](crate::ControlTemplate) property through local values,
+//! [`ControlTemplate`](crate::template::ControlTemplate) property through local values,
 //! app styles, and framework defaults. Most controls expand during insertion;
 //! controls whose template structure depends on initial builder state can use
 //! Overstory's crate-internal deferred expansion path.
@@ -72,9 +72,9 @@ use crate::event_runtime::{
 use crate::generic::present_surface;
 use crate::layouts::Layout;
 use crate::properties::BuiltInProperties;
+pub(crate) use crate::spec_ext::ControlTemplateSpec;
 pub use crate::spec_ext::{
-    ControlTemplateSpec, ControlTemplateSpecExt, ElementSpec, ElementSpecExt, RangeSpecExt,
-    SurfaceSpecExt, SurfaceStyleExt, TextSpecExt,
+    ElementSpec, ElementSpecExt, RangeSpecExt, SurfaceSpecExt, SurfaceStyleExt, TextSpecExt,
 };
 use crate::style_class::StyleClass;
 use crate::template::{TemplateContract, TemplateSlot};
@@ -111,7 +111,7 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     /// Pure template parts should usually return `None` and rely on
     /// the element's owner-local `PartTag` instead. That keeps parts
     /// from becoming accidental app-wide control types. See
-    /// [`crate::TemplatePart`] for the template identity model.
+    /// [`crate::template::TemplatePart`] for the template identity model.
     fn type_tag(&self) -> Option<TypeTag> {
         None
     }
@@ -396,7 +396,7 @@ impl dyn Widget {
 ///
 /// It has no global selector type. Style rules should target it with
 /// an owner-local `PartTag`, usually anchored under the owning control
-/// type. See [`crate::TemplatePart`] for the distinction between global
+/// type. See [`crate::template::TemplatePart`] for the distinction between global
 /// widget identity and owner-local template part identity.
 #[derive(Debug, Default)]
 pub(crate) struct SurfacePartWidget;

@@ -14,7 +14,7 @@ use alloc::rc::Rc;
 use alloc::vec::Vec;
 
 use crate::{InspectionError, InspectionErrorCode, InspectionRequestId, InspectionStreamId};
-use overstory::{ElementId, OutlineNodeKey, OutlineView};
+use overstory::{ElementId, OutlineView, controls::outline::OutlineNodeKey};
 
 use crate::{
     DevtoolsEvent, DevtoolsSessionHandle, DevtoolsSnapshot, InspectionDelta,

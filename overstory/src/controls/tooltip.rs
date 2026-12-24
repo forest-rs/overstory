@@ -259,8 +259,8 @@ fn append_tooltip(ui: &mut Ui, parent: ElementId, tooltip: &Tooltip, origin: Poi
 
 static TOOLTIP_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(tooltip_template_spec);
 
-pub(crate) fn default_tooltip_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&TOOLTIP_TEMPLATE)
+pub(crate) fn default_tooltip_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&TOOLTIP_TEMPLATE)
 }
 
 fn tooltip_template_spec() -> TemplateSpec {

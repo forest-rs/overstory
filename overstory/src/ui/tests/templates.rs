@@ -6,9 +6,13 @@ use super::*;
 #[test]
 fn template_overrides_replace_visuals_not_control_behavior() {
     use crate::{
-        Button, CheckBox, SLOT_BUTTON_CONTENT, SLOT_CHECK_BOX_BOX, SLOT_CHECK_BOX_LABEL,
-        SLOT_CHECK_BOX_MARK, SLOT_SLIDER_THUMB, SLOT_TOGGLE_THUMB, Slider, Template, TemplateChild,
-        Text, TextWidget, ToggleSwitch, set_slider_value,
+        Button, CheckBox, Slider, Text, ToggleSwitch,
+        controls::button::SLOT_BUTTON_CONTENT,
+        controls::checkbox::{SLOT_CHECK_BOX_BOX, SLOT_CHECK_BOX_LABEL, SLOT_CHECK_BOX_MARK},
+        controls::slider::{SLOT_SLIDER_THUMB, set_slider_value},
+        controls::text::TextWidget,
+        controls::toggle::SLOT_TOGGLE_THUMB,
+        template::{Template, TemplateChild},
     };
 
     const OUTER_FRAME: PartTag = PartTag(0x40);
@@ -124,7 +128,11 @@ fn template_overrides_replace_visuals_not_control_behavior() {
 
 #[test]
 fn owned_template_specs_work_through_control_builders() {
-    use crate::{Button, SLOT_BUTTON_CONTENT, TemplateNode, TemplateSpec};
+    use crate::{
+        Button,
+        controls::button::SLOT_BUTTON_CONTENT,
+        template::{TemplateNode, TemplateSpec},
+    };
 
     const OWNED_FRAME: PartTag = PartTag(0x44);
     let owned_class = ClassId(0x45);
@@ -161,7 +169,9 @@ fn owned_template_specs_work_through_control_builders() {
 #[test]
 fn style_can_supply_initial_control_template() {
     use crate::{
-        Button, ControlTemplate, SLOT_BUTTON_CONTENT, TYPE_BUTTON, TemplateNode, TemplateSpec,
+        Button,
+        controls::button::{SLOT_BUTTON_CONTENT, TYPE_BUTTON},
+        template::{ControlTemplate, TemplateNode, TemplateSpec},
     };
 
     const TEMPLATE_CLASS: ClassId = ClassId(0x46);
@@ -206,7 +216,7 @@ fn style_can_supply_initial_control_template() {
 #[test]
 fn ui_new_supplies_framework_control_template_property() {
     use crate::controls::button::default_button_template;
-    use crate::{Button, SLOT_BUTTON_CONTENT};
+    use crate::{Button, controls::button::SLOT_BUTTON_CONTENT};
 
     let mut ui = Ui::new();
 
@@ -215,7 +225,7 @@ fn ui_new_supplies_framework_control_template_property() {
     let resolved = ui.resolve_value_for(element, ui.properties().control_template);
 
     assert_eq!(
-        resolved.as_ref().map(crate::ControlTemplate::id),
+        resolved.as_ref().map(crate::template::ControlTemplate::id),
         Some(default_button_template().id())
     );
     assert_eq!(
@@ -231,7 +241,7 @@ fn ui_new_supplies_framework_control_template_property() {
 #[test]
 fn empty_app_cascade_preserves_framework_control_template_property() {
     use crate::controls::button::default_button_template;
-    use crate::{Button, SLOT_BUTTON_CONTENT};
+    use crate::{Button, controls::button::SLOT_BUTTON_CONTENT};
 
     let mut ui = Ui::new();
     ui.set_cascade(StyleCascadeBuilder::new().build());
@@ -241,7 +251,7 @@ fn empty_app_cascade_preserves_framework_control_template_property() {
     let resolved = ui.resolve_value_for(element, ui.properties().control_template);
 
     assert_eq!(
-        resolved.as_ref().map(crate::ControlTemplate::id),
+        resolved.as_ref().map(crate::template::ControlTemplate::id),
         Some(default_button_template().id())
     );
     assert_eq!(
@@ -257,7 +267,11 @@ fn empty_app_cascade_preserves_framework_control_template_property() {
 #[test]
 fn sheet_style_control_template_replaces_default_cascade_template() {
     use crate::controls::button::TYPE_BUTTON;
-    use crate::{Button, ControlTemplate, SLOT_BUTTON_CONTENT, TemplateNode, TemplateSpec};
+    use crate::{
+        Button,
+        controls::button::SLOT_BUTTON_CONTENT,
+        template::{ControlTemplate, TemplateNode, TemplateSpec},
+    };
 
     const STYLE_FRAME: PartTag = PartTag(0x51);
     let style_template =
@@ -297,7 +311,10 @@ fn sheet_style_control_template_replaces_default_cascade_template() {
 
 #[test]
 fn style_change_can_materialize_template_after_insert() {
-    use crate::{ControlTemplate, TemplateNode, TemplateSpec, Widget};
+    use crate::{
+        Widget,
+        template::{ControlTemplate, TemplateNode, TemplateSpec},
+    };
 
     const TYPE_LATE_TEMPLATE: understory_style::TypeTag = understory_style::TypeTag(0x52);
     const LATE_PART: PartTag = PartTag(0x53);
@@ -344,7 +361,11 @@ fn style_change_can_materialize_template_after_insert() {
 
 #[test]
 fn changing_control_template_replaces_parts_and_preserves_slot_content() {
-    use crate::{Button, ControlTemplate, SLOT_BUTTON_CONTENT, TemplateNode, TemplateSpec, Text};
+    use crate::{
+        Button, Text,
+        controls::button::SLOT_BUTTON_CONTENT,
+        template::{ControlTemplate, TemplateNode, TemplateSpec},
+    };
 
     const OLD_FRAME: PartTag = PartTag(0x48);
     const NEW_FRAME: PartTag = PartTag(0x49);
@@ -396,7 +417,11 @@ fn changing_control_template_replaces_parts_and_preserves_slot_content() {
 
 #[test]
 fn clearing_control_template_reexpands_default_template() {
-    use crate::{Button, ControlTemplate, SLOT_BUTTON_CONTENT, TemplateNode, TemplateSpec, Text};
+    use crate::{
+        Button, Text,
+        controls::button::SLOT_BUTTON_CONTENT,
+        template::{ControlTemplate, TemplateNode, TemplateSpec},
+    };
 
     const LOCAL_FRAME: PartTag = PartTag(0x4B);
     let local_template =
@@ -437,7 +462,11 @@ fn clearing_control_template_reexpands_default_template() {
 
 #[test]
 fn binding_to_control_template_reexpands_template() {
-    use crate::{Button, ControlTemplate, SLOT_BUTTON_CONTENT, TemplateNode, TemplateSpec, Text};
+    use crate::{
+        Button, Text,
+        controls::button::SLOT_BUTTON_CONTENT,
+        template::{ControlTemplate, TemplateNode, TemplateSpec},
+    };
     use understory_property_binding::PropertyEndpoint;
 
     const BOUND_FRAME: PartTag = PartTag(0x4A);
@@ -486,8 +515,12 @@ fn binding_to_control_template_reexpands_template() {
 #[test]
 fn inspection_reports_optional_and_recommended_template_slots() {
     use crate::{
-        SLOT_SLIDER_AXIS, SLOT_SLIDER_THUMB, SLOT_SLIDER_TICK, SLOT_SLIDER_TICK_LABEL,
-        SLOT_SLIDER_TRACK, Slider, Template, TemplateChild,
+        Slider,
+        controls::slider::{
+            SLOT_SLIDER_AXIS, SLOT_SLIDER_THUMB, SLOT_SLIDER_TICK, SLOT_SLIDER_TICK_LABEL,
+            SLOT_SLIDER_TRACK,
+        },
+        template::{Template, TemplateChild},
     };
 
     struct MinimalSliderTemplate;
@@ -557,8 +590,9 @@ fn inspection_reports_optional_and_recommended_template_slots() {
 #[test]
 fn checkbox_template_contract_allows_optional_mark_slot() {
     use crate::{
-        CheckBox, SLOT_CHECK_BOX_BOX, SLOT_CHECK_BOX_LABEL, SLOT_CHECK_BOX_MARK, Template,
-        TemplateChild,
+        CheckBox,
+        controls::checkbox::{SLOT_CHECK_BOX_BOX, SLOT_CHECK_BOX_LABEL, SLOT_CHECK_BOX_MARK},
+        template::{Template, TemplateChild},
     };
 
     struct MinimalCheckBoxTemplate;
@@ -602,7 +636,10 @@ fn checkbox_template_contract_allows_optional_mark_slot() {
 #[test]
 fn inspection_reports_template_contract_slot_status() {
     use crate::{
-        Button, SLOT_BUTTON_CONTENT, Template, TemplateChild, TemplateDiagnostic, TextWidget,
+        Button,
+        controls::button::SLOT_BUTTON_CONTENT,
+        controls::text::TextWidget,
+        template::{Template, TemplateChild, TemplateDiagnostic},
     };
 
     struct EmptyButtonTemplate;
@@ -726,7 +763,9 @@ fn surface_template_parts_do_not_match_generic_type_selector() {
     let mut ui = Ui::new();
     let root = ui.root();
     let slider = ui.append(root, Slider::new());
-    let track = ui.part(slider, crate::PART_SLIDER_TRACK).unwrap();
+    let track = ui
+        .part(slider, crate::controls::slider::PART_SLIDER_TRACK)
+        .unwrap();
 
     let red = Some(Brush::Solid(Color::from_rgba8(0xff, 0x00, 0x00, 0xff)));
     let style = StyleBuilder::new()
@@ -751,7 +790,10 @@ fn surface_template_parts_do_not_match_generic_type_selector() {
 
 #[test]
 fn slider_template_parts_match_owner_local_part_selectors() {
-    use crate::{PART_SLIDER_THUMB, PART_SLIDER_TRACK, SLOT_SLIDER_THUMB, Slider, TYPE_SLIDER};
+    use crate::{
+        Slider,
+        controls::slider::{PART_SLIDER_THUMB, PART_SLIDER_TRACK, SLOT_SLIDER_THUMB, TYPE_SLIDER},
+    };
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -832,8 +874,12 @@ fn slider_template_parts_match_owner_local_part_selectors() {
 #[test]
 fn slider_template_creates_keyed_major_and_minor_tick_parts() {
     use crate::{
-        CLASS_SLIDER_MAJOR_TICK, CLASS_SLIDER_MINOR_TICK, PART_SLIDER_TICK, PART_SLIDER_TICK_LABEL,
-        SLOT_SLIDER_TICK, SLOT_SLIDER_TICK_LABEL, Slider, TemplateItemKey,
+        Slider,
+        controls::slider::{
+            CLASS_SLIDER_MAJOR_TICK, CLASS_SLIDER_MINOR_TICK, PART_SLIDER_TICK,
+            PART_SLIDER_TICK_LABEL, SLOT_SLIDER_TICK, SLOT_SLIDER_TICK_LABEL,
+        },
+        template::TemplateItemKey,
     };
 
     let mut ui = Ui::new();
@@ -922,7 +968,7 @@ fn slider_keyboard_uses_small_and_large_changes() {
 
 #[test]
 fn slider_thumb_click_and_drag_preserve_thumb_grab_offset() {
-    use crate::{SLOT_SLIDER_THUMB, Slider};
+    use crate::{Slider, controls::slider::SLOT_SLIDER_THUMB};
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -962,7 +1008,7 @@ fn slider_thumb_click_and_drag_preserve_thumb_grab_offset() {
 
 #[test]
 fn default_cascade_styles_template_parts_by_owner_part() {
-    use crate::{PART_SLIDER_TICK, Slider, TemplateItemKey, theme};
+    use crate::{Slider, controls::slider::PART_SLIDER_TICK, template::TemplateItemKey, theme};
 
     let mut ui = Ui::new();
     ui.set_theme(theme::default_theme());
@@ -971,7 +1017,9 @@ fn default_cascade_styles_template_parts_by_owner_part() {
 
     let root = ui.root();
     let slider = ui.append(root, Slider::new());
-    let track = ui.part(slider, crate::PART_SLIDER_TRACK).unwrap();
+    let track = ui
+        .part(slider, crate::controls::slider::PART_SLIDER_TRACK)
+        .unwrap();
     let major_tick = ui
         .template_instance(slider)
         .unwrap()
@@ -1009,7 +1057,10 @@ fn default_cascade_leaves_generic_panels_transparent() {
 
 #[test]
 fn owner_pseudo_selector_can_style_template_descendant() {
-    use crate::{Button, PART_BUTTON_LABEL, TYPE_BUTTON};
+    use crate::{
+        Button,
+        controls::button::{PART_BUTTON_LABEL, TYPE_BUTTON},
+    };
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -1051,7 +1102,10 @@ fn owner_pseudo_selector_can_style_template_descendant() {
 #[test]
 fn replacing_a_template_keeps_slot_content_in_layout_hit_testing_and_composition() {
     use crate::{
-        Button, ControlTemplate, LayoutSize, Panel, SLOT_BUTTON_CONTENT, TemplateNode, TemplateSpec,
+        Button, Panel,
+        controls::button::SLOT_BUTTON_CONTENT,
+        layouts::LayoutSize,
+        template::{ControlTemplate, TemplateNode, TemplateSpec},
     };
     let template = |tag| {
         ControlTemplate::from(TemplateSpec::from_nodes([TemplateNode::surface_part(

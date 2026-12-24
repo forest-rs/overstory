@@ -6,7 +6,10 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use overstory::{ElementId, Layout, LayoutDimension, LayoutSize, Ui};
+use overstory::{
+    ElementId, Layout, Ui,
+    layouts::{LayoutDimension, LayoutSize},
+};
 use peniko::{Brush, Color};
 use understory_axis::{
     AxisMajorStepLadder, AxisMapping1D, AxisRuler1D, AxisRulerOptions, AxisScale1D,

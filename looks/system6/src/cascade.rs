@@ -14,10 +14,18 @@
 
 use overstory::pseudos::{PSEUDO_FOCUS_VISIBLE, PSEUDO_HOVER, PSEUDO_PRESSED};
 use overstory::{
-    Brush, BuiltInProperties, Color, LayoutAlign, LayoutAlignment, LayoutContainer, LayoutJustify,
-    PART_CHECK_BOX_BOX, PART_SLIDER_THUMB, PART_SLIDER_TRACK, PART_TOGGLE_THUMB, SurfaceStyleExt,
-    TYPE_BUTTON, TYPE_CHECK_BOX, TYPE_GENERIC, TYPE_POPUP, TYPE_SELECT, TYPE_SLIDER, TYPE_TEXT,
-    TYPE_TEXT_INPUT, TYPE_TOGGLE, selectors,
+    Brush, BuiltInProperties, Color,
+    controls::button::TYPE_BUTTON,
+    controls::checkbox::{PART_CHECK_BOX_BOX, TYPE_CHECK_BOX},
+    controls::popup::TYPE_POPUP,
+    controls::select::TYPE_SELECT,
+    controls::slider::{PART_SLIDER_THUMB, PART_SLIDER_TRACK, TYPE_SLIDER},
+    controls::text::TYPE_TEXT,
+    controls::text_input::TYPE_TEXT_INPUT,
+    controls::toggle::{PART_TOGGLE_THUMB, TYPE_TOGGLE},
+    layouts::{LayoutAlign, LayoutAlignment, LayoutContainer, LayoutJustify},
+    selectors,
+    style::{SurfaceStyleExt, TYPE_GENERIC},
 };
 use understory_style::{
     ClassId, PseudoClassId, ResourceKey, Selector, SelectorStep, Style, StyleBuilder, StyleCascade,

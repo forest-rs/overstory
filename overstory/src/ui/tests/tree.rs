@@ -301,7 +301,8 @@ fn child_ui_content_scopes_children_to_declared_slot() {
         content.add(crate::Text::new("Nested"))
     });
     let nested = nested.expect("default expander template exposes content slot");
-    let content = crate::expander_content(&ui, expander).expect("content slot should exist");
+    let content = crate::controls::expander::expander_content(&ui, expander)
+        .expect("content slot should exist");
 
     assert_eq!(ui.get(root).unwrap().children(), &[expander]);
     assert_eq!(ui.get(content).unwrap().children(), &[nested]);

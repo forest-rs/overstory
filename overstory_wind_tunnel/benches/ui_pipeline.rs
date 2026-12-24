@@ -8,7 +8,7 @@
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use imaging::record::Scene;
-use overstory::{list_scroll_offset_y, set_list_scroll_offset_y};
+use overstory::controls::list::{list_scroll_offset_y, set_list_scroll_offset_y};
 use overstory_wind_tunnel::scenarios::{
     DASHBOARD_ROWS, LIST_ITEMS, REPEATED_TEXT_LABELS, VIEWPORT, build_dashboard,
     build_virtual_list, layout_repeated_text_labels, paint_repeated_text_labels,

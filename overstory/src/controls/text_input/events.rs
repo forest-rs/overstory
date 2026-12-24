@@ -73,7 +73,7 @@ pub enum TextInputTextChangeSource {
     Keyboard,
     /// Text changed through an accessibility action.
     Accessibility,
-    /// Text changed through [`crate::set_text_input_text`].
+    /// Text changed through [`crate::controls::text_input::set_text_input_text`].
     Programmatic,
     /// Text changed by the action returned from [`crate::TextInput::on_submit`].
     SubmitAction,

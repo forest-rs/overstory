@@ -28,8 +28,8 @@ use core::marker::PhantomData;
 use kurbo::Vec2;
 use peniko::Color;
 pub use understory_animation::{
-    AnimationTiming, CompositeOperation, FillMode, Keyframe, KeyframeEffect, PlaybackDirection,
-    StackEffect, TimingPhase, TimingSample,
+    AnimationPlayState, AnimationTiming, CompositeOperation, FillMode, Keyframe, KeyframeEffect,
+    PlaybackDirection, StackEffect, TimingPhase, TimingSample,
 };
 pub use understory_motion::{
     AnimatableValue as Animatable, Interpolate, TimingFunction, Transform2d, Transition, millis,
@@ -38,6 +38,10 @@ pub use understory_motion::{
 use understory_property::{Property, PropertyId};
 use understory_timing::TimerDuration;
 
+pub use crate::timeline_runtime::{
+    AnimationEvent, AnimationEventKind, AnimationId, AnimationTimelineId, TimelineCue,
+    TimelineCueId,
+};
 pub(crate) use authoring::MotionValue;
 pub use authoring::{ColorTransitionProperty, MotionSpec, Transitions};
 

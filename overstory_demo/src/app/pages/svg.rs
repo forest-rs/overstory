@@ -862,7 +862,11 @@ mod tests {
         refresh_svg_viewer(&mut ui, &viewer);
         ui.compute_layout(Size::new(360.0, 280.0));
 
-        let before_count = count_type(&ui, viewer.host, overstory::TYPE_VECTOR_PATH);
+        let before_count = count_type(
+            &ui,
+            viewer.host,
+            overstory::controls::vector_path::TYPE_VECTOR_PATH,
+        );
         let before_bounds = ui.effective_bounds(viewer.content);
         let before_scale = transform_scale(ui.effective_visual_transform(viewer.content));
         let before_grid_thickness =
@@ -872,7 +876,11 @@ mod tests {
         refresh_svg_viewer(&mut ui, &viewer);
         ui.compute_layout(Size::new(360.0, 280.0));
 
-        let after_count = count_type(&ui, viewer.host, overstory::TYPE_VECTOR_PATH);
+        let after_count = count_type(
+            &ui,
+            viewer.host,
+            overstory::controls::vector_path::TYPE_VECTOR_PATH,
+        );
         let after_bounds = ui.effective_bounds(viewer.content);
         let after_scale = transform_scale(ui.effective_visual_transform(viewer.content));
         let after_grid_thickness =
@@ -1063,7 +1071,7 @@ mod tests {
     fn find_by_class(
         ui: &Ui,
         element: ElementId,
-        class: impl Into<overstory::StyleClass>,
+        class: impl Into<overstory::style::StyleClass>,
     ) -> Option<ElementId> {
         let class = class.into().registered_id(ui.style_vocabulary())?;
         find_by_class_id(ui, element, class)

@@ -154,7 +154,7 @@ impl DemoChildUiExt for ChildUi<'_> {
 /// Builds an activation handler that cycles the button's label each time it fires.
 pub(super) fn cycling_activation_handler(
     activations: LocalState<u32>,
-) -> impl FnMut(&mut Ui, overstory::ButtonActivatedEvent) + 'static {
+) -> impl FnMut(&mut Ui, overstory::controls::button::ButtonActivatedEvent) + 'static {
     move |ui: &mut Ui, _event| {
         activations.update(ui, |count| *count += 1);
     }
@@ -171,7 +171,7 @@ pub(super) fn cycling_activation_label(initial: &str, activations: u32) -> Strin
 }
 
 pub(super) fn popup_activation_handler()
--> impl FnMut(&mut Ui, overstory::ButtonActivatedEvent) + 'static {
+-> impl FnMut(&mut Ui, overstory::controls::button::ButtonActivatedEvent) + 'static {
     let open_popup = Cell::new(None);
     move |ui: &mut Ui, event| {
         if let Some(popup) = open_popup.get()

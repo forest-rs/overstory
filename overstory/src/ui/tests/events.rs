@@ -126,7 +126,8 @@ fn routed_event_origin_preserves_template_child_source() {
     use core::cell::Cell;
 
     use crate::{
-        Button, RoutedEventOrigin, RoutedHandlerOptions, RoutedHandlerScope, SLOT_BUTTON_CONTENT,
+        Button, RoutedEventOrigin, RoutedHandlerOptions, RoutedHandlerScope,
+        controls::button::SLOT_BUTTON_CONTENT,
     };
 
     let mut ui = Ui::new();
@@ -165,7 +166,7 @@ fn button_activation_runs_once_for_template_part_source() {
     use alloc::rc::Rc;
     use core::cell::Cell;
 
-    use crate::{Button, SLOT_BUTTON_CONTENT};
+    use crate::{Button, controls::button::SLOT_BUTTON_CONTENT};
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -192,7 +193,7 @@ fn ui_click_handler_runs_for_button_template_part_source() {
     use alloc::rc::Rc;
     use core::cell::Cell;
 
-    use crate::{Button, SLOT_BUTTON_CONTENT};
+    use crate::{Button, controls::button::SLOT_BUTTON_CONTENT};
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -242,7 +243,7 @@ fn button_activation_runs_for_retained_content_presenter_child() {
     );
     assert_eq!(
         ui.get(retained_label).unwrap().parent(),
-        ui.slot(button, crate::SLOT_BUTTON_CONTENT)
+        ui.slot(button, crate::controls::button::SLOT_BUTTON_CONTENT)
     );
 }
 
@@ -1114,7 +1115,7 @@ fn pointer_capture_preserves_template_part_as_drag_source() {
     use alloc::rc::Rc;
     use core::cell::Cell;
 
-    use crate::{Button, SLOT_BUTTON_CONTENT};
+    use crate::{Button, controls::button::SLOT_BUTTON_CONTENT};
 
     let mut ui = Ui::new();
     let root = ui.root();

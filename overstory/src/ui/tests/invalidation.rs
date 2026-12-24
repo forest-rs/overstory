@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use super::{LAYOUT, PAINT};
-use crate::{Panel, TYPE_GENERIC, Text, Ui};
+use crate::{Panel, Text, Ui, style::TYPE_GENERIC};
 use peniko::{Brush, Color};
 use understory_property::PropertyMetadataBuilder;
 use understory_style::{

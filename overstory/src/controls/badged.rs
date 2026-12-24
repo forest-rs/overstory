@@ -265,7 +265,10 @@ fn badged_widget(ui: &Ui, badged: ElementId) -> Option<&BadgedWidget> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Badge, LayoutAlign, LayoutAlignment, Panel, Rect, Size};
+    use crate::{
+        Badge, Panel, Rect, Size,
+        layouts::{LayoutAlign, LayoutAlignment},
+    };
 
     #[test]
     fn content_alone_determines_wrapper_size() {

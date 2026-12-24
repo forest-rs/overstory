@@ -20,8 +20,8 @@
 //! ## Architecture
 //!
 //! Everything is a **token**. No color, duration, or radius literal lives in a
-//! style rule — rules only reference [`tokens`] by [`overstory::ResourceKey`] or
-//! [`overstory::ClassId`]. The literal values live in exactly two places: the [`palette`]
+//! style rule — rules only reference [`tokens`] by [`overstory::style::ResourceKey`] or
+//! [`overstory::style::ClassId`]. The literal values live in exactly two places: the [`palette`]
 //! module (where tokens are *defined* in Rust) and `DESIGN.md` (the same token
 //! table authored as Markdown, loaded by [`design_md`]).
 //!

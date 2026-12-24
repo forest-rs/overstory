@@ -15,9 +15,10 @@
 use alloc::boxed::Box;
 
 use understory_property::{ErasedValue, LocalValueSource, Property, PropertyId};
+pub use understory_property_binding::PropertyEndpoint;
 use understory_property_binding::{
     ExternalSource as BindingExternalSource, ExternalSourceId as BindingExternalSourceId,
-    PropertyEndpoint, VALUE_SOURCE_PROPERTY_ID, ValueSource, ValueSourceId, ValueSourceStore,
+    VALUE_SOURCE_PROPERTY_ID, ValueSource, ValueSourceId, ValueSourceStore,
 };
 
 use crate::element::ElementId;

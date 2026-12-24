@@ -465,8 +465,8 @@ impl AccordionSectionWidget {
 static ACCORDION_SECTION_TEMPLATE: TemplateSpecRecipe =
     TemplateSpecRecipe::new(accordion_section_template_spec);
 
-pub(crate) fn default_accordion_section_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&ACCORDION_SECTION_TEMPLATE)
+pub(crate) fn default_accordion_section_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&ACCORDION_SECTION_TEMPLATE)
 }
 
 fn accordion_section_template_spec() -> TemplateSpec {

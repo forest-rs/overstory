@@ -6,7 +6,11 @@
 //! This module owns Sightline's app-specific visual vocabulary. It explicitly
 //! does not own Overstory's built-in control theme contract.
 
-use overstory::{BuiltInProperties, StyleTokenSet, StyleVocabulary, SurfaceStyleExt, theme};
+use overstory::{
+    BuiltInProperties,
+    style::{StyleTokenSet, StyleVocabulary, SurfaceStyleExt},
+    theme,
+};
 use peniko::{Brush, Color};
 use understory_style::{
     ClassId, ResourceKey, Selector, SelectorStep, StyleBuilder, StyleCascade, StyleCascadeBuilder,

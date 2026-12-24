@@ -145,7 +145,7 @@ impl<S> ContentSlotSpec for ContextMenuSpec<S>
 where
     S: ContentSlotSpec,
 {
-    const CONTENT_SLOT: crate::TemplateSlot = S::CONTENT_SLOT;
+    const CONTENT_SLOT: crate::template::TemplateSlot = S::CONTENT_SLOT;
 }
 
 /// Extension trait for attaching a context menu at a retained spec call-site.

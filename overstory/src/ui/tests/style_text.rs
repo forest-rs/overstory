@@ -131,7 +131,11 @@ fn three_rule_cascade_picks_class_over_type() {
 
 #[test]
 fn styled_button_foreground_reaches_template_label() {
-    use crate::{Button, PART_BUTTON_LABEL, TYPE_BUTTON, theme};
+    use crate::{
+        Button,
+        controls::button::{PART_BUTTON_LABEL, TYPE_BUTTON},
+        theme,
+    };
 
     let mut ui = Ui::new();
     ui.set_theme(theme::default_theme());
@@ -182,8 +186,9 @@ fn styled_button_foreground_reaches_template_label() {
 fn default_cascade_supplies_control_font_sizes() {
     use crate::controls::list::realized_list_item;
     use crate::{
-        Button, CheckBox, ListBox, PART_BUTTON_LABEL, PART_CHECK_BOX_LABEL, SLOT_LIST_ITEM_CONTENT,
-        SLOT_TEXT_INPUT_TEXT, SLOT_TOOLTIP_CONTENT, TextInput, Tooltip, theme,
+        Button, CheckBox, ListBox, TextInput, Tooltip, controls::button::PART_BUTTON_LABEL,
+        controls::checkbox::PART_CHECK_BOX_LABEL, controls::list::SLOT_LIST_ITEM_CONTENT,
+        controls::text_input::SLOT_TEXT_INPUT_TEXT, controls::tooltip::SLOT_TOOLTIP_CONTENT, theme,
     };
 
     let mut ui = Ui::new();
@@ -245,7 +250,7 @@ fn default_cascade_supplies_control_font_sizes() {
 
 #[test]
 fn text_measure_uses_styled_text_and_font_size() {
-    use crate::{TYPE_TEXT, Text};
+    use crate::{Text, controls::text::TYPE_TEXT};
     use alloc::string::String;
 
     let mut ui = Ui::new();
@@ -639,7 +644,7 @@ fn default_cascade_styles_root_surface_and_text_foreground() {
 
 #[test]
 fn library_cascade_layers_between_framework_and_application_styles() {
-    use crate::{TYPE_TEXT, Text};
+    use crate::{Text, controls::text::TYPE_TEXT};
     use understory_style::Selector;
     use understory_style::{SelectorStep, StyleBuilder, StyleCascadeBuilder};
 

@@ -4,8 +4,8 @@
 use alloc::vec::Vec;
 
 use overstory::{
-    Button, ChildUi, ElementId, ElementSpecExt, Layout, LayoutAlign, LayoutAlignment, Panel,
-    SurfaceSpecExt, Text,
+    Button, ChildUi, ElementId, ElementSpecExt, Layout, Panel, SurfaceSpecExt, Text,
+    layouts::{LayoutAlign, LayoutAlignment},
 };
 
 use crate::style::SightlineTokens;

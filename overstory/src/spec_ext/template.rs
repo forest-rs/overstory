@@ -16,7 +16,7 @@ pub trait ControlTemplateSpec: ElementSpec {}
 
 /// Builder method shared by specs that support visual-template replacement.
 ///
-/// Import this trait, or use `overstory::prelude::*`, to call
+/// Import `overstory::template::ControlTemplateSpecExt` to call
 /// `.template(&MY_TEMPLATE)` on controls that implement [`ControlTemplateSpec`].
 pub trait ControlTemplateSpecExt: ControlTemplateSpec + Sized {
     /// Replaces the control's default visual template for the element created

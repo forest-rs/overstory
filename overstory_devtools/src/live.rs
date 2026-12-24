@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 
 use crate::{InspectionError, InspectionErrorCode};
 use overstory::inspection::LiveInspectionRecording;
-use overstory::{ElementId, OutlineNodeKey};
+use overstory::{ElementId, controls::outline::OutlineNodeKey};
 
 use crate::{
     DevtoolsEvent, DevtoolsSession, DevtoolsSessionHandle, DevtoolsSnapshot, DevtoolsTarget,
@@ -339,7 +339,8 @@ mod tests {
     use overstory::inspection::{UiInspectionChanges, UiInspectionSnapshot};
     use overstory::pseudos::PSEUDO_HOVER;
     use overstory::{
-        BindingSpecExt, Button, EffectClip, EffectKeyframe, Layout, Panel, Popup, Size, Text, Ui,
+        BindingSpecExt, Button, Layout, Panel, Popup, Size, Text, Ui,
+        motion::{EffectClip, EffectKeyframe},
     };
 
     use super::*;
@@ -582,10 +583,12 @@ mod tests {
             LiveDevtools::capture_from_live(&mut target, None).expect("devtools should attach");
 
         let child = target.ui.append(root, Panel::new());
-        target.ui.set_frame_timings(overstory::UiFrameTimings {
-            total: Duration::from_millis(12),
-            ..overstory::UiFrameTimings::default()
-        });
+        target
+            .ui
+            .set_frame_timings(overstory::diagnostics::UiFrameTimings {
+                total: Duration::from_millis(12),
+                ..overstory::diagnostics::UiFrameTimings::default()
+            });
         target.corrupt_next_batch = true;
         let refresh = devtools
             .refresh_from_live(&mut target)
@@ -750,10 +753,10 @@ mod tests {
         let mut devtools =
             LiveDevtools::capture_from_live(&mut ui, None).expect("devtools should attach");
 
-        ui.set_frame_timings(overstory::UiFrameTimings {
+        ui.set_frame_timings(overstory::diagnostics::UiFrameTimings {
             surface_refresh: Duration::from_millis(4),
             total: Duration::from_millis(9),
-            ..overstory::UiFrameTimings::default()
+            ..overstory::diagnostics::UiFrameTimings::default()
         });
         let refresh = devtools
             .refresh_from_live(&mut ui)
@@ -782,7 +785,7 @@ mod tests {
             Duration::from_millis(9)
         );
 
-        ui.set_renderer_timings(overstory::UiRendererTimings {
+        ui.set_renderer_timings(overstory::diagnostics::UiRendererTimings {
             scene_to_texture: Duration::from_millis(2),
             surface_acquire: Duration::from_millis(1),
             blit: Duration::from_millis(3),

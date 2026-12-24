@@ -219,7 +219,7 @@ impl Transitions {
     /// Non-interpolatable properties are rejected at compile time:
     ///
     /// ```compile_fail
-    /// use overstory::{MotionSpec, Transitions, Ui, millis};
+    /// use overstory::{motion::{MotionSpec,Transitions,millis}, Ui};
     ///
     /// let ui = Ui::new();
     /// let _ = Transitions::new().property(

@@ -10,6 +10,7 @@
 //!
 //! ```
 //! use overstory::prelude::*;
+//! use overstory::motion::{MotionSpec, millis};
 //!
 //! struct DeploymentView;
 //!

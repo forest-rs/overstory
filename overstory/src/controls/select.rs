@@ -576,8 +576,8 @@ fn select_popup(ui: &Ui, select: ElementId) -> Option<ElementId> {
 
 static SELECT_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(select_template_spec);
 
-pub(crate) fn default_select_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&SELECT_TEMPLATE)
+pub(crate) fn default_select_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&SELECT_TEMPLATE)
 }
 
 fn select_template_spec() -> TemplateSpec {

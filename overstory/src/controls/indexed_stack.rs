@@ -244,7 +244,10 @@ pub fn indexed_stack_visible_child(ui: &Ui, stack: ElementId) -> Option<ElementI
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{LayoutAlign, LayoutAlignment, Panel, Rect, Size};
+    use crate::{
+        Panel, Rect, Size,
+        layouts::{LayoutAlign, LayoutAlignment},
+    };
     use kurbo::Point;
 
     fn root_layout() -> Layout {

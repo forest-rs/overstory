@@ -191,7 +191,7 @@ impl Template for TemplateSpec {
 /// stable identity across repeated [`ControlTemplate::from_static`] calls:
 ///
 /// ```ignore
-/// use overstory::{ControlTemplate, TemplateSpecRecipe};
+/// use overstory::{template::{ControlTemplate,TemplateSpecRecipe}};
 ///
 /// static BUTTON_TEMPLATE: TemplateSpecRecipe =
 ///     TemplateSpecRecipe::new(button_template_spec);

@@ -11,12 +11,12 @@ static MENU_BUTTON_TEMPLATE: TemplateSpecRecipe =
     TemplateSpecRecipe::new(menu_button_template_spec);
 static MENU_ITEM_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(menu_item_template_spec);
 
-pub(crate) fn default_menu_button_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&MENU_BUTTON_TEMPLATE)
+pub(crate) fn default_menu_button_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&MENU_BUTTON_TEMPLATE)
 }
 
-pub(crate) fn default_menu_item_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&MENU_ITEM_TEMPLATE)
+pub(crate) fn default_menu_item_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&MENU_ITEM_TEMPLATE)
 }
 
 fn menu_button_template_spec() -> TemplateSpec {

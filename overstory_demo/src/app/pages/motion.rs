@@ -3,7 +3,7 @@
 
 use super::super::*;
 use overstory::RangeSpecExt;
-use overstory::{
+use overstory::motion::{
     AnimationEventKind, AnimationId, AnimationTarget, AnimationTiming, CompositeOperation,
     EffectClip, EffectKeyframe, FillMode, PlaybackDirection,
 };
@@ -565,7 +565,7 @@ fn set_pseudo(ui: &mut Ui, target: ElementId, pseudo: PseudoClassId, active: boo
 mod tests {
     use super::*;
     use crate::app::pages::show_demo_page;
-    use overstory::PresentationTarget;
+    use overstory::motion::PresentationTarget;
     use understory_property::DependencyObjectExt;
 
     #[test]
@@ -759,7 +759,7 @@ mod tests {
         ui.compute_layout(INITIAL_VIEWPORT_SIZE);
 
         assert!(
-            overstory::scroll_view_offset_y(&ui, stage).is_some(),
+            overstory::controls::scroll::scroll_view_offset_y(&ui, stage).is_some(),
             "demo stage should be a scrollable viewport for pages that outgrow the window",
         );
 
@@ -788,7 +788,7 @@ mod tests {
     fn find_by_class(
         ui: &Ui,
         element: ElementId,
-        class: impl Into<overstory::StyleClass>,
+        class: impl Into<overstory::style::StyleClass>,
     ) -> Option<ElementId> {
         let class = class.into().registered_id(ui.style_vocabulary())?;
         find_by_class_id(ui, element, class)

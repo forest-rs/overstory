@@ -15,8 +15,9 @@
 //! the control's behavior changing — the control finds its parts by slot.
 
 use overstory::{
-    ControlTemplate, SLOT_BUTTON_CONTENT, SLOT_CHECK_BOX_BOX, SLOT_CHECK_BOX_LABEL,
-    SLOT_CHECK_BOX_MARK, TemplateNode, TemplateSpec, TemplateSpecRecipe,
+    controls::button::SLOT_BUTTON_CONTENT,
+    controls::checkbox::{SLOT_CHECK_BOX_BOX, SLOT_CHECK_BOX_LABEL, SLOT_CHECK_BOX_MARK},
+    template::{ControlTemplate, TemplateNode, TemplateSpec, TemplateSpecRecipe},
 };
 
 use crate::tokens::{CLASS_DEFAULT_BUTTON_INNER, CLASS_DEFAULT_BUTTON_OUTER};

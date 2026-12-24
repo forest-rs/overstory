@@ -73,7 +73,7 @@ fn tooltip_padding_writes_surface_padding_not_layout_padding() {
 
 #[test]
 fn default_cascade_styles_tooltip_surface_and_label() {
-    use crate::{SLOT_TOOLTIP_CONTENT, Tooltip, theme};
+    use crate::{Tooltip, controls::tooltip::SLOT_TOOLTIP_CONTENT, theme};
 
     let mut ui = Ui::new();
     ui.set_theme(theme::default_theme());
@@ -343,7 +343,9 @@ fn popup_opens_as_overlay_container_with_content() {
 #[test]
 fn menu_popup_surface_owns_chrome_bounds_indicators_and_input() {
     use crate::{
-        Menu, MenuButton, MenuItem, SLOT_MENU_ITEM_INDICATOR, SLOT_MENU_ITEM_LABEL, theme,
+        Menu, MenuButton, MenuItem,
+        controls::menu::{SLOT_MENU_ITEM_INDICATOR, SLOT_MENU_ITEM_LABEL},
+        theme,
     };
     use ui_events::keyboard::{Code, Key, KeyboardEvent, NamedKey};
     use understory_overlay::OverlayBehavior;
@@ -689,7 +691,9 @@ fn nested_popups_reposition_with_arrange_only_anchor_movement() {
     );
     ui.reset_frame_stats();
 
-    assert!(crate::set_scroll_view_offset_y(&mut ui, scroll, 12.0));
+    assert!(crate::controls::scroll::set_scroll_view_offset_y(
+        &mut ui, scroll, 12.0
+    ));
     assert!(!ui.invalidation().has_invalidated(LAYOUT));
     ui.compute_layout(Size::new(200.0, 120.0));
 

@@ -3,72 +3,41 @@
 
 //! Built-in controls.
 //!
-//! Each module here defines one control: its builder + spec
-//! ([`crate::AppendSpec`]), its per-element widget
-//! ([`crate::Widget`]), and its default template recipe (if any). They
-//! reach for shared infrastructure (the property store, cascade,
-//! responder, timer queue) through `crate::Ui` and `crate::*`
-//! re-exports.
-//!
-//! Apps write `use overstory::Button` etc. — the modules
-//! themselves are private; everything app-facing is re-exported
-//! at the crate root via `lib.rs`.
-//!
-//! Roadmap:
-//! - Keep `RadioButton` / `RadioGroup`, `ListBox`, `Select`, and the eventual
-//!   segmented control on a shared selection path. String/index APIs are fine
-//!   for today's demos, but typed option keys, per-option metadata, validation,
-//!   and item templates should arrive as common item-control infrastructure.
-//! - Add `Select` / `ComboBox` as a composition of `Button`, `Popup`,
-//!   `ListBox`, `ScrollView`, and `understory_selection`, then fold any shared
-//!   keyed-option behavior back into list/radio controls instead of letting
-//!   each control invent its own option model.
-//! - Use `MenuButton` and `ContextMenu` as the proving consumers for shared
-//!   menu realization before adding menu bars, flyouts, check/radio items, or
-//!   other menu-family policy.
-//! - Add `TabView` / `TabControl` to cover keyed selection, header templates,
-//!   selected content panels, and overflow behavior.
-//! - Add multiline text editing (`TextArea`) once `TextInput`, `ScrollView`,
-//!   and prepared editable-text rendering have a stable shared shape.
-//! - Grow `OutlineView` toward `TreeView` / hierarchical `ListView` once item
-//!   templates can handle keyed, expandable data without one-off glue.
-//! - Keep specialist controls behind reusable primitives: new controls should
-//!   strengthen templates, routed events, focus, selection, scrolling,
-//!   accessibility, or composition instead of bypassing them.
-//!
-//! Detailed control-family ticket: `ove-pgfg`.
+//! Use [`crate::prelude`] to build ordinary controls. For control-specific
+//! events, semantic operations and template parts, import from the control
+//! module, for example [`slider::set_slider_value`] or [`button::SLOT_BUTTON_CONTENT`].
 
-pub(crate) mod accordion;
-pub(crate) mod badge;
-pub(crate) mod badged;
-pub(crate) mod button;
-pub(crate) mod checkbox;
+pub mod accordion;
+pub mod badge;
+pub mod badged;
+pub mod button;
+pub mod checkbox;
 pub(crate) mod choice;
 pub(crate) mod disclosure;
-pub(crate) mod divider;
-pub(crate) mod expander;
-pub(crate) mod indexed_stack;
-pub(crate) mod list;
-pub(crate) mod menu;
-pub(crate) mod outline;
-pub(crate) mod panel;
-pub(crate) mod popup;
-pub(crate) mod progress;
-pub(crate) mod radio;
+pub mod divider;
+pub mod expander;
+pub mod indexed_stack;
+pub mod list;
+pub mod menu;
+pub mod outline;
+pub mod panel;
+pub mod popup;
+pub mod progress;
+pub mod radio;
 pub(crate) mod range;
-pub(crate) mod scroll;
-pub(crate) mod segmented;
-pub(crate) mod select;
-pub(crate) mod slider;
-pub(crate) mod spinner;
-pub(crate) mod splitter;
+pub mod scroll;
+pub mod segmented;
+pub mod select;
+pub mod slider;
+pub mod spinner;
+pub mod splitter;
 pub(crate) mod support;
-pub(crate) mod tab_bar;
-pub(crate) mod tab_view;
-pub(crate) mod text;
-pub(crate) mod text_input;
-pub(crate) mod toggle;
-pub(crate) mod tooltip;
-pub(crate) mod vector_path;
-pub(crate) mod viewport;
-pub(crate) mod zstack;
+pub mod tab_bar;
+pub mod tab_view;
+pub mod text;
+pub mod text_input;
+pub mod toggle;
+pub mod tooltip;
+pub mod vector_path;
+pub mod viewport;
+pub mod zstack;

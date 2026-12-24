@@ -893,7 +893,7 @@ pub fn replace_tab_options(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ElementSpecExt, LayoutDirection, Size, scroll_offset_y};
+    use crate::{ElementSpecExt, LayoutDirection, Size, controls::scroll::scroll_offset_y};
     use core::cell::Cell;
     use ui_events::keyboard::{Code, Key, KeyboardEvent, NamedKey};
     #[test]

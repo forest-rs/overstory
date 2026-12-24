@@ -307,8 +307,8 @@ impl Widget for ButtonWidget {
 
 static BUTTON_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(button_template_spec);
 
-pub(crate) fn default_button_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&BUTTON_TEMPLATE)
+pub(crate) fn default_button_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&BUTTON_TEMPLATE)
 }
 
 fn button_template_spec() -> TemplateSpec {

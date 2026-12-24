@@ -215,8 +215,8 @@ impl Widget for ProgressBarWidget {
 
 static PROGRESS_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(progress_template_spec);
 
-pub(crate) fn default_progress_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&PROGRESS_TEMPLATE)
+pub(crate) fn default_progress_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&PROGRESS_TEMPLATE)
 }
 
 fn progress_template_spec() -> TemplateSpec {

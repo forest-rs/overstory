@@ -674,7 +674,7 @@ mod tests {
     fn find_by_class(
         ui: &Ui,
         element: ElementId,
-        class: impl Into<overstory::StyleClass>,
+        class: impl Into<overstory::style::StyleClass>,
     ) -> Option<ElementId> {
         let class = class.into().registered_id(ui.style_vocabulary())?;
         find_by_class_id(ui, element, class)

@@ -12,9 +12,10 @@ use alloc::string::String;
 
 use overstory::accesskit::{Node, Role};
 use overstory::{
-    AccessibilityContext, AppendSpec, ChildUi, ClassId, Element, ElementConfig, ElementId,
-    ElementSpec, ElementSpecExt, Layout, LayoutAlign, LayoutAlignment, LayoutDimension, LayoutSize,
-    Panel, StyleTokenSet, StyleVocabulary, Text, TypeTag, Ui, Widget,
+    AccessibilityContext, AppendSpec, ChildUi, Element, ElementConfig, ElementId, ElementSpec,
+    ElementSpecExt, Layout, Panel, Text, Ui, Widget,
+    layouts::{LayoutAlign, LayoutAlignment, LayoutDimension, LayoutSize},
+    style::{ClassId, StyleTokenSet, StyleVocabulary, TypeTag},
 };
 
 const TYPE_NAME: &str = "OverstoryControls.EmptyState";
@@ -486,7 +487,8 @@ mod tests {
                 .iter()
                 .any(|child| ui
                     .get(*child)
-                    .is_some_and(|element| element.type_tag() == Some(overstory::TYPE_BUTTON))),
+                    .is_some_and(|element| element.type_tag()
+                        == Some(overstory::controls::button::TYPE_BUTTON))),
         );
 
         assert!(set_empty_state_title(&mut ui, state, "Still empty"));

@@ -97,7 +97,14 @@ mod tests {
         let stage = stage_element(&ui);
         show_demo_page(&mut ui, stage, DemoPage::Layout);
 
-        assert_eq!(count_type(&ui, ui.root(), overstory::TYPE_VECTOR_PATH), 5);
+        assert_eq!(
+            count_type(
+                &ui,
+                ui.root(),
+                overstory::controls::vector_path::TYPE_VECTOR_PATH
+            ),
+            5
+        );
     }
 
     fn stage_element(ui: &Ui) -> ElementId {

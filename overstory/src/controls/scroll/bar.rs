@@ -323,8 +323,8 @@ impl Widget for ScrollBarWidget {
 
 static SCROLL_BAR_TEMPLATE: TemplateSpecRecipe = TemplateSpecRecipe::new(scroll_bar_template_spec);
 
-pub(crate) fn default_scroll_bar_template() -> crate::ControlTemplate {
-    crate::ControlTemplate::from_static(&SCROLL_BAR_TEMPLATE)
+pub(crate) fn default_scroll_bar_template() -> crate::template::ControlTemplate {
+    crate::template::ControlTemplate::from_static(&SCROLL_BAR_TEMPLATE)
 }
 
 fn scroll_bar_template_spec() -> TemplateSpec {

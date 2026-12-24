@@ -123,7 +123,7 @@ fn gallery_nav_uses_shell_rows_instead_of_a_list_box() {
     for row in &nav_rows {
         assert_ne!(
             ui.get(*row).and_then(|element| element.type_tag()),
-            Some(overstory::TYPE_LIST_BOX),
+            Some(overstory::controls::list::TYPE_LIST_BOX),
             "navigation should not render as the listbox control demo",
         );
     }
@@ -245,7 +245,11 @@ fn gallery_devtools_button_opens_in_process_inspector() {
         "devtools button should show its open state",
     );
     assert!(
-        count_type(&ui, ui.root(), overstory::TYPE_OUTLINE_VIEW) >= 1,
+        count_type(
+            &ui,
+            ui.root(),
+            overstory::controls::outline::TYPE_OUTLINE_VIEW
+        ) >= 1,
         "in-process devtools should render an inspector outline",
     );
     assert!(
@@ -290,8 +294,12 @@ fn gallery_devtools_dock_refreshes_running_gallery_tree() {
         .expect("devtools dock should contain status text");
     let event_log = find_by_class(&ui, ui.root(), CLASS_DEVTOOLS_EVENT_LOG)
         .expect("devtools dock should contain an event log");
-    let outline = find_by_type(&ui, ui.root(), overstory::TYPE_OUTLINE_VIEW)
-        .expect("devtools dock should contain an outline");
+    let outline = find_by_type(
+        &ui,
+        ui.root(),
+        overstory::controls::outline::TYPE_OUTLINE_VIEW,
+    )
+    .expect("devtools dock should contain an outline");
     let initial_status = text_content(&ui, status);
     let initial_count =
         status_element_count(&initial_status).expect("initial status should report elements");
@@ -775,7 +783,7 @@ fn systems_page_custom_slider_template_keeps_value_behavior() {
     ui.compute_layout(INITIAL_VIEWPORT_SIZE);
 
     assert_eq!(
-        count_type(&ui, stage, overstory::TYPE_SLIDER),
+        count_type(&ui, stage, overstory::controls::slider::TYPE_SLIDER),
         2,
         "systems page should show default and custom slider templates together",
     );
@@ -790,7 +798,7 @@ fn systems_page_custom_slider_template_keeps_value_behavior() {
 
     assert_eq!(ui.slot(slider, SLOT_SLIDER_TRACK), Some(track));
     assert_eq!(ui.slot(slider, SLOT_SLIDER_THUMB), Some(thumb));
-    overstory::set_slider_value(&mut ui, slider, 0.9);
+    overstory::controls::slider::set_slider_value(&mut ui, slider, 0.9);
     assert_eq!(
         ui.get(slider)
             .and_then(|element| element.get_local_value(ui.properties().value))
@@ -850,7 +858,7 @@ fn anchoring_page_opens_popup_with_viewport_fallback() {
     let popup = find_by_class(&ui, ui.root(), CLASS_DEMO_ANCHOR_POPUP)
         .expect("anchoring target should open a tagged popup overlay");
     assert_eq!(
-        count_type(&ui, ui.root(), overstory::TYPE_POPUP),
+        count_type(&ui, ui.root(), overstory::controls::popup::TYPE_POPUP),
         1,
         "anchoring page should keep one popup open at a time",
     );
@@ -1036,7 +1044,7 @@ fn find_by_type(
 fn find_by_class(
     ui: &Ui,
     element: ElementId,
-    class: impl Into<overstory::StyleClass>,
+    class: impl Into<overstory::style::StyleClass>,
 ) -> Option<ElementId> {
     let class = class.into().registered_id(ui.style_vocabulary())?;
     find_by_class_id(ui, element, class)
@@ -1053,7 +1061,11 @@ fn find_by_class_id(ui: &Ui, element: ElementId, class: ClassId) -> Option<Eleme
         .find_map(|child| find_by_class_id(ui, *child, class))
 }
 
-fn count_by_class(ui: &Ui, element: ElementId, class: impl Into<overstory::StyleClass>) -> usize {
+fn count_by_class(
+    ui: &Ui,
+    element: ElementId,
+    class: impl Into<overstory::style::StyleClass>,
+) -> usize {
     let class = class
         .into()
         .registered_id(ui.style_vocabulary())
