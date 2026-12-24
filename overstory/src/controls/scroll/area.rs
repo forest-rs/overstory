@@ -6,6 +6,7 @@ use alloc::boxed::Box;
 use kurbo::Axis;
 use understory_style::TypeTag;
 
+use crate::ElementSpecExt;
 use crate::behavior::{ArrangeContext, ArrangeResult};
 use crate::controls::support::ElementSlot;
 use crate::element::{Element, ElementId};
@@ -130,19 +131,6 @@ impl ScrollArea {
     {
         self.on_offset_changed = Some(Box::new(handler));
         self
-    }
-
-    /// Sets whether the area starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
     }
 }
 

@@ -90,19 +90,6 @@ impl ScrollView {
         self.on_offset_changed = handler;
         self
     }
-
-    /// Sets whether the scroll view starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
 }
 
 impl Default for ScrollView {

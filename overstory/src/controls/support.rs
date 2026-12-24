@@ -10,6 +10,7 @@ use kurbo::{Axis, Point, Rect, Size, Vec2};
 use understory_presentation::Edges;
 use understory_property::{DependencyObjectExt, Property};
 
+use crate::ElementSpecExt;
 use crate::behavior::{ArrangeContext, ArrangeResult};
 use crate::controls::scroll::ScrollBar;
 use crate::element::Element;

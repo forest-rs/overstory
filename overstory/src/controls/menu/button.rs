@@ -48,26 +48,6 @@ impl MenuButton {
             element,
         }
     }
-
-    /// Sets whether the menu button participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the menu button can open its menu.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
 }
 
 impl AppendSpec for MenuButton {

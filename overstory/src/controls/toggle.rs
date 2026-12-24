@@ -31,7 +31,7 @@ use crate::event_runtime::{ClickEvent, KeyEvent};
 use crate::template::{
     TemplateContract, TemplateNode, TemplateSlot, TemplateSpec, TemplateSpecRecipe,
 };
-use crate::ui::{ControlState, Ui};
+use crate::ui::Ui;
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget};
 
 /// Selector identity for `ToggleSwitch`.
@@ -84,36 +84,6 @@ impl ToggleSwitch {
         F: FnMut(&mut Ui, CheckedChangedEvent) + 'static,
     {
         self.on_checked_changed = Some(Box::new(handler));
-        self
-    }
-
-    /// Sets whether the toggle participates in focus traversal.
-    /// Default `true`.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the toggle starts enabled. Disabled toggles are removed
-    /// from focus traversal, ignore user activation, and carry `:disabled` for
-    /// styling.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
-    /// Sets the shared construction-time control state.
-    #[must_use]
-    pub fn control_state(mut self, state: ControlState) -> Self {
-        self.element.set_control_state(state);
         self
     }
 }

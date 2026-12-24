@@ -159,26 +159,6 @@ impl SegmentedControl {
         self
     }
 
-    /// Sets whether the control and its generated segment items start enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
-    /// Sets whether the control participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
     /// Registers a selection-changed handler.
     #[must_use]
     pub fn on_selection_changed<F>(mut self, handler: F) -> Self

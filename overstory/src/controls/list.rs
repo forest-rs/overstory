@@ -307,26 +307,6 @@ impl ListBox {
         self
     }
 
-    /// Sets whether the list participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the list starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
     /// Sets the list's selection mode.
     #[must_use]
     pub fn selection_mode(mut self, mode: ListSelectionMode) -> Self {
