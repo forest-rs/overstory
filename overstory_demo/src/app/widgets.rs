@@ -181,10 +181,9 @@ pub(super) fn popup_activation_handler()
             return;
         }
         let popup = ui.open_popup(event.element, Popup::new(), |ui, popup| {
-            ui.with_children(popup, |popup| {
-                popup.add(Text::new("Review queue").font_size(13.0));
-                popup.add(Text::new("3 items pending").font_size(13.0));
-            });
+            let mut popup = ui.children(popup);
+            popup.add(Text::new("Review queue").font_size(13.0));
+            popup.add(Text::new("3 items pending").font_size(13.0));
         });
         open_popup.set(popup);
     }

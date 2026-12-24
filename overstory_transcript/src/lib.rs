@@ -863,9 +863,10 @@ fn append_realized_transcript_row<P>(
             .padding_xy(2.0, 0.0)
             .layout(Layout::column(0.0).fill_width().min_logical_size(0.0, 0.0)),
     );
-    ui.with_children(row, |row| {
-        entry_template.render(row, TranscriptEntryContext::new(index, entry, children));
-    });
+    entry_template.render(
+        &mut ui.children(row),
+        TranscriptEntryContext::new(index, entry, children),
+    );
     row
 }
 

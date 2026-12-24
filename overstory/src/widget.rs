@@ -453,10 +453,9 @@ pub trait AppendSpec {
 /// Append spec with a declared default content slot.
 ///
 /// This is the small common surface for content controls. It lets app code use
-/// [`Ui::content`](crate::Ui::content) or
 /// [`ChildUi::content`](crate::ChildUi::content) without spelling the control's
 /// template slot constant at every call-site, while still preserving the
-/// lower-level named-slot APIs for templates with multiple app-facing slots.
+/// [`Ui::slot`] for templates with multiple app-facing slots.
 pub trait ContentSlotSpec: AppendSpec {
     /// Template slot that receives ordinary authored content for this spec.
     const CONTENT_SLOT: TemplateSlot;

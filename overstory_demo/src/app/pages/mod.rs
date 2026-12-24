@@ -50,26 +50,25 @@ pub(super) fn show_demo_page_themed(
     shell: &Rc<DemoShellState>,
 ) {
     clear_children(ui, stage);
-    ui.with_children(stage, |stage| {
-        stage.view(PageHeader(page));
-        match page {
-            DemoPage::Overview => stage.view(overview::OverviewPage),
-            DemoPage::Controls => stage.view(controls::ControlsPage),
-            DemoPage::Workbench => stage.view(workbench::WorkbenchPage::new(Rc::clone(shell))),
-            DemoPage::Inputs => stage.view(inputs::InputsPage),
-            DemoPage::Disclosure => stage.view(disclosure::DisclosurePage),
-            DemoPage::Systems => stage.view(systems::SystemsPage),
-            DemoPage::Selection => stage.view(selection::SelectionPage),
-            DemoPage::Outline => stage.view(outline::OutlinePage),
-            DemoPage::Layout => stage.view(layout::LayoutPage),
-            DemoPage::Anchoring => stage.view(anchoring::AnchoringPage),
-            DemoPage::BoxModel => stage.view(box_model::BoxModelPage),
-            DemoPage::Transcript => stage.view(transcript::TranscriptPage),
-            DemoPage::Svg => stage.view(svg::SvgPage),
-            DemoPage::Typography => stage.view(typography::TypographyPage),
-            DemoPage::Motion => stage.view(motion::MotionPage),
-        }
-    });
+    let mut stage = ui.children(stage);
+    stage.view(PageHeader(page));
+    match page {
+        DemoPage::Overview => stage.view(overview::OverviewPage),
+        DemoPage::Controls => stage.view(controls::ControlsPage),
+        DemoPage::Workbench => stage.view(workbench::WorkbenchPage::new(Rc::clone(shell))),
+        DemoPage::Inputs => stage.view(inputs::InputsPage),
+        DemoPage::Disclosure => stage.view(disclosure::DisclosurePage),
+        DemoPage::Systems => stage.view(systems::SystemsPage),
+        DemoPage::Selection => stage.view(selection::SelectionPage),
+        DemoPage::Outline => stage.view(outline::OutlinePage),
+        DemoPage::Layout => stage.view(layout::LayoutPage),
+        DemoPage::Anchoring => stage.view(anchoring::AnchoringPage),
+        DemoPage::BoxModel => stage.view(box_model::BoxModelPage),
+        DemoPage::Transcript => stage.view(transcript::TranscriptPage),
+        DemoPage::Svg => stage.view(svg::SvgPage),
+        DemoPage::Typography => stage.view(typography::TypographyPage),
+        DemoPage::Motion => stage.view(motion::MotionPage),
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

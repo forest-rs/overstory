@@ -691,9 +691,13 @@ mod tests {
     fn accordion_section_helper_scopes_children_to_content_slot() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let (accordion, (section, label)) = ui.children(root, Accordion::new(), |accordion| {
-            accordion.section("Routing", |section| section.add(crate::Text::new("Nested")))
-        });
+        let (accordion, (section, label)) =
+            ui.children(root).with_child(Accordion::new(), |accordion| {
+                (
+                    accordion.parent(),
+                    accordion.section("Routing", |section| section.add(crate::Text::new("Nested"))),
+                )
+            });
         let content = accordion_section_content(&ui, section).unwrap();
 
         assert_eq!(ui.get(root).unwrap().children(), &[accordion]);
@@ -706,13 +710,14 @@ mod tests {
     fn single_mode_expands_one_section_at_a_time() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let (_accordion, (first, second)) =
-            ui.children(root, Accordion::new().single(), |accordion| {
-                let (first, _) =
-                    accordion.section_with(AccordionSection::new("One").expanded(true), |_| {});
-                let (second, _) = accordion.section("Two", |_| {});
-                (first, second)
-            });
+        let (first, second) =
+            ui.children(root)
+                .with_child(Accordion::new().single(), |accordion| {
+                    let (first, _) =
+                        accordion.section_with(AccordionSection::new("One").expanded(true), |_| {});
+                    let (second, _) = accordion.section("Two", |_| {});
+                    (first, second)
+                });
 
         assert_eq!(accordion_section_expanded(&ui, first), Some(true));
         assert_eq!(accordion_section_expanded(&ui, second), Some(false));
@@ -731,17 +736,20 @@ mod tests {
         let mut ui = Ui::new();
         let root = ui.root();
         ui.set_layout(root, Layout::column(0.0).logical_size(240.0, 180.0));
-        let (_accordion, (first, second)) =
-            ui.children(root, Accordion::new().single(), |accordion| {
-                let (first, _) =
-                    accordion.section_with(AccordionSection::new("One").expanded(true), |slot| {
-                        slot.add(crate::Text::new("First"));
+        let (first, second) =
+            ui.children(root)
+                .with_child(Accordion::new().single(), |accordion| {
+                    let (first, _) = accordion.section_with(
+                        AccordionSection::new("One").expanded(true),
+                        |slot| {
+                            slot.add(crate::Text::new("First"));
+                        },
+                    );
+                    let (second, _) = accordion.section("Two", |slot| {
+                        slot.add(crate::Text::new("Second"));
                     });
-                let (second, _) = accordion.section("Two", |slot| {
-                    slot.add(crate::Text::new("Second"));
+                    (first, second)
                 });
-                (first, second)
-            });
         let first_content = accordion_section_content(&ui, first).unwrap();
         let second_content = accordion_section_content(&ui, second).unwrap();
 
@@ -761,12 +769,13 @@ mod tests {
     fn single_required_keeps_one_section_open() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let (_accordion, (first, second)) =
-            ui.children(root, Accordion::new().single_required(), |accordion| {
-                let (first, _) = accordion.section("One", |_| {});
-                let (second, _) = accordion.section("Two", |_| {});
-                (first, second)
-            });
+        let (first, second) =
+            ui.children(root)
+                .with_child(Accordion::new().single_required(), |accordion| {
+                    let (first, _) = accordion.section("One", |_| {});
+                    let (second, _) = accordion.section("Two", |_| {});
+                    (first, second)
+                });
 
         assert_eq!(accordion_section_expanded(&ui, first), Some(true));
         assert_eq!(accordion_section_expanded(&ui, second), Some(false));
@@ -783,11 +792,12 @@ mod tests {
     fn single_required_direct_collapse_repairs_is_expanded_property() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let (_accordion, section) =
-            ui.children(root, Accordion::new().single_required(), |accordion| {
-                let (section, _) = accordion.section("One", |_| {});
-                section
-            });
+        let section =
+            ui.children(root)
+                .with_child(Accordion::new().single_required(), |accordion| {
+                    let (section, _) = accordion.section("One", |_| {});
+                    section
+                });
         ui.compute_layout(Size::new(240.0, 120.0));
 
         ui.set_local(section, ui.properties().is_expanded, false);
@@ -812,12 +822,13 @@ mod tests {
     fn multiple_mode_allows_independent_sections() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let (_accordion, (first, second)) =
-            ui.children(root, Accordion::new().multiple(), |accordion| {
-                let (first, _) = accordion.section("One", |_| {});
-                let (second, _) = accordion.section("Two", |_| {});
-                (first, second)
-            });
+        let (first, second) =
+            ui.children(root)
+                .with_child(Accordion::new().multiple(), |accordion| {
+                    let (first, _) = accordion.section("One", |_| {});
+                    let (second, _) = accordion.section("Two", |_| {});
+                    (first, second)
+                });
 
         assert!(set_accordion_section_expanded(&mut ui, first, true));
         assert!(set_accordion_section_expanded(&mut ui, second, true));
@@ -831,7 +842,7 @@ mod tests {
         let observed_for_handler = Rc::clone(&observed);
         let mut ui = Ui::new();
         let root = ui.root();
-        let (_accordion, section) = ui.children(root, Accordion::new(), |accordion| {
+        let section = ui.children(root).with_child(Accordion::new(), |accordion| {
             let (section, _) = accordion.section_with(
                 AccordionSection::new("One").on_expanded_changed(move |_ui, event| {
                     observed_for_handler.set(Some((event.section, event.expanded)));
@@ -852,7 +863,7 @@ mod tests {
     fn accordion_section_accessibility_exposes_disclosure_state_and_actions() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let (_accordion, section) = ui.children(root, Accordion::new(), |accordion| {
+        let section = ui.children(root).with_child(Accordion::new(), |accordion| {
             let (section, _) = accordion.section("One", |_| {});
             section
         });
@@ -875,7 +886,7 @@ mod tests {
     fn accordion_section_accessibility_exposes_expanded_content_slot() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let (_accordion, (section, details)) = ui.children(root, Accordion::new(), |accordion| {
+        let (section, details) = ui.children(root).with_child(Accordion::new(), |accordion| {
             accordion.section_with(AccordionSection::new("One").expanded(true), |section| {
                 section.add(crate::Text::new("Details"))
             })

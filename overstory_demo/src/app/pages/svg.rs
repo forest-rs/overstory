@@ -284,7 +284,7 @@ fn append_svg_inspector_to(parent: &mut ChildUi<'_>, viewer: &SvgViewer) -> SvgI
 
 #[cfg(test)]
 fn append_svg_inspector(ui: &mut Ui, parent: ElementId, viewer: &SvgViewer) -> SvgInspector {
-    ui.with_children(parent, |parent| append_svg_inspector_to(parent, viewer))
+    append_svg_inspector_to(&mut ui.children(parent), viewer)
 }
 
 fn update_svg_inspector(

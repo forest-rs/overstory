@@ -224,8 +224,7 @@ fn button_activation_runs_for_retained_content_presenter_child() {
     let root = ui.root();
     let count = Rc::new(Cell::new(0));
     let count_for_handler = Rc::clone(&count);
-    let (button, retained_label) = ui.content(
-        root,
+    let (button, retained_label) = ui.children(root).content(
         Button::new("Run").on_activate(move |_ui, event| {
             assert_eq!(event.source, crate::ActivationSource::Pointer);
             count_for_handler.set(count_for_handler.get() + 1);

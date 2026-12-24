@@ -443,16 +443,15 @@ fn anchor_popup_handler(
                 .offset(0.0, 8.0)
                 .padding(12.0, 10.0),
             |ui, popup| {
-                ui.with_children(popup, |popup| {
-                    popup.add(control_label(title));
-                    popup.add(caption(placement_description(placement)));
-                    popup.add(
-                        Panel::new()
-                            .layout(Layout::new().logical_size(172.0, 8.0))
-                            .background(solid(0x9d, 0xf8, 0xb0, 0xcc))
-                            .corner_radius(4.0),
-                    );
-                });
+                let mut popup = ui.children(popup);
+                popup.add(control_label(title));
+                popup.add(caption(placement_description(placement)));
+                popup.add(
+                    Panel::new()
+                        .layout(Layout::new().logical_size(172.0, 8.0))
+                        .background(solid(0x9d, 0xf8, 0xb0, 0xcc))
+                        .corner_radius(4.0),
+                );
             },
         );
         if let Some(popup) = popup {

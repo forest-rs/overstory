@@ -122,8 +122,7 @@ impl EmptyStateTokens {
 /// let mut ui = Ui::with_text_resources(&TextResources::empty());
 /// install_default_styles(&mut ui);
 /// let root = ui.root();
-/// ui.with_child(
-///     root,
+/// ui.children(root).with_child(
 ///     EmptyState::new("No deployments")
 ///         .description("Create a deployment to see its status here."),
 ///     |empty| {
@@ -430,14 +429,14 @@ impl EmptyStateChildUiExt for ChildUi<'_> {
         if let Some(emblem) = emblem {
             self.ui_mut().remove(emblem);
         }
-        self.ui_mut().with_children(host, f)
+        f(&mut self.ui_mut().children(host))
     }
 
     fn actions<R>(&mut self, f: impl FnOnce(&mut ChildUi<'_>) -> R) -> R {
         let state = self.parent();
         let host = empty_state_region(self.ui(), state, EmptyStateRegion::Actions)
             .expect("EmptyStateChildUiExt requires an EmptyState parent");
-        self.ui_mut().with_children(host, f)
+        f(&mut self.ui_mut().children(host))
     }
 }
 
@@ -452,8 +451,7 @@ mod tests {
     fn retained_regions_support_queries_mutation_and_actions() {
         let mut ui = test_ui();
         let root = ui.root();
-        let state = ui.with_child(
-            root,
+        let state = ui.children(root).with_child(
             EmptyState::new("No deployments").description("Create one to get started."),
             |empty| {
                 empty.actions(|actions| {
@@ -509,9 +507,9 @@ mod tests {
         let mut ui = test_ui();
         let outer = ui.append(ui.root(), EmptyState::new("Outer"));
         let actions = empty_state_region(&ui, outer, EmptyStateRegion::Actions).unwrap();
-        let inner = ui.with_children(outer, |empty| {
-            empty.illustration(|content| content.add(EmptyState::new("Inner")))
-        });
+        let inner = ui
+            .children(outer)
+            .illustration(|content| content.add(EmptyState::new("Inner")));
 
         assert!(set_empty_state_title(&mut ui, outer, "Updated"));
         assert_eq!(empty_state_title(&ui, inner).as_deref(), Some("Inner"));
@@ -525,12 +523,14 @@ mod tests {
     fn custom_illustration_replaces_only_the_default_emblem() {
         let mut ui = test_ui();
         let root = ui.root();
-        let state = ui.with_child(root, EmptyState::new("No matches"), |empty| {
-            empty.illustration(|illustration| {
-                illustration.add(Text::new("Custom illustration"));
+        let state = ui
+            .children(root)
+            .with_child(EmptyState::new("No matches"), |empty| {
+                empty.illustration(|illustration| {
+                    illustration.add(Text::new("Custom illustration"));
+                });
+                empty.parent()
             });
-            empty.parent()
-        });
         let tokens = ui.style_tokens::<EmptyStateStyleTokens>();
         let illustration = empty_state_region(&ui, state, EmptyStateRegion::Illustration)
             .expect("illustration should be retained");
@@ -560,8 +560,7 @@ mod tests {
     fn accessibility_hides_default_emblem_but_keeps_copy_and_actions() {
         let mut ui = test_ui();
         let root = ui.root();
-        ui.with_child(
-            root,
+        ui.children(root).with_child(
             EmptyState::new("No deployments").description("Create one to get started."),
             |empty| {
                 empty.actions(|actions| {

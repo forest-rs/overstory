@@ -81,7 +81,8 @@ fn build_ui() -> Ui {
     ui.add_class(root, class::ROOT);
     ui.set_layout(root, Layout::column(16.0).percent_size(1.0, 1.0));
 
-    ui.with_children(root, |root| {
+    {
+        let mut root = ui.children(root);
         // --- Switch bar ---------------------------------------------------
         root.with_child(
             Panel::row(12.0)
@@ -162,7 +163,7 @@ fn build_ui() -> Ui {
                 card.add(TextInput::new().placeholder("Type here").fill_width());
             },
         );
-    });
+    }
 
     ui
 }

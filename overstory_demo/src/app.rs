@@ -354,7 +354,8 @@ pub fn build_ui() -> Ui {
     );
     ui.set_box_padding(root, Edges::all(ROOT_PADDING));
 
-    let (nav_chrome, nav_rows, stage) = ui.with_children(root, |root| {
+    let (nav_chrome, nav_rows, stage) = {
+        let mut root = ui.children(root);
         let (nav_chrome, nav_rows) = root.with_child(
             Panel::column(18.0)
                 .class(CLASS_DEMO_NAV)
@@ -387,7 +388,7 @@ pub fn build_ui() -> Ui {
             ),
         );
         (nav_chrome, nav_rows, stage)
-    });
+    };
 
     wire_nav_rows(&mut ui, &nav_rows, stage, Rc::clone(&shell));
     wire_theme_toggle(&mut ui, nav_chrome, Rc::clone(&shell));

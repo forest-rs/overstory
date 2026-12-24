@@ -8,10 +8,8 @@
 //!   owns disclosure state, focus, accessibility, and keyboard/pointer
 //!   activation; the template owns header, disclosure, label, and content
 //!   slots.
-//! - Use [`crate::Ui::content`] / [`crate::ChildUi::content`] as the typed
-//!   authoring surface for the primary content slot. Keep
-//!   [`crate::Ui::children_in_slot`] / [`crate::ChildUi::children_in_slot`] as
-//!   the named-slot escape hatch for controls with multiple app-facing slots.
+//! - Use [`crate::ChildUi::content`] for the primary content slot and
+//!   [`crate::Ui::slot`] to find named slots in a custom template.
 //! - Grow toward animation, retained content transitions, and richer header
 //!   templates once content controls have a more complete authoring story.
 
@@ -383,9 +381,11 @@ mod tests {
         let mut ui = Ui::new();
         let root = ui.root();
         ui.set_layout(root, crate::Layout::column(0.0).logical_size(240.0, 140.0));
-        let (expander, _) = ui.content(root, Expander::new("Advanced"), |content| {
-            content.add(crate::Text::new("Details"));
-        });
+        let (expander, _) = ui
+            .children(root)
+            .content(Expander::new("Advanced"), |content| {
+                content.add(crate::Text::new("Details"));
+            });
         let content = expander_content(&ui, expander).unwrap();
 
         ui.compute_layout(Size::new(240.0, 140.0));
@@ -401,9 +401,11 @@ mod tests {
         let mut ui = Ui::new();
         let root = ui.root();
         ui.set_layout(root, crate::Layout::column(0.0).logical_size(240.0, 140.0));
-        let (expander, _) = ui.content(root, Expander::new("Advanced"), |content| {
-            content.add(crate::Text::new("Details"));
-        });
+        let (expander, _) = ui
+            .children(root)
+            .content(Expander::new("Advanced"), |content| {
+                content.add(crate::Text::new("Details"));
+            });
         let content = expander_content(&ui, expander).unwrap();
 
         ui.compute_layout(Size::new(240.0, 140.0));
@@ -478,8 +480,9 @@ mod tests {
     fn expander_accessibility_exposes_expanded_content_slot() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let (expander, details) =
-            ui.content(root, Expander::new("Advanced").expanded(true), |content| {
+        let (expander, details) = ui
+            .children(root)
+            .content(Expander::new("Advanced").expanded(true), |content| {
                 content.add(crate::Text::new("Details"))
             });
         let details = details.expect("expander template should expose content slot");
