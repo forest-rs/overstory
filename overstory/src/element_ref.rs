@@ -17,7 +17,7 @@ use core::marker::PhantomData;
 use understory_property::Property;
 
 use crate::element::{Element, ElementId};
-use crate::ui::Ui;
+use crate::ui::{Ui, UiId};
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec};
 
 /// Typed handle to an element appended into a [`Ui`].
@@ -27,7 +27,7 @@ use crate::widget::{AppendSpec, ElementConfig, ElementSpec};
 /// exact builder type. Use [`ElementRefSpecExt::reference`] on a spec to attach
 /// the ref during insertion.
 pub struct ElementRef<T = Element> {
-    id: Rc<Cell<Option<ElementId>>>,
+    id: Rc<Cell<Option<(UiId, ElementId)>>>,
     marker: PhantomData<fn() -> T>,
 }
 
@@ -47,15 +47,14 @@ impl<T> ElementRef<T> {
     /// [`Self::resolve`] when interacting with a [`Ui`].
     #[must_use]
     pub fn current_id(&self) -> Option<ElementId> {
-        self.id.get()
+        self.id.get().map(|(_, id)| id)
     }
 
-    /// Resolves this ref against `ui`, returning `None` for stale or unattached
-    /// refs.
+    /// Returns `None` if unattached, removed, or attached to another [`Ui`].
     #[must_use]
     pub fn resolve(&self, ui: &Ui) -> Option<ElementId> {
-        let id = self.current_id()?;
-        ui.get(id).map(|_| id)
+        let (owner, id) = self.id.get()?;
+        (owner == ui.id && ui.get(id).is_some()).then_some(id)
     }
 
     /// Returns whether this ref currently resolves to a live element in `ui`.
@@ -93,8 +92,8 @@ impl<T> ElementRef<T> {
         ui.clear_local(id, property)
     }
 
-    pub(crate) fn assign(&self, id: ElementId) {
-        self.id.set(Some(id));
+    fn assign(&self, ui: UiId, id: ElementId) {
+        self.id.set(Some((ui, id)));
     }
 }
 
@@ -153,7 +152,7 @@ where
 {
     fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
         let id = self.spec.append_to(ui, parent);
-        self.element_ref.assign(id);
+        self.element_ref.assign(ui.id, id);
         id
     }
 }

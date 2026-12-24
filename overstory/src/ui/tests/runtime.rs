@@ -614,6 +614,81 @@ fn two_way_binding_writes_control_changes_back_to_local_state() {
 }
 
 #[test]
+fn local_state_rejects_another_ui_with_the_same_slot() {
+    let mut first = Ui::new();
+    let mut second = Ui::new();
+    let a = first.local_state(1_u32);
+    let b = second.local_state(2_u32);
+    assert_eq!(a.id().index(), b.id().index());
+    assert_eq!(a.get(&second), None);
+    assert!(!a.set(&mut second, 3));
+    assert!(!a.update(&mut second, |_| panic!("foreign update ran")));
+    assert_eq!(a.get(&first), Some(1));
+    assert_eq!(b.get(&second), Some(2));
+    assert_ne!(a.id(), b.id());
+}
+
+#[test]
+fn external_source_rejects_another_ui_with_the_same_slot() {
+    let mut first = Ui::new();
+    let mut second = Ui::new();
+    let a = first.external_source(|| 1_u32);
+    let b = second.external_source(|| 2_u32);
+    let target = second.local_state(0_u32);
+    second.bind(b.endpoint(), target.endpoint()).unwrap();
+    second.flush_bindings();
+    assert_eq!(a.id().index(), b.id().index());
+    assert!(!a.notify_changed(&mut second));
+    assert_eq!(second.flush_bindings().forward().evaluated_bindings(), 0);
+    assert_ne!(a.id(), b.id());
+}
+
+#[test]
+fn binding_registration_rejects_another_ui_before_connecting_endpoints() {
+    let mut first = Ui::new();
+    let mut second = Ui::new();
+    let foreign = first.local_state(1_u32);
+    let external = first.external_source(|| 2_u32);
+    let local = second.local_state(3_u32);
+    let target = second.local_state(4_u32);
+    use crate::binding::BindError::ForeignOwner;
+    assert_eq!(
+        second.bind(foreign.endpoint(), target.endpoint()),
+        Err(ForeignOwner(foreign.endpoint().owner()))
+    );
+    assert_eq!(
+        second.bind_map(external.endpoint(), target.endpoint(), |n| *n),
+        Err(ForeignOwner(external.endpoint().owner()))
+    );
+    assert_eq!(
+        second.bind_two_way(target.endpoint(), foreign.endpoint()),
+        Err(ForeignOwner(foreign.endpoint().owner()))
+    );
+    assert_eq!(
+        second.bind_two_way_map(foreign.endpoint(), target.endpoint(), |n| *n, |n| Some(*n)),
+        Err(ForeignOwner(foreign.endpoint().owner()))
+    );
+    second.bind(local.endpoint(), target.endpoint()).unwrap();
+    second.flush_bindings();
+    assert_eq!(target.get(&second), Some(3));
+    assert_eq!(foreign.get(&first), Some(1));
+}
+
+#[test]
+#[should_panic(expected = "binding source must belong to the UI receiving the control")]
+fn appending_a_bound_control_rejects_another_ui() {
+    use crate::{BindingSpecExt, Text};
+
+    let mut first = Ui::new();
+    let mut second = Ui::new();
+    let value = first.local_state(String::from("A"));
+    second.append(
+        second.root(),
+        Text::new("").bind_property(second.properties().text, value.binding()),
+    );
+}
+
+#[test]
 fn local_state_update_skips_unchanged_values() {
     let mut ui = Ui::new();
     let count = ui.local_state(7_u32);

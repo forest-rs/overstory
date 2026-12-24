@@ -341,6 +341,29 @@ fn element_ref_records_inserted_element_and_ignores_stale_ids() {
 }
 
 #[test]
+fn element_ref_rejects_another_ui_with_the_same_slot() {
+    let mut first = Ui::new();
+    let mut second = Ui::new();
+    let label = ElementRef::<crate::Text>::new();
+    let a = first.append(first.root(), crate::Text::new("A").reference(label.clone()));
+    let b = second.append(second.root(), crate::Text::new("B"));
+    assert_eq!(a.slot(), b.slot());
+    assert_eq!(label.resolve(&second), None);
+    let text = second.properties().text;
+    label.set_local(&mut second, text, String::from("Wrong"));
+    assert!(!label.clear_local(&mut second, text));
+    assert_eq!(second.resolved_value(b, text).as_deref(), Some("B"));
+    let moved = first;
+    assert_eq!(label.resolve(&moved), Some(a));
+    let c = second.append(
+        second.root(),
+        crate::Text::new("C").reference(label.clone()),
+    );
+    assert_eq!(label.resolve(&moved), None);
+    assert_eq!(label.resolve(&second), Some(c));
+}
+
+#[test]
 fn element_ref_can_write_properties_without_raw_element_id() {
     let mut ui = Ui::new();
     let root = ui.root();

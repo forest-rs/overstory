@@ -5,7 +5,7 @@
 
 use alloc::boxed::Box;
 
-use crate::binding::BindingOwner;
+use crate::binding::{BindError, BindingOwner};
 use crate::controls::text::TextWidget;
 use crate::element::ElementId;
 use crate::layouts::{
@@ -17,7 +17,7 @@ use crate::style_class::StyleClass;
 use crate::ui::Ui;
 use crate::widget::Widget;
 use understory_property::{DependencyObjectExt, Property};
-use understory_property_binding::{BindingError, BindingId, PropertyEndpoint};
+use understory_property_binding::{BindingId, PropertyEndpoint};
 use understory_style::PartTag;
 
 use super::{TemplateChild, TemplateId, TemplateInstance, TemplateItemKey, TemplateSlot};
@@ -281,7 +281,7 @@ impl<'a> TemplateContext<'a> {
         &mut self,
         source: PropertyEndpoint<BindingOwner, T>,
         target: PropertyEndpoint<BindingOwner, T>,
-    ) -> Result<BindingId, BindingError<BindingOwner>>
+    ) -> Result<BindingId, BindError>
     where
         T: Clone + 'static,
     {
@@ -296,7 +296,7 @@ impl<'a> TemplateContext<'a> {
         owner_property: Property<T>,
         part: ElementId,
         part_property: Property<T>,
-    ) -> Result<BindingId, BindingError<BindingOwner>>
+    ) -> Result<BindingId, BindError>
     where
         T: Clone + 'static,
     {

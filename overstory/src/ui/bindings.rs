@@ -10,11 +10,11 @@ use understory_property::{
     DependencyObject, DependencyObjectExt, ErasedValue, LocalValueSource, Property, PropertyId,
 };
 use understory_property_binding::{
-    BindingError, BindingHost, BindingId, BindingWrite, EndpointKey, PropertyEndpoint,
-    TwoWayBindingId, TwoWayDrainError, TwoWayReport,
+    BindingHost, BindingId, BindingWrite, EndpointKey, PropertyEndpoint, TwoWayBindingId,
+    TwoWayDrainError, TwoWayReport,
 };
 
-use crate::binding::{BindingOwner, ExternalSource, LocalState};
+use crate::binding::{BindError, BindingOwner, ExternalSource, LocalState};
 use crate::element::ElementId;
 
 use super::Ui;
@@ -291,8 +291,9 @@ impl Ui {
     where
         T: Clone + 'static,
     {
-        self.binding_graph()
-            .mark_endpoint_changed(source.endpoint().key())
+        let endpoint = source.endpoint();
+        endpoint.owner().validate(self.id).is_ok()
+            && self.binding_graph().mark_endpoint_changed(endpoint.key())
     }
 
     /// Returns a typed binding endpoint for `property` on `id`.
@@ -312,8 +313,8 @@ impl Ui {
 
     /// Registers a template-precedence one-way binding from `source` to
     /// `target`. Both endpoints' value types must match. Returns the new
-    /// [`BindingId`] or a [`BindingError`] if the registration would self-loop
-    /// or introduce a cycle.
+    /// [`BindingId`] or a [`BindError`] for a foreign state handle,
+    /// a self-loop, an occupied target or a cycle.
     ///
     /// Target writes use [`LocalValueSource::TemplateBinding`]. This is the
     /// low-level path used by control templates. App-facing append-spec
@@ -328,10 +329,12 @@ impl Ui {
         &mut self,
         source: PropertyEndpoint<BindingOwner, T>,
         target: PropertyEndpoint<BindingOwner, T>,
-    ) -> Result<BindingId, BindingError<BindingOwner>>
+    ) -> Result<BindingId, BindError>
     where
         T: Clone + 'static,
     {
+        source.owner().validate(self.id)?;
+        target.owner().validate(self.id)?;
         let binding =
             self.binding_graph()
                 .bind(source, target, LocalValueSource::TemplateBinding)?;
@@ -350,7 +353,7 @@ impl Ui {
         source: PropertyEndpoint<BindingOwner, S>,
         target: PropertyEndpoint<BindingOwner, T>,
         map: F,
-    ) -> Result<BindingId, BindingError<BindingOwner>>
+    ) -> Result<BindingId, BindError>
     where
         S: Clone + 'static,
         T: Clone + 'static,
@@ -368,10 +371,12 @@ impl Ui {
         &mut self,
         source: PropertyEndpoint<BindingOwner, T>,
         target: PropertyEndpoint<BindingOwner, T>,
-    ) -> Result<TwoWayBindingId, BindingError<BindingOwner>>
+    ) -> Result<TwoWayBindingId, BindError>
     where
         T: Clone + 'static,
     {
+        source.owner().validate(self.id)?;
+        target.owner().validate(self.id)?;
         let binding = self.binding_graph().bind_two_way(
             source,
             target,
@@ -397,13 +402,15 @@ impl Ui {
         target: PropertyEndpoint<BindingOwner, T>,
         forward: F,
         reverse: R,
-    ) -> Result<TwoWayBindingId, BindingError<BindingOwner>>
+    ) -> Result<TwoWayBindingId, BindError>
     where
         S: Clone + 'static,
         T: Clone + 'static,
         F: Fn(&S) -> T + 'static,
         R: Fn(&T) -> Option<S> + 'static,
     {
+        source.owner().validate(self.id)?;
+        target.owner().validate(self.id)?;
         let binding = self.binding_graph().try_bind_two_way_map(
             source,
             target,
@@ -426,12 +433,14 @@ impl Ui {
         target: PropertyEndpoint<BindingOwner, T>,
         map: F,
         write_source: LocalValueSource,
-    ) -> Result<BindingId, BindingError<BindingOwner>>
+    ) -> Result<BindingId, BindError>
     where
         S: Clone + 'static,
         T: Clone + 'static,
         F: Fn(&S) -> T + 'static,
     {
+        source.owner().validate(self.id)?;
+        target.owner().validate(self.id)?;
         let binding = self
             .binding_graph()
             .bind_map(source, target, write_source, map)?;

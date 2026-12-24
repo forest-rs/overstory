@@ -29,6 +29,7 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::cell::RefCell;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use invalidation::{ChannelSet, InvalidationTracker};
 use understory_property::{LocalValueSource, PropertyId, PropertyRegistry};
@@ -93,6 +94,25 @@ use transition_planner::{MotionPolicy, PresentationTransitionPlan};
 #[cfg(test)]
 mod tests;
 
+/// Process-local identity for handles that can outlive or move with their UI.
+/// A token is issued once per tree. Refuse to wrap and alias an old handle.
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+pub(crate) struct UiId(usize);
+
+impl UiId {
+    fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        #[allow(
+            deprecated,
+            reason = "AtomicUsize::try_update is unstable on Rust 1.92"
+        )]
+        let id = NEXT
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
+            .expect("exhausted UI identities");
+        Self(id)
+    }
+}
+
 /// Public facade for an Overstory UI instance.
 ///
 /// `Ui` keeps the app-facing API concentrated in one object while delegating
@@ -102,6 +122,7 @@ mod tests;
 /// for raw routed input such as custom gestures, capture-phase observation, or
 /// handled-event diagnostics.
 pub struct Ui {
+    pub(crate) id: UiId,
     /// Retained element tree and per-element widget/property storage.
     elements: ElementStore,
     /// Property metadata registry used for typed property storage and
@@ -327,7 +348,9 @@ impl Ui {
         let elements = ElementStore::new(Box::new(RootWidget));
         let root = elements.root();
 
+        let id = UiId::new();
         let mut me = Self {
+            id,
             elements,
             registry,
             properties,
@@ -341,7 +364,7 @@ impl Ui {
             text: RefCell::new(text_engine),
             bindings: Some(BindingGraph::new(BINDING)),
             binding_effects: Vec::new(),
-            binding_sources: BindingSourceRuntime::new(),
+            binding_sources: BindingSourceRuntime::new(id),
             events: EventRuntime::new(),
             focus: FocusRuntime::new(),
             interaction_exit_roots: Vec::new(),
