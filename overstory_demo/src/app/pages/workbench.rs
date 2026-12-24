@@ -189,7 +189,7 @@ fn build_inspector(row: &mut ChildUi<'_>, subject: ElementId, shell: Rc<DemoShel
                             section(inspector, "CONTENT", |content| {
                                 content.add(
                                     SegmentedControl::new()
-                                        .options([
+                                        .items([
                                             ChoiceOption::new("Deploy"),
                                             ChoiceOption::new("Save changes"),
                                             ChoiceOption::new("Continue"),
@@ -209,7 +209,7 @@ fn build_inspector(row: &mut ChildUi<'_>, subject: ElementId, shell: Rc<DemoShel
                             section(inspector, "TEMPLATE", |template| {
                                 template.add(
                                     SegmentedControl::new()
-                                        .options([
+                                        .items([
                                             ChoiceOption::new("Default"),
                                             ChoiceOption::new("Framed"),
                                         ])
@@ -255,7 +255,7 @@ fn build_inspector(row: &mut ChildUi<'_>, subject: ElementId, shell: Rc<DemoShel
                                 let shell_for_accent = Rc::clone(&shell);
                                 accent.add(
                                     SegmentedControl::new()
-                                        .options(
+                                        .items(
                                             DemoAccent::ALL.map(|a| ChoiceOption::new(a.label())),
                                         )
                                         .selected_index(initial)

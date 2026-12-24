@@ -208,38 +208,22 @@ impl RadioGroup {
         }
     }
 
-    /// Replaces the group's options.
+    /// Replaces all items with labels or [`ChoiceOption`] values.
     #[must_use]
-    pub fn options<I, O>(mut self, options: I) -> Self
+    pub fn items<I, O>(mut self, items: I) -> Self
     where
         I: IntoIterator<Item = O>,
         O: Into<ChoiceOption>,
     {
-        self.options = collect_options(options);
+        self.options = collect_options(items);
         self
     }
 
-    /// Replaces the group's item labels.
+    /// Appends a label or [`ChoiceOption`] to the existing items.
     #[must_use]
-    pub fn items<I, O>(self, items: I) -> Self
-    where
-        I: IntoIterator<Item = O>,
-        O: Into<ChoiceOption>,
-    {
-        self.options(items)
-    }
-
-    /// Appends one option.
-    #[must_use]
-    pub fn option(mut self, option: impl Into<ChoiceOption>) -> Self {
-        self.options.push(option.into());
+    pub fn item(mut self, item: impl Into<ChoiceOption>) -> Self {
+        self.options.push(item.into());
         self
-    }
-
-    /// Appends one item label.
-    #[must_use]
-    pub fn item(self, item: impl Into<ChoiceOption>) -> Self {
-        self.option(item)
     }
 
     /// Sets the initially selected item index.
@@ -838,7 +822,7 @@ mod tests {
         let group = ui.append(
             root,
             RadioGroup::new()
-                .options([
+                .items([
                     ChoiceOption::new("Draft"),
                     ChoiceOption::new("Review").disabled(),
                     ChoiceOption::new("Ready"),
