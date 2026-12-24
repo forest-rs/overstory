@@ -603,7 +603,7 @@ mod tests {
         let filters = ui.append(
             root,
             FilterChipGroup::new("Filter by area")
-                .option(FilterChipOption::new("backend", "Backend").selected(true)),
+                .item(FilterChipOption::new("backend", "Backend").selected(true)),
         );
         let backend = filter_chip(&ui, filters, "backend").expect("filter chip should be retained");
         let mark = ui

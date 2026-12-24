@@ -117,6 +117,12 @@ impl FilterChipOption {
     }
 }
 
+impl<K: Into<String>, L: Into<String>> From<(K, L)> for FilterChipOption {
+    fn from((key, label): (K, L)) -> Self {
+        Self::new(key, label)
+    }
+}
+
 /// Event delivered after user interaction changes a group's selection.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FilterChipSelectionChangedEvent {
@@ -188,8 +194,8 @@ type FilterChipSelectionChangedHandler =
 /// let filters = ui.append(
 ///     root,
 ///     FilterChipGroup::new("Filter by area")
-///         .option(FilterChipOption::new("backend", "Backend").selected(true))
-///         .chip("ui", "UI"),
+///         .item(FilterChipOption::new("backend", "Backend").selected(true))
+///         .item(("ui", "UI")),
 /// );
 /// assert_eq!(filter_chip_selected_keys(&ui, filters).unwrap(), ["backend"]);
 /// ```
@@ -231,24 +237,21 @@ impl FilterChipGroup {
         }
     }
 
-    /// Appends an initially unselected, enabled option.
+    /// Replaces the group's options with key/label pairs or [`FilterChipOption`]s.
     #[must_use]
-    pub fn chip(mut self, key: impl Into<String>, label: impl Into<String>) -> Self {
-        self.options.push(FilterChipOption::new(key, label));
+    pub fn items<I, O>(mut self, items: I) -> Self
+    where
+        I: IntoIterator<Item = O>,
+        O: Into<FilterChipOption>,
+    {
+        self.options = items.into_iter().map(Into::into).collect();
         self
     }
 
-    /// Appends `option`.
+    /// Appends one key/label pair or [`FilterChipOption`].
     #[must_use]
-    pub fn option(mut self, option: FilterChipOption) -> Self {
-        self.options.push(option);
-        self
-    }
-
-    /// Appends options in iterator order.
-    #[must_use]
-    pub fn options(mut self, options: impl IntoIterator<Item = FilterChipOption>) -> Self {
-        self.options.extend(options);
+    pub fn item(mut self, item: impl Into<FilterChipOption>) -> Self {
+        self.options.push(item.into());
         self
     }
 
@@ -278,19 +281,6 @@ impl FilterChipGroup {
     {
         self.on_selection_changed = Some(Box::new(handler));
         self
-    }
-
-    /// Sets whether the whole group starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
     }
 }
 
@@ -570,6 +560,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn items_replace_and_item_appends_filter_options() {
+        let mut ui = test_ui();
+        let root = ui.root();
+        let group = ui.append(
+            root,
+            FilterChipGroup::new("Filter")
+                .item(("old", "Old"))
+                .items([("ui", "UI"), ("docs", "Docs")])
+                .item(FilterChipOption::new("api", "API").selected(true)),
+        );
+        assert!(filter_chip(&ui, group, "old").is_none());
+        assert!(filter_chip(&ui, group, "ui").is_some());
+        assert!(filter_chip(&ui, group, "docs").is_some());
+        assert_eq!(filter_chip_selected_keys(&ui, group).unwrap(), ["api"]);
+    }
+
+    #[test]
     fn interaction_updates_keyed_selection_and_reports_display_order() {
         let observed = Rc::new(RefCell::new(Vec::new()));
         let observed_for_handler = Rc::clone(&observed);
@@ -578,9 +585,9 @@ mod tests {
         let group = ui.append(
             root,
             FilterChipGroup::new("Filter by area")
-                .option(FilterChipOption::new("backend", "Backend").selected(true))
-                .chip("ui", "UI")
-                .chip("docs", "Docs")
+                .item(FilterChipOption::new("backend", "Backend").selected(true))
+                .item(("ui", "UI"))
+                .item(("docs", "Docs"))
                 .on_selection_changed(move |_ui, event| {
                     observed_for_handler.borrow_mut().push(event);
                 }),
@@ -611,8 +618,8 @@ mod tests {
             root,
             FilterChipGroup::new("Required filter")
                 .require_selection()
-                .chip("all", "All")
-                .chip("open", "Open"),
+                .item(("all", "All"))
+                .item(("open", "Open")),
         );
         let all = filter_chip(&ui, group, "all").expect("first chip should exist");
 
@@ -636,8 +643,8 @@ mod tests {
         ui.append(
             root,
             FilterChipGroup::new("Filter by area")
-                .option(FilterChipOption::new("backend", "Backend").selected(true))
-                .chip("ui", "UI"),
+                .item(FilterChipOption::new("backend", "Backend").selected(true))
+                .item(("ui", "UI")),
         );
 
         let update = ui.accesskit_tree_update();
@@ -666,8 +673,8 @@ mod tests {
         ui.append(
             root,
             FilterChipGroup::new("Duplicate filters")
-                .chip("same", "First")
-                .chip("same", "Second"),
+                .item(("same", "First"))
+                .item(("same", "Second")),
         );
     }
 
