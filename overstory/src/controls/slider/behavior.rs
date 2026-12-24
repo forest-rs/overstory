@@ -25,7 +25,7 @@ use super::ids::{
     SLOT_SLIDER_AXIS, SLOT_SLIDER_THUMB, SLOT_SLIDER_TICK, SLOT_SLIDER_TICK_LABEL,
     SLOT_SLIDER_TRACK, THUMB_DIAMETER, TRACK_HEIGHT, TYPE_SLIDER,
 };
-use super::template::format_tick_value;
+use super::template::{RulerLayout, format_tick_value};
 
 /// Per-element widget for `Slider`.
 ///
@@ -33,6 +33,7 @@ use super::template::format_tick_value;
 /// state and keeps the default thumb slot synchronized to the resolved value.
 pub(crate) struct SliderWidget {
     drag: SliderDragState,
+    ruler: Option<RulerLayout>,
     value_changed: SliderValueChangedSlot,
 }
 
@@ -40,6 +41,7 @@ impl SliderWidget {
     pub(super) fn new(value_changed: Option<SliderValueChangedHandler>) -> Self {
         Self {
             drag: SliderDragState::default(),
+            ruler: None,
             value_changed: SliderValueChangedSlot::new(value_changed),
         }
     }
@@ -238,10 +240,15 @@ impl Widget for SliderWidget {
 
     fn arrange(&mut self, ctx: &mut ArrangeContext<'_>) -> ArrangeResult {
         let slider = ctx.id();
-        if sync_slider_thumb_layout(ctx.ui_mut(), slider) {
-            return ArrangeResult::LAYOUT_CHANGED;
+        let mut changed = sync_slider_thumb_layout(ctx.ui_mut(), slider);
+        let ruler = RulerLayout::for_slider(ctx.ui(), slider);
+        if ruler != self.ruler {
+            self.ruler = ruler;
+            if let Some(ruler) = ruler {
+                changed |= ruler.arrange(ctx.ui_mut(), slider);
+            }
         }
-        ArrangeResult::UNCHANGED
+        ArrangeResult::from_layout_changed(changed)
     }
 
     fn handle_accessibility_action(
@@ -395,9 +402,7 @@ pub(super) fn set_value(
         .map_or(min, |element| ui.resolve_value_for(element, value_prop));
     ui.set_local(slider, value_prop, value);
     let settled = slider_value(ui, slider);
-    let left = thumb_left_for_slider(ui, slider, settled, min, max);
-    let (_, _, top) = slider_track_geometry(ui, slider, thumb);
-    let placement = LayoutPlacement::absolute_at(left, top);
+    let placement = thumb_placement(ui, slider, thumb, settled, min, max);
     match motion {
         ThumbMotion::Animate => ui.set_layout_placement(thumb, placement),
         ThumbMotion::Snap => ui.set_layout_placement_without_motion(thumb, placement),
@@ -429,12 +434,12 @@ fn set_value_from_center_position(
     if bounds.width() <= 0.0 {
         return None;
     }
-    let (track, thumb_size, _) = slider_track_geometry(ui, slider, thumb);
+    let (track, thumb_size) = slider_track_geometry(ui, slider, thumb);
     let track_width = (track.width() - thumb_size.width).max(0.);
     if track_width <= f64::EPSILON {
         return None;
     }
-    let usable_origin = bounds.origin().x + track.x0 + thumb_size.width / 2.;
+    let usable_origin = track.x0 + thumb_size.width / 2.;
     let t = mirror_slider_fraction(
         ui,
         slider,
@@ -460,9 +465,7 @@ fn sync_slider_thumb_layout(ui: &mut Ui, slider: ElementId) -> bool {
             ui.resolve_value_for(element, ui.properties().maximum),
         )
     };
-    let left = thumb_left_for_slider(ui, slider, value, min, max);
-    let (_, _, top) = slider_track_geometry(ui, slider, thumb);
-    let placement = LayoutPlacement::absolute_at(left, top);
+    let placement = thumb_placement(ui, slider, thumb, value, min, max);
     if ui.effective_layout_placement(thumb) == placement {
         return false;
     }
@@ -470,14 +473,25 @@ fn sync_slider_thumb_layout(ui: &mut Ui, slider: ElementId) -> bool {
     true
 }
 
-fn thumb_left_for_slider(ui: &Ui, slider: ElementId, value: f64, min: f64, max: f64) -> f64 {
+fn thumb_placement(
+    ui: &Ui,
+    slider: ElementId,
+    thumb: ElementId,
+    value: f64,
+    min: f64,
+    max: f64,
+) -> LayoutPlacement {
     let fraction = ScalarRange::new(min, max).fraction(value);
-    let thumb = ui
-        .slot(slider, SLOT_SLIDER_THUMB)
-        .expect("slider has a thumb");
-    let (track, thumb_size, _) = slider_track_geometry(ui, slider, thumb);
-    track.x0
-        + mirror_slider_fraction(ui, slider, fraction) * (track.width() - thumb_size.width).max(0.)
+    let (track, thumb_size) = slider_track_geometry(ui, slider, thumb);
+    // Templates can put the thumb in an inset container, so express its
+    // placement relative to its actual parent.
+    let parent = ui.get(thumb).and_then(Element::parent).unwrap_or(slider);
+    let track = track - ui.effective_bounds(parent).origin().to_vec2();
+    let travel = (track.width() - thumb_size.width).max(0.);
+    LayoutPlacement::absolute_at(
+        track.x0 + mirror_slider_fraction(ui, slider, fraction) * travel,
+        track.center().y - thumb_size.height * 0.5,
+    )
 }
 
 // Track and thumb dimensions belong to the selected template. Use defaults
@@ -487,30 +501,27 @@ fn slider_track_geometry(
     ui: &Ui,
     slider: ElementId,
     thumb: ElementId,
-) -> (kurbo::Rect, kurbo::Size, f64) {
-    let owner = ui.effective_bounds(slider);
+) -> (kurbo::Rect, kurbo::Size) {
     let track = ui
         .slot(slider, SLOT_SLIDER_TRACK)
         .map(|id| ui.effective_bounds(id))
         .filter(|rect| rect.width() > 0. && rect.height() > 0.)
-        .map(|rect| rect - owner.origin().to_vec2())
-        .unwrap_or(kurbo::Rect::new(
-            0.,
-            (SLIDER_HEIGHT - TRACK_HEIGHT) * 0.5,
-            SLIDER_WIDTH,
-            (SLIDER_HEIGHT + TRACK_HEIGHT) * 0.5,
-        ));
+        .unwrap_or_else(|| {
+            let owner = ui.effective_bounds(slider);
+            kurbo::Rect::new(
+                0.,
+                (SLIDER_HEIGHT - TRACK_HEIGHT) * 0.5,
+                SLIDER_WIDTH,
+                (SLIDER_HEIGHT + TRACK_HEIGHT) * 0.5,
+            ) + owner.origin().to_vec2()
+        });
     let thumb_size = ui.effective_bounds(thumb).size();
     let thumb_size = if thumb_size.width > 0. && thumb_size.height > 0. {
         thumb_size
     } else {
         kurbo::Size::new(THUMB_DIAMETER, THUMB_DIAMETER)
     };
-    (
-        track,
-        thumb_size,
-        track.center().y - thumb_size.height * 0.5,
-    )
+    (track, thumb_size)
 }
 
 fn mirror_slider_fraction(ui: &Ui, slider: ElementId, fraction: f64) -> f64 {

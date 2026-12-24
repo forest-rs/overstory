@@ -33,7 +33,6 @@ use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec}
 use behavior::{SliderWidget, ThumbMotion, set_value};
 use events::SliderValueChangedHandler;
 use ids::{SLIDER_HEIGHT, SLIDER_WIDTH};
-use template::sync_slider_tick_labels;
 
 pub use behavior::set_slider_value;
 pub use events::{SliderValueChangePhase, SliderValueChangedEvent};
@@ -237,7 +236,6 @@ impl AppendSpec for Slider {
         }
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
-        sync_slider_tick_labels(ui, id);
         // Initial value: drive through the same setter the runtime
         // path uses so the thumb's Layout matches. The template has
         // already expanded by this point, so the thumb child exists.
