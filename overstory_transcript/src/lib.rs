@@ -54,8 +54,8 @@ use core::ops::Range;
 use overstory::{
     AccessibilityContext, AppendSpec, ArrangeContext, ArrangeResult, Brush, ChildUi, Color,
     Element, ElementConfig, ElementId, ElementRealizeContext, ElementRealizeResult, ElementSpec,
-    Layout, Panel, Phase, ScrollBar, ScrollEvent, ScrollState, Size, SurfaceSpecExt, Text,
-    TextSpecExt, Ui, Vec2, Widget, WidgetEventContext, accesskit,
+    ElementSpecExt, Layout, Panel, Phase, ScrollBar, ScrollEvent, ScrollState, Size,
+    SurfaceSpecExt, Text, TextSpecExt, Ui, Vec2, Widget, WidgetEventContext, accesskit,
     layouts::{LayoutDimension, LayoutSize},
 };
 pub use understory_transcript::{

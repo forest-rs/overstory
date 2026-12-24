@@ -12,7 +12,7 @@ use alloc::boxed::Box;
 use overstory::accesskit::Role;
 use overstory::{
     AccessibilityContext, AppendSpec, ChildUi, Element, ElementConfig, ElementId, ElementSpec,
-    Layout, Panel, Ui, Widget,
+    ElementSpecExt, Layout, Panel, Ui, Widget,
     layouts::{LayoutDimension, LayoutSize},
     style::{ClassId, PseudoClassId, StyleTokenSet, StyleVocabulary, TypeTag},
 };

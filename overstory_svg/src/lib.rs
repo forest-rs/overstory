@@ -18,8 +18,8 @@ use std::fmt;
 
 use kurbo::{Line, PathEl, Point};
 use overstory::{
-    Affine, AppendSpec, BezPath, Brush, Cap, Color, ElementId, Fill, Join, Layout, Panel, PathFill,
-    PathPaintOrder, PathPrimitive, PathStroke, Rect, Stroke, Ui, VectorPath,
+    Affine, AppendSpec, BezPath, Brush, Cap, Color, ElementId, ElementSpecExt, Fill, Join, Layout,
+    Panel, PathFill, PathPaintOrder, PathPrimitive, PathStroke, Rect, Stroke, Ui, VectorPath,
 };
 use understory_precise_hit::PreciseHitTest;
 use understory_precise_hit::stroke::StrokedLine;

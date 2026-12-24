@@ -33,8 +33,6 @@ use understory_style::TypeTag;
 use crate::accessibility::AccessibilityContext;
 use crate::behavior::PresentContext;
 use crate::element::{Element, ElementId};
-use crate::layouts::Layout;
-use crate::style_class::StyleClass;
 use crate::ui::Ui;
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
 
@@ -89,20 +87,6 @@ impl VectorPath {
     #[must_use]
     pub fn paint_order(mut self, paint_order: PathPaintOrder) -> Self {
         self.primitive.paint_order = paint_order;
-        self
-    }
-
-    /// Replaces the element's layout contribution.
-    #[must_use]
-    pub fn layout(mut self, layout: impl Into<Layout>) -> Self {
-        self.element.set_layout(layout);
-        self
-    }
-
-    /// Attaches a style class to the resulting element.
-    #[must_use]
-    pub fn class(mut self, class: impl Into<StyleClass>) -> Self {
-        self.element.add_class(class);
         self
     }
 }
@@ -193,7 +177,7 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Panel;
+    use crate::{ElementSpecExt, Layout, Panel};
     use imaging::record::{Command, Draw, Scene};
     use kurbo::{Point, Size};
     use peniko::Color;

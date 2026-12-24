@@ -21,12 +21,12 @@ use peniko::{Brush, Color};
 use understory_style::TypeTag;
 use understory_timing::TimerDuration;
 
-use crate::controls::panel::Panel;
 use crate::element::{Element, ElementId};
 use crate::layouts::Layout;
 use crate::motion::millis;
 use crate::ui::Ui;
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
+use crate::{ElementSpecExt, Panel};
 
 /// Selector identity for `Spinner`.
 pub const TYPE_SPINNER: TypeTag = TypeTag(5);

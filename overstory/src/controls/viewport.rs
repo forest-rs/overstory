@@ -19,7 +19,6 @@ use cursor_icon::CursorIcon;
 use understory_style::TypeTag;
 
 use crate::element::{Element, ElementId};
-use crate::layouts::Layout;
 use crate::ui::Ui;
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
 
@@ -43,13 +42,6 @@ impl Viewport {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Replaces the viewport's layout style.
-    #[must_use]
-    pub fn layout(mut self, layout: impl Into<Layout>) -> Self {
-        self.element.set_layout(layout);
-        self
     }
 
     /// Sets the cursor during a primary-pointer drag within the viewport.

@@ -179,7 +179,7 @@ impl Widget for ZStackWidget {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Panel, Rect, Size};
+    use crate::{ElementSpecExt, Panel, Rect, Size};
 
     #[test]
     fn children_overlap_and_stack_sizes_to_the_largest_child() {

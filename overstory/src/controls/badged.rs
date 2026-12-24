@@ -266,7 +266,7 @@ fn badged_widget(ui: &Ui, badged: ElementId) -> Option<&BadgedWidget> {
 mod tests {
     use super::*;
     use crate::{
-        Badge, Panel, Rect, Size,
+        Badge, ElementSpecExt, Panel, Rect, Size,
         layouts::{LayoutAlign, LayoutAlignment},
     };
 
