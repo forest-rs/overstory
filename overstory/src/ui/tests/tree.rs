@@ -121,11 +121,11 @@ fn child_ui_with_child_returns_nested_result_without_owner_tuple() {
 }
 
 #[test]
-fn child_ui_add_with_children_returns_inserted_owner_id() {
+fn children_returns_owner_id_with_unit_result() {
     let mut ui = Ui::new();
     let root = ui.root();
 
-    let panel = ui.add_with_children(root, crate::Panel::column(4.0), |panel| {
+    let (panel, ()) = ui.children(root, crate::Panel::column(4.0), |panel| {
         panel.add(crate::Text::new("Child"));
     });
 
@@ -134,27 +134,27 @@ fn child_ui_add_with_children_returns_inserted_owner_id() {
 }
 
 #[test]
-fn child_ui_add_with_configures_inserted_element() {
+fn child_ui_can_style_inserted_element() {
     let mut ui = Ui::new();
     let root = ui.root();
 
     let button = ui.with_children(root, |root| {
-        root.add_with(crate::Button::new("Apply"), |ui, id| {
-            ui.add_class(id, ClassId(42));
-        })
+        let id = root.add(crate::Button::new("Apply"));
+        root.ui_mut().add_class(id, ClassId(42));
+        id
     });
 
     assert!(ui.get(button).unwrap().classes().contains(&ClassId(42)));
 }
 
 #[test]
-fn child_ui_panel_helpers_keep_parentage_lexical() {
+fn child_ui_nested_panels_keep_parentage_lexical() {
     let mut ui = Ui::new();
     let root = ui.root();
 
     let (title, row, action, flag, progress) = ui.with_children(root, |root| {
         let title = root.add(crate::Text::new("Controls"));
-        let (row, (action, flag, progress)) = root.row(6.0, |row| {
+        let (row, (action, flag, progress)) = root.children(crate::Panel::row(6.0), |row| {
             let action = row.add(crate::Button::new("Apply"));
             let flag = row.add(crate::CheckBox::new("Enabled"));
             let progress = row.add(crate::ProgressBar::new());
@@ -178,11 +178,10 @@ fn child_ui_view_builds_reusable_authoring_units() {
         type Output = ElementId;
 
         fn build(self, ui: &mut ChildUi<'_>) -> Self::Output {
-            ui.column(4.0, |status| {
+            ui.with_child(crate::Panel::column(4.0), |status| {
                 status.add(crate::Text::new("Status"));
                 status.add(crate::Text::new(self.0))
             })
-            .1
         }
     }
 
@@ -224,7 +223,7 @@ fn authoring_view_example_builds_and_binds_with_real_api() {
                         row.add(crate::Text::new("Live rollout"));
                     });
 
-                    card.add_with_children(crate::Panel::column(6.0), |status| {
+                    card.with_child(crate::Panel::column(6.0), |status| {
                         status.add(crate::Text::new("Rollout status"));
                         status.add(crate::Slider::new().range(0.0, 100.0).value(42.0));
                     });

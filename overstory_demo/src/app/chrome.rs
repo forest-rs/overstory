@@ -89,7 +89,7 @@ pub(super) fn build_nav_rows(nav: &mut ChildUi<'_>) -> Rc<[ElementId]> {
 }
 
 pub(super) fn append_nav_row(stack: &mut ChildUi<'_>, page: DemoPage, selected: bool) -> ElementId {
-    let row = stack.add_with_children(
+    let (row, ()) = stack.children(
         Panel::row(0.0)
             .class(CLASS_DEMO_NAV_ROW)
             .padding_xy(14.0, 0.0)
