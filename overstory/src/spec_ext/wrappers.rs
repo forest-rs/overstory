@@ -4,7 +4,7 @@
 //! Forward authoring capabilities through decorators that keep the same element.
 
 use super::{ControlTemplateSpec, ElementSpec, RangeSpecExt};
-use crate::binding::BoundSpec;
+use crate::binding::{BoundSpec, RenderedTextSpec};
 use crate::controls::{menu::ContextMenuSpec, tooltip::TooltipSpec};
 use crate::template::TemplateSlot;
 use crate::{ContentSlotSpec, ReferencedSpec};
@@ -50,5 +50,12 @@ impl<D> RangeSpecExt for D
 where
     D: Decorator + ElementSpec,
     D::Inner: RangeSpecExt,
+{
+}
+
+impl<D> RenderedTextSpec for D
+where
+    D: Decorator + crate::AppendSpec,
+    D::Inner: RenderedTextSpec,
 {
 }

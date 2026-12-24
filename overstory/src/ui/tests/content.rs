@@ -199,3 +199,33 @@ fn decorated_controls_keep_template_content_and_range_capabilities() {
     );
     assert_eq!(ui.resolved_value(slider, ui.properties().value), Some(42.0));
 }
+
+#[test]
+fn bound_label_reaches_the_menu_presenter_and_decorated_text_leaf() {
+    use crate::controls::menu::SLOT_MENU_BUTTON_LABEL;
+    use crate::{BindingSpecExt, Menu, MenuButton, Text};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let label = ui.local_state(String::from("File"));
+    let (button, child) = ui.children(root).content(
+        MenuButton::new("", Menu::new()).bind_content(label.binding()),
+        |slot| slot.add(Text::new("").tooltip("Label").bind_text(label.binding())),
+    );
+    let child = child.unwrap();
+    let presenter = ui.slot(button, SLOT_MENU_BUTTON_LABEL).unwrap();
+    assert_eq!(ui.get(child).unwrap().parent(), Some(presenter));
+    ui.flush_bindings();
+    assert_eq!(
+        presented_element_text(&mut ui, child).as_deref(),
+        Some("File")
+    );
+
+    ui.remove(child);
+    assert!(label.set(&mut ui, String::from("Edit")));
+    ui.flush_bindings();
+    assert_eq!(
+        presented_element_text(&mut ui, presenter).as_deref(),
+        Some("Edit")
+    );
+}

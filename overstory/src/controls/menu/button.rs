@@ -14,9 +14,9 @@ use super::{SLOT_MENU_BUTTON_INDICATOR, SLOT_MENU_BUTTON_LABEL, TYPE_MENU_BUTTON
 use crate::behavior::WidgetEventContext;
 use crate::element::{Element, ElementId};
 use crate::event_runtime::{ClickEvent, KeyEvent};
-use crate::template::TemplateContract;
+use crate::template::{TemplateContract, TemplateSlot};
 use crate::ui::Ui;
-use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
+use crate::widget::{AppendSpec, ContentSlotSpec, ElementConfig, ElementSpec, Widget};
 
 const MENU_BUTTON_INDICATOR: &str = "▾";
 
@@ -61,6 +61,10 @@ impl AppendSpec for MenuButton {
         ui.expand_resolved_template(id);
         id
     }
+}
+
+impl ContentSlotSpec for MenuButton {
+    const CONTENT_SLOT: TemplateSlot = SLOT_MENU_BUTTON_LABEL;
 }
 
 impl ElementSpec for MenuButton {
