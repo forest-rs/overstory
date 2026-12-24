@@ -10,7 +10,8 @@ use understory_axis::{
     AxisSubdivisionPolicy, AxisTickKind,
 };
 
-use crate::controls::support::read_local_or;
+use crate::controls::support::{control_size, read_local_or};
+use crate::element::ElementId;
 use crate::layouts::{LayoutPlacement, LayoutSize};
 use crate::template::{Template, TemplateContext, TemplateItemKey};
 use crate::ui::Ui;
@@ -44,11 +45,16 @@ impl Template for SliderTemplate {
         let track = cx.surface_slot(SLOT_SLIDER_TRACK);
         let track_inset_y = (SLIDER_HEIGHT - TRACK_HEIGHT) / 2.0;
         cx.set_layout_placement(track, LayoutPlacement::absolute_at(0.0, track_inset_y));
-        cx.set_layout_size(track, LayoutSize::logical(SLIDER_WIDTH, TRACK_HEIGHT));
+        cx.set_layout_size(track, control_size(true, SLIDER_WIDTH, TRACK_HEIGHT));
 
         let axis = cx.surface_slot(SLOT_SLIDER_AXIS);
         cx.set_layout_placement(axis, LayoutPlacement::absolute());
-        cx.set_layout_size(axis, LayoutSize::logical(SLIDER_WIDTH, SLIDER_HEIGHT));
+        cx.set_layout_size(axis, control_size(true, SLIDER_WIDTH, SLIDER_HEIGHT));
+        let initial = RulerLayout {
+            axis,
+            width: SLIDER_WIDTH,
+            rtl: false,
+        };
         let min = cx.read_local_or(owner, min_prop, 0.0);
         let max = cx.read_local_or(owner, max_prop, 1.0);
         let ruler = slider_ruler(min, max);
@@ -63,14 +69,17 @@ impl Template for SliderTemplate {
             let class = tick_class(mark.kind);
             let tick = cx.keyed_surface_slot(SLOT_SLIDER_TICK, key);
             cx.add_class(tick, class);
-            cx.set_layout_placement(tick, tick_placement(mark));
+            cx.set_layout_placement(tick, initial.placement(mark, TICK_WIDTH, TICK_TOP));
             cx.set_layout_size(tick, tick_size(mark));
 
             if mark.labeled {
                 let label = cx.keyed_text_slot(SLOT_SLIDER_TICK_LABEL, key);
                 cx.add_class(label, class);
                 let content = format_tick_value(mark.value);
-                cx.set_layout_placement(label, tick_label_placement(mark, &content));
+                cx.set_layout_placement(
+                    label,
+                    initial.placement(mark, label_width(&content), LABEL_TOP),
+                );
                 cx.set_layout_size(label, tick_label_size(&content));
                 cx.set_local(label, text_prop, content);
             }
@@ -90,14 +99,16 @@ impl Template for SliderTemplate {
 }
 
 fn slider_ruler(min: f64, max: f64) -> AxisRuler1D {
-    let mapping = AxisMapping1D::linear(0.0..SLIDER_WIDTH, min..max);
+    // Keep the keyed marks stable across resizes. Project these normalized
+    // positions onto the thumb travel when the track is arranged.
+    let mapping = AxisMapping1D::linear(0.0..1.0, min..max);
     let scale = AxisScale1D::from_mapping(&mapping, slider_scale_options());
     AxisRuler1D::from_mapping(&mapping, &scale, slider_ruler_options())
 }
 
 fn slider_scale_options() -> AxisScaleOptions {
     AxisScaleOptions {
-        target_major_spacing_px: SLIDER_WIDTH / 2.0,
+        target_major_spacing_px: 0.5,
         medium_label_min_spacing_px: 0.0,
         subdivision_policy: AxisSubdivisionPolicy::Fixed(2),
         ..AxisScaleOptions::default()
@@ -118,17 +129,8 @@ fn ruler_mark_in_view(ruler: &AxisRuler1D, mark: AxisRulerMark) -> bool {
     mark.view_position >= span.start - EPSILON && mark.view_position <= span.end + EPSILON
 }
 
-fn tick_placement(mark: AxisRulerMark) -> LayoutPlacement {
-    LayoutPlacement::absolute_at(tick_left(mark.view_position, TICK_WIDTH), TICK_TOP)
-}
-
 fn tick_size(mark: AxisRulerMark) -> LayoutSize {
     LayoutSize::logical(TICK_WIDTH, mark.mark_extent)
-}
-
-fn tick_label_placement(mark: AxisRulerMark, label: &str) -> LayoutPlacement {
-    let width = label_width(label);
-    LayoutPlacement::absolute_at(tick_left(mark.view_position, width), LABEL_TOP)
 }
 
 fn tick_label_size(label: &str) -> LayoutSize {
@@ -138,10 +140,6 @@ fn tick_label_size(label: &str) -> LayoutSize {
 fn label_width(label: &str) -> f64 {
     let chars = u16::try_from(label.chars().count()).unwrap_or(u16::MAX);
     (f64::from(chars) * LABEL_CHAR_WIDTH).max(LABEL_MIN_WIDTH)
-}
-
-fn tick_left(view_position: f64, width: f64) -> f64 {
-    (view_position - width / 2.0).clamp(0.0, SLIDER_WIDTH - width)
 }
 
 fn tick_class(kind: AxisTickKind) -> understory_style::ClassId {
@@ -162,41 +160,69 @@ pub(super) fn format_tick_value(value: f64) -> String {
     label
 }
 
-pub(super) fn sync_slider_tick_labels(ui: &mut Ui, slider: crate::ElementId) {
-    let min = read_local_or(ui, slider, ui.properties().minimum, 0.0);
-    let max = read_local_or(ui, slider, ui.properties().maximum, 1.0);
-    let text_prop = ui.properties().text;
-    let ruler = slider_ruler(min, max);
-    for (index, mark) in ruler
-        .marks()
-        .iter()
-        .copied()
-        .filter(|mark| ruler_mark_in_view(&ruler, *mark))
-        .enumerate()
-    {
-        if let Some(tick) = ui
-            .template_instance(slider)
-            .and_then(|instance| instance.keyed_slot(SLOT_SLIDER_TICK, tick_key(index)))
-        {
-            ui.remove_class(tick, CLASS_SLIDER_MAJOR_TICK);
-            ui.remove_class(tick, CLASS_SLIDER_MINOR_TICK);
-            ui.add_class(tick, tick_class(mark.kind));
-            ui.set_layout_placement(tick, tick_placement(mark));
-            ui.set_layout_size(tick, tick_size(mark));
+/// The axis ID changes when the template expands again at the same size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct RulerLayout {
+    axis: ElementId,
+    width: f64,
+    rtl: bool,
+}
+
+impl RulerLayout {
+    pub(super) fn for_slider(ui: &Ui, slider: ElementId) -> Option<Self> {
+        let instance = ui.template_instance(slider)?;
+        if instance.template_id() != default_slider_template().id() {
+            return None;
         }
-        let Some(label) = ui
-            .template_instance(slider)
-            .and_then(|instance| instance.keyed_slot(SLOT_SLIDER_TICK_LABEL, tick_key(index)))
-        else {
-            continue;
+        let axis = ui.slot(slider, SLOT_SLIDER_AXIS)?;
+        Some(Self {
+            axis,
+            width: ui.effective_bounds(axis).width(),
+            rtl: ui.layout_direction(slider)?.is_rtl(),
+        })
+    }
+
+    fn placement(self, mark: AxisRulerMark, width: f64, top: f64) -> LayoutPlacement {
+        let fraction = if self.rtl {
+            1.0 - mark.view_position
+        } else {
+            mark.view_position
         };
-        ui.remove_class(label, CLASS_SLIDER_MAJOR_TICK);
-        ui.remove_class(label, CLASS_SLIDER_MINOR_TICK);
-        ui.add_class(label, tick_class(mark.kind));
-        let content = format_tick_value(mark.value);
-        ui.set_layout_placement(label, tick_label_placement(mark, &content));
-        ui.set_layout_size(label, tick_label_size(&content));
-        ui.set_local(label, text_prop, content);
+        let center = THUMB_DIAMETER / 2.0 + fraction * (self.width - THUMB_DIAMETER).max(0.0);
+        let left = (center - width / 2.0).clamp(0.0, (self.width - width).max(0.0));
+        LayoutPlacement::absolute_at(left, top)
+    }
+
+    pub(super) fn arrange(self, ui: &mut Ui, slider: ElementId) -> bool {
+        let min = read_local_or(ui, slider, ui.properties().minimum, 0.0);
+        let max = read_local_or(ui, slider, ui.properties().maximum, 1.0);
+        let ruler = slider_ruler(min, max);
+        let mut changed = false;
+        for (index, mark) in ruler
+            .marks()
+            .iter()
+            .copied()
+            .filter(|mark| ruler_mark_in_view(&ruler, *mark))
+            .enumerate()
+        {
+            for (slot, top) in [
+                (SLOT_SLIDER_TICK, TICK_TOP),
+                (SLOT_SLIDER_TICK_LABEL, LABEL_TOP),
+            ] {
+                let Some(part) = ui
+                    .template_instance(slider)
+                    .and_then(|instance| instance.keyed_slot(slot, tick_key(index)))
+                else {
+                    continue;
+                };
+                let placement = self.placement(mark, ui.effective_bounds(part).width(), top);
+                if ui.effective_layout_placement(part) != placement {
+                    ui.set_layout_placement_without_motion(part, placement);
+                    changed = true;
+                }
+            }
+        }
+        changed
     }
 }
 

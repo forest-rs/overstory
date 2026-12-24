@@ -22,7 +22,12 @@ fn custom_track_and_thumb_geometry_controls_both_value_placement_and_pointer_map
                 track,
                 Layout::new().absolute_at(12., 13.).logical_size(300., 4.),
             );
-            let thumb = cx.surface_slot(SLOT_SLIDER_THUMB);
+            let frame = cx.surface();
+            cx.set_layout(
+                frame,
+                Layout::new().absolute_at(6., 3.).logical_size(316., 26.),
+            );
+            let thumb = cx.surface_slot_under(frame, SLOT_SLIDER_THUMB);
             cx.set_layout(
                 thumb,
                 Layout::new().absolute_at(0., 8.).logical_size(14., 14.),
@@ -242,4 +247,65 @@ fn numeric_action(element: ElementId, action: Action, value: f64) -> ActionReque
         target_node: accesskit_node_id(element),
         data: Some(ActionData::NumericValue(value)),
     }
+}
+
+#[test]
+fn fill_width_slider_keeps_thumb_ticks_and_labels_aligned_on_resize_and_rtl() {
+    use crate::LayoutDirection;
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let slider = ui.append(root, Slider::new().fill_width().range(0., 100.).value(25.));
+    let track = ui.slot(slider, SLOT_SLIDER_TRACK).unwrap();
+    let axis = ui.slot(slider, SLOT_SLIDER_AXIS).unwrap();
+    let thumb = ui.slot(slider, SLOT_SLIDER_THUMB).unwrap();
+    let ticks: Vec<_> = ui.slots(slider, SLOT_SLIDER_TICK).collect();
+    let labels: Vec<_> = ui.slots(slider, SLOT_SLIDER_TICK_LABEL).collect();
+    assert_eq!(ticks.len(), 5);
+    assert_eq!(labels.len(), 5);
+    for (width, direction) in [
+        (400., LayoutDirection::Ltr),
+        (300., LayoutDirection::Ltr),
+        (300., LayoutDirection::Rtl),
+        (500., LayoutDirection::Rtl),
+    ] {
+        ui.set_layout(root, Layout::column(0.).logical_size(width, 100.));
+        ui.set_layout_direction(root, direction);
+        assert!(
+            !ui.compute_layout(Size::new(width, 100.))
+                .needs_another_frame()
+        );
+        let bounds = ui.effective_bounds(track);
+        assert_eq!(bounds.width(), width);
+        assert_eq!(ui.effective_bounds(axis).width(), width);
+        let radius = ui.effective_bounds(thumb).width() / 2.;
+        let start = bounds.x0 + radius;
+        let end = bounds.x1 - radius;
+        let (start, end) = if direction.is_rtl() {
+            (end, start)
+        } else {
+            (start, end)
+        };
+        for (fraction, (&tick, &label)) in [0., 0.25, 0.5, 0.75, 1.]
+            .into_iter()
+            .zip(ticks.iter().zip(&labels))
+        {
+            let expected = start + fraction * (end - start);
+            assert!((ui.effective_bounds(tick).center().x - expected).abs() <= 0.5);
+            assert!((ui.effective_bounds(label).center().x - expected).abs() <= 0.5);
+        }
+        assert_eq!(
+            ui.effective_bounds(thumb).center().x,
+            ui.effective_bounds(ticks[1]).center().x
+        );
+    }
+
+    let press = ui.effective_bounds(thumb).center();
+    let end = Point::new(ui.effective_bounds(ticks[4]).center().x, press.y);
+    ui.dispatch_pointer_event(&pointer_down(press, 1));
+    ui.dispatch_pointer_event(&pointer_move(end, 2, true));
+    ui.dispatch_pointer_event(&pointer_up(end, 3));
+    ui.compute_layout(Size::new(500., 100.));
+    assert_eq!(ui.resolved_value(slider, ui.properties().value), Some(100.));
+    assert_eq!(ui.effective_bounds(thumb).center(), end);
 }
