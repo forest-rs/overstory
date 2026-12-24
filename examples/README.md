@@ -4,8 +4,8 @@ Small, runnable, getting-started examples. Each one is the smallest complete
 program that shows a single slice of Overstory, meant to be read top-to-bottom
 and copied from.
 
-These are deliberately *not* the control gallery (`overstory_demo`) or a real
-app (`apps/sightline`) — those are reference material, not learning paths.
+Start with `hello`, then try `binding`. For more complete applications,
+explore the [control gallery](../overstory_demo/) or [Sightline](../apps/sightline/).
 
 ## Running
 
@@ -14,10 +14,10 @@ cargo run --bin hello
 cargo run --bin binding
 ```
 
-| Example | Bin | Shows |
-| --- | --- | --- |
-| [`hello`](hello/) | `hello` | The minimal end-to-end path: build a `Ui`, run it through the `overstory_app` host facade, handle a routed `Button` activation, and push state back into the tree. |
-| [`binding`](binding/) | `binding` | The reactive path: a slider and `LocalState` joined by a two-way binding, then fanned out to a progress bar and two `.map()`-transformed labels — no synchronization handlers. Read it after `hello` to contrast manual `set_local` with declarative binding. |
+| Source | Shows |
+| --- | --- |
+| [`hello`](hello/src/main.rs) | Build a counter with `Panel`, `Button` and `Text`. The button updates a `LocalState` and the label displays its value. |
+| [`binding`](binding/src/main.rs) | Connect a slider to state with `bind_value_two_way`. A progress bar and two labels read that same state. |
 
 ## Conventions
 

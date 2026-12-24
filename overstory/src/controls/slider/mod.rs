@@ -23,6 +23,7 @@ mod template;
 
 use alloc::boxed::Box;
 
+use crate::binding::LocalState;
 use crate::controls::support::control_size;
 use crate::element::ElementId;
 use crate::layouts::Layout;
@@ -45,6 +46,7 @@ pub(crate) use template::default_slider_template;
 
 /// Builder + spec for a `Slider`.
 pub struct Slider {
+    value_state: Option<LocalState<f64>>,
     on_value_changed: Option<SliderValueChangedHandler>,
     element: ElementConfig,
 }
@@ -72,6 +74,7 @@ impl Slider {
         );
         element.set_focusable(true);
         Self {
+            value_state: None,
             on_value_changed: None,
             element,
         }
@@ -87,6 +90,18 @@ impl Slider {
                 SLIDER_WIDTH,
                 SLIDER_HEIGHT,
             )));
+        self
+    }
+
+    /// Binds this slider to local state created by the same [`Ui`].
+    ///
+    /// The state supplies the initial value, overriding any explicit value.
+    /// Subsequent edits flow in both directions when bindings are flushed.
+    /// The slider clamps incoming values to its range without writing the
+    /// clamped value back to the state.
+    #[must_use]
+    pub fn bind_value_two_way(mut self, state: LocalState<f64>) -> Self {
+        self.value_state = Some(state);
         self
     }
 
@@ -161,12 +176,24 @@ impl Default for Slider {
 }
 
 impl AppendSpec for Slider {
-    fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
+    fn append_to(mut self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        if let Some(state) = self.value_state {
+            let value = state.get(ui).expect("slider state must belong to this Ui");
+            self.element
+                .set_built_in_local(BuiltInPropertyKey::Value, value);
+        }
         let id = ui.append_widget_deferred_template(
             parent,
             Box::new(SliderWidget::new(self.on_value_changed)),
         );
         self.element.apply_to(ui, id);
+        if let Some(state) = self.value_state {
+            ui.bind_two_way(
+                state.endpoint(),
+                Ui::element_endpoint(id, ui.properties().value),
+            )
+            .expect("a newly inserted slider has an unbound value");
+        }
         ui.expand_resolved_template(id);
         sync_slider_thumb_layout(ui, id);
         id
