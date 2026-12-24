@@ -9,7 +9,7 @@ use kurbo::Point;
 use super::Menu;
 use crate::element::ElementId;
 use crate::ui::Ui;
-use crate::widget::{AppendSpec, ContentSlotSpec, ElementConfig, ElementSpec};
+use crate::widget::{AppendSpec, ElementConfig, ElementSpec};
 
 /// Input path that requested an attached context menu.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -139,13 +139,6 @@ where
     fn element_config_mut(&mut self) -> &mut ElementConfig {
         self.spec.element_config_mut()
     }
-}
-
-impl<S> ContentSlotSpec for ContextMenuSpec<S>
-where
-    S: ContentSlotSpec,
-{
-    const CONTENT_SLOT: crate::template::TemplateSlot = S::CONTENT_SLOT;
 }
 
 /// Extension trait for attaching a context menu at a retained spec call-site.

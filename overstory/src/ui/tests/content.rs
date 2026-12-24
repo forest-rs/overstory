@@ -151,3 +151,51 @@ fn app_bound_button_content_updates_template_label() {
         Some("Clicked 2")
     );
 }
+
+#[test]
+fn decorated_controls_keep_template_content_and_range_capabilities() {
+    use crate::controls::button::SLOT_BUTTON_CONTENT;
+    use crate::template::{Template, TemplateChild};
+    use crate::{BindingSpecExt, Button, ContextMenuSpecExt, Menu, Slider, Text};
+
+    #[derive(Debug)]
+    struct LabelTemplate;
+    impl Template for LabelTemplate {
+        fn instantiate(&self, cx: &mut TemplateContext<'_>) {
+            cx.insert(TemplateChild::content_presenter(SLOT_BUTTON_CONTENT));
+        }
+    }
+
+    let mut ui = Ui::new();
+    let label = ui.local_state(String::from("Fallback"));
+    let handle = ElementRef::<Button>::new();
+    let (button, child) = ui.children(ui.root()).content(
+        Button::new("")
+            .reference(handle.clone())
+            .bind_content(label.binding())
+            .tooltip("More information")
+            .context_menu(Menu::new())
+            .template(&LabelTemplate),
+        |slot| slot.add(Text::new("Primary")),
+    );
+    ui.flush_bindings();
+    assert_eq!(handle.resolve(&ui), Some(button));
+    assert_eq!(
+        ui.get(child.unwrap()).unwrap().parent(),
+        ui.slot(button, SLOT_BUTTON_CONTENT)
+    );
+    assert_eq!(
+        ui.resolved_value(button, ui.properties().content),
+        label.get(&ui)
+    );
+
+    let slider = ui.append(
+        ui.root(),
+        Slider::new()
+            .tooltip("Volume")
+            .context_menu(Menu::new())
+            .range(0.0, 100.0)
+            .value(42.0),
+    );
+    assert_eq!(ui.resolved_value(slider, ui.properties().value), Some(42.0));
+}
