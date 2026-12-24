@@ -148,7 +148,7 @@ impl View for InputsPage {
                     segments.add(caption("").bind_text(summary.binding()));
                     segments.add(
                         SegmentedControl::new()
-                            .options([
+                            .items([
                                 ChoiceOption::new("Preview"),
                                 ChoiceOption::new("Code"),
                                 ChoiceOption::new("Metrics"),

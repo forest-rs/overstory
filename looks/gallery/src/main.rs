@@ -112,7 +112,7 @@ fn build_ui() -> Ui {
                 let scheme_state = state.clone();
                 bar.add(
                     SegmentedControl::new()
-                        .options([ChoiceOption::new("Light"), ChoiceOption::new("Dark")])
+                        .items([ChoiceOption::new("Light"), ChoiceOption::new("Dark")])
                         .selected_index(1)
                         .on_selection_changed(move |ui, event| {
                             if let Some(index) = event.selected_index {

@@ -952,7 +952,7 @@ mod tests {
         let segmented = ui.append(
             root,
             SegmentedControl::new()
-                .options([
+                .items([
                     ChoiceOption::new("Preview"),
                     ChoiceOption::new("Code").disabled(),
                     ChoiceOption::new("Metrics"),
