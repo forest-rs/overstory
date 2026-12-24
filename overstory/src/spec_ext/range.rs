@@ -6,11 +6,17 @@
 use crate::spec_ext::ElementSpec;
 use crate::widget::BuiltInPropertyKey;
 
-/// Numeric range builder methods available to element specs.
+/// Initial values for numeric controls such as [`crate::Slider`] and
+/// [`crate::ProgressBar`]. Custom range specs can opt in by implementing
+/// this trait and applying their [`crate::ElementConfig`] on insertion.
 ///
-/// Range controls such as sliders and progress bars usually expose
-/// control-specific inherent methods as well. This trait supplies the shared
-/// dependency-property language for generic authoring code.
+/// The default range is 0 to 1. Reversing the bounds reverses the direction.
+/// Values are clamped after both bounds are applied.
+///
+/// ```compile_fail
+/// use overstory::prelude::*;
+/// Text::new("Label").range(0.0, 100.0);
+/// ```
 pub trait RangeSpecExt: ElementSpec + Sized {
     /// Sets the initial numeric value property.
     #[must_use]
@@ -45,22 +51,15 @@ pub trait RangeSpecExt: ElementSpec + Sized {
             .set_built_in_local(BuiltInPropertyKey::Maximum, maximum);
         self
     }
-
-    /// Sets the initial small change value for range controls.
-    #[must_use]
-    fn small_change(mut self, small_change: f64) -> Self {
-        self.element_config_mut()
-            .set_built_in_local(BuiltInPropertyKey::SmallChange, small_change);
-        self
-    }
-
-    /// Sets the initial large change value for range controls.
-    #[must_use]
-    fn large_change(mut self, large_change: f64) -> Self {
-        self.element_config_mut()
-            .set_built_in_local(BuiltInPropertyKey::LargeChange, large_change);
-        self
-    }
 }
 
-impl<T> RangeSpecExt for T where T: ElementSpec {}
+impl RangeSpecExt for crate::Slider {}
+impl RangeSpecExt for crate::ProgressBar {}
+impl<S: RangeSpecExt, T> RangeSpecExt for crate::ReferencedSpec<S, T> {}
+impl<S, Source, Target> RangeSpecExt for crate::BoundSpec<S, Source, Target>
+where
+    S: RangeSpecExt,
+    Source: Clone + 'static,
+    Target: Clone + 'static,
+{
+}

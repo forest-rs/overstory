@@ -3,6 +3,16 @@
 
 //! Shared numeric range math for controls that expose a scalar value.
 
+use crate::widget::{BuiltInPropertyKey, ElementConfig};
+
+pub(super) fn range_config() -> ElementConfig {
+    let mut element = ElementConfig::default();
+    element.set_built_in_local(BuiltInPropertyKey::Minimum, 0.0);
+    element.set_built_in_local(BuiltInPropertyKey::Maximum, 1.0);
+    element.set_built_in_local(BuiltInPropertyKey::Value, 0.0);
+    element
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ScalarRange {
     min: f64,

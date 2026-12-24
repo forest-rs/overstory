@@ -1,6 +1,7 @@
 // Copyright 2026 the Overstory Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use overstory::RangeSpecExt;
 use overstory_transcript::{
     AnnotationLevel, EntryBody, EntryId, EntryKind, EntryStatus, EntryTemplate, MessageRole,
     NewEntry, ProcessStream, ToolOutcome, Transcript, TranscriptEntry, TranscriptEntryContext,

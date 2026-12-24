@@ -50,9 +50,6 @@ const DEFAULT_HEIGHT: f64 = 18.0;
 
 /// Builder + spec for a determinate progress bar.
 pub struct ProgressBar {
-    value: f64,
-    min: f64,
-    max: f64,
     show_label: bool,
     element: ElementConfig,
 }
@@ -60,9 +57,6 @@ pub struct ProgressBar {
 impl core::fmt::Debug for ProgressBar {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ProgressBar")
-            .field("value", &self.value)
-            .field("min", &self.min)
-            .field("max", &self.max)
             .field("show_label", &self.show_label)
             .finish_non_exhaustive()
     }
@@ -72,36 +66,12 @@ impl ProgressBar {
     /// Starts a new determinate progress bar.
     #[must_use]
     pub fn new() -> Self {
-        let mut element = ElementConfig::default();
+        let mut element = crate::controls::range::range_config();
         element.set_layout(progress_layout(DEFAULT_WIDTH, DEFAULT_HEIGHT));
         Self {
-            value: 0.0,
-            min: 0.0,
-            max: 1.0,
             show_label: true,
             element,
         }
-    }
-
-    /// Sets the current value.
-    #[must_use]
-    pub fn value(mut self, value: f64) -> Self {
-        self.value = value;
-        self
-    }
-
-    /// Sets the lower bound. Default `0.0`.
-    #[must_use]
-    pub fn min(mut self, min: f64) -> Self {
-        self.min = min;
-        self
-    }
-
-    /// Sets the upper bound. Default `1.0`.
-    #[must_use]
-    pub fn max(mut self, max: f64) -> Self {
-        self.max = max;
-        self
     }
 
     /// Sets the fixed logical size.
@@ -154,13 +124,9 @@ impl AppendSpec for ProgressBar {
             parent,
             Box::new(ProgressBarWidget::new(self.show_label)),
         );
-        let min_prop = ui.properties().minimum;
-        let max_prop = ui.properties().maximum;
-        ui.set_local(id, min_prop, self.min);
-        ui.set_local(id, max_prop, self.max);
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
-        set_progress_value(ui, id, self.value);
+        sync_progress_parts(ui, id, Some(self.show_label));
         id
     }
 }
@@ -324,6 +290,7 @@ fn label_for_fraction(fraction: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::RangeSpecExt;
     use crate::accessibility::accesskit_node_id;
     use accesskit::{Node, Role, TreeUpdate};
     use kurbo::Size;
@@ -403,7 +370,7 @@ mod tests {
     fn progress_accessibility_exposes_determinate_range() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let progress = ui.append(root, ProgressBar::new().min(10.0).max(20.0).value(15.0));
+        let progress = ui.append(root, ProgressBar::new().range(10.0, 20.0).value(15.0));
         ui.compute_layout(Size::new(300.0, 40.0));
 
         let update = ui.accesskit_tree_update();

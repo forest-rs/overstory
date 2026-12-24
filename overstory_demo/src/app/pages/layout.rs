@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use super::super::*;
+use overstory::RangeSpecExt;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct LayoutPage;
@@ -69,8 +70,7 @@ impl View for LayoutPage {
                     ruler.add(caption("Slider ticks come from understory_axis"));
                     ruler.add(
                         Slider::new()
-                            .min(-24.0)
-                            .max(24.0)
+                            .range(-24.0, 24.0)
                             .value(6.0)
                             .small_change(1.0)
                             .large_change(8.0)

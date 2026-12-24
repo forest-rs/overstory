@@ -23,14 +23,14 @@ mod template;
 
 use alloc::boxed::Box;
 
-use crate::controls::range::ScalarRange;
 use crate::controls::support::control_size;
 use crate::element::ElementId;
 use crate::layouts::Layout;
 use crate::ui::{ControlState, Ui};
+use crate::widget::BuiltInPropertyKey;
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec};
 
-use behavior::{SliderWidget, ThumbMotion, set_value};
+use behavior::{SliderWidget, sync_slider_thumb_layout};
 use events::SliderValueChangedHandler;
 use ids::{SLIDER_HEIGHT, SLIDER_WIDTH};
 
@@ -45,11 +45,6 @@ pub(crate) use template::default_slider_template;
 
 /// Builder + spec for a `Slider`.
 pub struct Slider {
-    initial_value: f64,
-    min: f64,
-    max: f64,
-    small_change: Option<f64>,
-    large_change: Option<f64>,
     on_value_changed: Option<SliderValueChangedHandler>,
     element: ElementConfig,
 }
@@ -57,11 +52,6 @@ pub struct Slider {
 impl core::fmt::Debug for Slider {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Slider")
-            .field("initial_value", &self.initial_value)
-            .field("min", &self.min)
-            .field("max", &self.max)
-            .field("small_change", &self.small_change)
-            .field("large_change", &self.large_change)
             .field(
                 "has_value_changed_handler",
                 &self.on_value_changed.is_some(),
@@ -74,7 +64,7 @@ impl Slider {
     /// Starts a new `Slider` builder.
     #[must_use]
     pub fn new() -> Self {
-        let mut element = ElementConfig::default();
+        let mut element = crate::controls::range::range_config();
         element.set_layout(
             Layout::new()
                 .relative()
@@ -82,11 +72,6 @@ impl Slider {
         );
         element.set_focusable(true);
         Self {
-            initial_value: 0.0,
-            min: 0.0,
-            max: 1.0,
-            small_change: None,
-            large_change: None,
             on_value_changed: None,
             element,
         }
@@ -105,54 +90,12 @@ impl Slider {
         self
     }
 
-    /// Sets the initial value.
-    #[must_use]
-    pub fn value(mut self, value: f64) -> Self {
-        self.initial_value = value;
-        self
-    }
-
-    /// Sets the lower bound. Default `0.0`.
-    #[must_use]
-    pub fn min(mut self, min: f64) -> Self {
-        self.min = min;
-        self
-    }
-
-    /// Sets the upper bound. Default `1.0`.
-    #[must_use]
-    pub fn max(mut self, max: f64) -> Self {
-        self.max = max;
-        self
-    }
-
-    /// Sets the inclusive value range.
-    ///
-    /// The lower and upper values may be reversed; slider math preserves that
-    /// direction while clamping to the numeric span between them.
-    #[must_use]
-    pub fn range(mut self, min: f64, max: f64) -> Self {
-        self.min = min;
-        self.max = max;
-        self
-    }
-
-    /// Sets the small interaction step.
-    ///
-    /// This is the increment used by arrow keys and accessibility increment /
-    /// decrement actions. Non-positive or non-finite values are ignored and the
-    /// control derives a range-relative default instead.
-    #[must_use]
-    pub fn step(mut self, value: f64) -> Self {
-        self.small_change = Some(value);
-        self
-    }
-
     /// Sets the arrow-key increment. Non-positive or non-finite values are
     /// ignored and the control derives a range-relative default instead.
     #[must_use]
     pub fn small_change(mut self, value: f64) -> Self {
-        self.small_change = Some(value);
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::SmallChange, value);
         self
     }
 
@@ -161,7 +104,8 @@ impl Slider {
     /// default instead.
     #[must_use]
     pub fn large_change(mut self, value: f64) -> Self {
-        self.large_change = Some(value);
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::LargeChange, value);
         self
     }
 
@@ -222,28 +166,9 @@ impl AppendSpec for Slider {
             parent,
             Box::new(SliderWidget::new(self.on_value_changed)),
         );
-        let min_prop = ui.properties().minimum;
-        let max_prop = ui.properties().maximum;
-        let small_change_prop = ui.properties().small_change;
-        let large_change_prop = ui.properties().large_change;
-        ui.set_local(id, min_prop, self.min);
-        ui.set_local(id, max_prop, self.max);
-        if let Some(small_change) = self.small_change {
-            ui.set_local(id, small_change_prop, small_change);
-        }
-        if let Some(large_change) = self.large_change {
-            ui.set_local(id, large_change_prop, large_change);
-        }
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
-        // Initial value: drive through the same setter the runtime
-        // path uses so the thumb's Layout matches. The template has
-        // already expanded by this point, so the thumb child exists.
-        let clamped = ScalarRange::new(self.min, self.max).clamp(self.initial_value);
-        let thumb = ui
-            .slot(id, SLOT_SLIDER_THUMB)
-            .expect("slider template should create SLOT_SLIDER_THUMB");
-        let _ = set_value(ui, id, thumb, clamped, ThumbMotion::Snap);
+        sync_slider_thumb_layout(ui, id);
         id
     }
 }

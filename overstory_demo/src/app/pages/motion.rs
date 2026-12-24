@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use super::super::*;
+use overstory::RangeSpecExt;
 use overstory::{
     AnimationEventKind, AnimationId, AnimationTarget, AnimationTiming, CompositeOperation,
     EffectClip, EffectKeyframe, FillMode, PlaybackDirection,
@@ -246,7 +247,7 @@ fn build_animation_runtime_card(row: &mut ChildUi<'_>) {
                     lane.add(
                         Slider::new()
                             .range(0.0, MANUAL_SCRUB_VALUE)
-                            .step(80.0)
+                            .small_change(80.0)
                             .value(0.0)
                             .fill_width()
                             .on_value_changed(move |ui, event| {
@@ -282,7 +283,7 @@ fn build_expression_color_card(row: &mut ChildUi<'_>) {
         expression.add(
             Slider::new()
                 .range(0.0, 1.0)
-                .step(0.05)
+                .small_change(0.05)
                 .value(0.52)
                 .fill_width()
                 .on_value_changed(move |ui, event| {

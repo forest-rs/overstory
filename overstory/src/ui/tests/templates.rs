@@ -838,7 +838,7 @@ fn slider_template_creates_keyed_major_and_minor_tick_parts() {
 
     let mut ui = Ui::new();
     let root = ui.root();
-    let slider = ui.append(root, Slider::new().min(10.0).max(20.0));
+    let slider = ui.append(root, Slider::new().range(10.0, 20.0));
     let ticks: Vec<_> = ui.parts(slider, PART_SLIDER_TICK).collect();
     let labels: Vec<_> = ui.parts(slider, PART_SLIDER_TICK_LABEL).collect();
 
