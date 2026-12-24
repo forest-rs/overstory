@@ -5,7 +5,7 @@
 //! cascade + theme path — no renderer required.
 
 use overstory::color::palette::css;
-use overstory::{Brush, Button, Color, Panel, Ui};
+use overstory::{Brush, Button, Color, ElementSpecExt, Panel, Ui};
 use overstory_look_signature::{
     Scheme, SignatureTokens, design_md, theme, theme_from_design_md, tokens,
 };

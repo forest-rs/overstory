@@ -9,9 +9,9 @@ use alloc::rc::Rc;
 use core::cell::{Cell, RefCell};
 use kurbo::{Point, Rect, Size, Vec2};
 use overstory::{
-    ClickEvent, CursorIcon, DragEvent, ElementId, Layout, Panel, Phase, PointerEventKind,
-    PointerRoutedEvent, ScrollEvent, SurfaceSpecExt, Text, TextSpecExt, Tooltip, Ui, Viewport,
-    theme,
+    ClickEvent, CursorIcon, DragEvent, ElementId, ElementSpecExt, Layout, Panel, Phase,
+    PointerEventKind, PointerRoutedEvent, ScrollEvent, SurfaceSpecExt, Text, TextSpecExt, Tooltip,
+    Ui, Viewport, theme,
 };
 use overstory_host_winit::WindowOptions;
 use peniko::{Brush, Color};

@@ -15,7 +15,8 @@ use alloc::vec::Vec;
 
 use overstory::color::DynamicColor;
 use overstory::{
-    Brush, Color, ElementId, Layout, Panel, SurfaceSpecExt, Text, TextSpecExt, TooltipSpecExt, Ui,
+    Brush, Color, ElementId, ElementSpecExt, Layout, Panel, SurfaceSpecExt, Text, TextSpecExt,
+    TooltipSpecExt, Ui,
     controls::outline::{OutlineNodeKey, select_outline_key},
     layouts::{LayoutAlign, LayoutAlignment, LayoutDimension, LayoutSize},
     theme,

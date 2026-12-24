@@ -27,8 +27,7 @@ use understory_style::TypeTag;
 
 use crate::element::{Element, ElementId};
 use crate::layouts::{self, Layout};
-use crate::spec_ext::SurfaceSpecExt;
-use crate::style_class::StyleClass;
+use crate::spec_ext::{ElementSpecExt, SurfaceSpecExt};
 use crate::ui::Ui;
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec, TYPE_GENERIC, Widget};
 
@@ -57,14 +56,6 @@ impl Panel {
     #[must_use]
     pub fn column(gap: f64) -> Self {
         Self::new().layout(layouts::column_with_gap(gap))
-    }
-
-    /// Replaces the panel's layout style. Use this when the row /
-    /// column shortcuts aren't enough.
-    #[must_use]
-    pub fn layout(mut self, layout: impl Into<Layout>) -> Self {
-        self.element.set_layout(layout);
-        self
     }
 
     /// Adds uniform box padding to the panel.
@@ -103,15 +94,6 @@ impl Panel {
             .unwrap_or_default()
             .justify_center();
         self.element.set_layout(layout);
-        self
-    }
-
-    /// Attaches a style class to the resulting element.
-    ///
-    /// Pass an existing class id or an author-facing class name.
-    #[must_use]
-    pub fn class(mut self, class: impl Into<StyleClass>) -> Self {
-        self.element.add_class(class);
         self
     }
 }
