@@ -219,7 +219,6 @@ impl core::fmt::Debug for OutlineView {
             .field("overscan", &self.overscan)
             .field("selected_key", &self.selected_key)
             .field("scroll_offset_y", &self.scroll_offset_y)
-            .field("control_state", &self.control_state())
             .finish_non_exhaustive()
     }
 }
@@ -329,12 +328,6 @@ impl OutlineView {
     #[must_use]
     pub fn with_vertical_scrollbar(self) -> OutlineViewScrollArea {
         OutlineViewScrollArea::new(self)
-    }
-
-    fn control_state(&self) -> ControlState {
-        self.element
-            .control_state()
-            .unwrap_or_else(ControlState::interactive)
     }
 }
 
@@ -455,7 +448,6 @@ impl AppendSpec for OutlineViewScrollArea {
             .size
             .unwrap_or((DEFAULT_OUTLINE_WIDTH, DEFAULT_OUTLINE_HEIGHT));
         self.outline.size = Some((width, height));
-        let enabled = self.outline.control_state().enabled;
 
         let (frame, _, _) = append_reserved_vertical_scroll_area(
             ui,
@@ -467,7 +459,6 @@ impl AppendSpec for OutlineViewScrollArea {
                 gap: self.gap,
                 scrollbar_thickness: self.scrollbar_thickness,
                 thumb_extent: self.thumb_extent,
-                enabled,
             },
         );
         self.element.apply_to(ui, frame);

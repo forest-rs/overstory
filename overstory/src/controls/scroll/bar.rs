@@ -15,7 +15,7 @@ use crate::event_runtime::{ClickEvent, DragEvent};
 use crate::layouts::{Layout, LayoutSize};
 use crate::scroll_runtime::{ScrollInputSource, ScrollState};
 use crate::template::{TemplateContract, TemplateNode, TemplateSpec, TemplateSpecRecipe};
-use crate::ui::{ControlState, Ui};
+use crate::ui::Ui;
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget};
 
 use super::ids::{
@@ -44,7 +44,6 @@ impl core::fmt::Debug for ScrollBar {
             .field("length", &self.length)
             .field("thickness", &self.thickness)
             .field("thumb_extent", &self.thumb_extent)
-            .field("control_state", &self.control_state())
             .finish_non_exhaustive()
     }
 }
@@ -95,12 +94,6 @@ impl ScrollBar {
     pub fn thumb_extent(mut self, extent: f64) -> Self {
         self.thumb_extent = extent.clamp(1.0, self.length.max(1.0));
         self
-    }
-
-    fn control_state(&self) -> ControlState {
-        self.element
-            .control_state()
-            .unwrap_or_else(|| ControlState::interactive().focusable(false))
     }
 }
 

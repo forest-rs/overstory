@@ -334,12 +334,6 @@ impl ListBox {
     pub fn with_vertical_scrollbar(self) -> ListBoxScrollArea {
         ListBoxScrollArea::new(self)
     }
-
-    fn control_state(&self) -> ControlState {
-        self.element
-            .control_state()
-            .unwrap_or_else(ControlState::interactive)
-    }
 }
 
 impl Default for ListBox {
@@ -463,7 +457,6 @@ impl AppendSpec for ListBoxScrollArea {
             .size
             .unwrap_or((DEFAULT_LIST_BOX_WIDTH, DEFAULT_LIST_BOX_HEIGHT));
         self.list.size = Some((width, height));
-        let enabled = self.list.control_state().enabled;
 
         let (frame, _, _) = append_reserved_vertical_scroll_area(
             ui,
@@ -475,7 +468,6 @@ impl AppendSpec for ListBoxScrollArea {
                 gap: self.gap,
                 scrollbar_thickness: self.scrollbar_thickness,
                 thumb_extent: self.thumb_extent,
-                enabled,
             },
         );
         self.element.apply_to(ui, frame);

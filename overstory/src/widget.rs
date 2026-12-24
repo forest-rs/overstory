@@ -472,7 +472,6 @@ pub trait ContentSlotSpec: AppendSpec {
 pub struct ElementConfig {
     layout: Option<Layout>,
     classes: SmallVec<[StyleClass; 1]>,
-    enabled: Option<bool>,
     focusable: Option<bool>,
     local_properties: SmallVec<[InitialPropertyWrite; 4]>,
 }
@@ -524,35 +523,16 @@ impl ElementConfig {
 
     /// Sets the shared interactive control state applied after insertion.
     pub fn set_control_state(&mut self, state: ControlState) {
-        self.enabled = Some(state.enabled);
-        self.focusable = Some(state.focusable);
-    }
-
-    /// Returns the configured interaction state, if either capability was set.
-    ///
-    /// A separately configured enabled preference does not make an otherwise
-    /// passive element focusable. Conversely, setting focusability alone keeps
-    /// the default enabled preference.
-    #[must_use]
-    pub const fn control_state(&self) -> Option<ControlState> {
-        match (self.enabled, self.focusable) {
-            (None, None) => None,
-            (enabled, focusable) => Some(ControlState {
-                enabled: match enabled {
-                    Some(enabled) => enabled,
-                    None => true,
-                },
-                focusable: match focusable {
-                    Some(focusable) => focusable,
-                    None => false,
-                },
-            }),
-        }
+        self.set_enabled(state.enabled);
+        self.set_focusable(state.focusable);
     }
 
     /// Sets only the resulting element's direct enabled preference.
+    ///
+    /// This and [`Self::set_local`] for the `IsEnabled` property follow
+    /// builder order. Descendants inherit the resulting enabled state.
     pub fn set_enabled(&mut self, enabled: bool) {
-        self.enabled = Some(enabled);
+        self.set_built_in_local(BuiltInPropertyKey::IsEnabled, enabled);
     }
 
     /// Sets only the resulting element's focusability preference.
@@ -583,9 +563,6 @@ impl ElementConfig {
         for class in self.classes {
             let class = ui.resolve_style_class(class);
             ui.add_initial_class(id, class);
-        }
-        if let Some(enabled) = self.enabled {
-            ui.set_enabled(id, enabled);
         }
         if let Some(focusable) = self.focusable {
             ui.set_focusable(id, focusable);
@@ -680,6 +657,7 @@ pub(crate) enum BuiltInPropertyKey {
     FontWidth,
     Foreground,
     IsChecked,
+    IsEnabled,
     IsExpanded,
     IsReadOnly,
     LargeChange,
@@ -743,6 +721,7 @@ impl BuiltInPropertyKey {
             Self::FontWidth => properties.font_width.id(),
             Self::Foreground => properties.foreground.id(),
             Self::IsChecked => properties.is_checked.id(),
+            Self::IsEnabled => properties.is_enabled.id(),
             Self::IsExpanded => properties.is_expanded.id(),
             Self::IsReadOnly => properties.is_read_only.id(),
             Self::LargeChange => properties.large_change.id(),

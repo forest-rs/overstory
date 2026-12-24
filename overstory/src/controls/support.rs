@@ -288,7 +288,6 @@ pub(crate) struct ReservedVerticalScrollArea {
     pub(crate) gap: f64,
     pub(crate) scrollbar_thickness: f64,
     pub(crate) thumb_extent: f64,
-    pub(crate) enabled: bool,
 }
 
 pub(crate) fn append_reserved_vertical_scroll_area(
@@ -312,13 +311,18 @@ pub(crate) fn append_reserved_vertical_scroll_area(
     ui.set_control_state(frame, ControlState::interactive().focusable(false));
 
     let target = ui.append(frame, target);
+    // This bar is a sibling. Copy only the target's own preference so a
+    // disabled ancestor can enable both descendants again.
+    let enabled = ui
+        .resolved_value(target, ui.properties().is_enabled)
+        .unwrap_or(true);
     let scrollbar = ui.append(
         frame,
         ScrollBar::vertical(target)
             .length(spec.height)
             .thickness(spec.scrollbar_thickness)
             .thumb_extent(spec.thumb_extent)
-            .enabled(spec.enabled),
+            .enabled(enabled),
     );
 
     if let Some(widget) = reserved_scroll_frame_widget(ui, frame) {

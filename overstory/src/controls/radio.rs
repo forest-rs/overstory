@@ -284,11 +284,6 @@ impl AppendSpec for RadioGroup {
             .take_initial_local(props, props.selected_index)
             .flatten();
         let selected_index = selected_enabled_index(&self.options, requested);
-        let enabled = self
-            .element
-            .control_state()
-            .map(|state| state.enabled)
-            .unwrap_or(true);
         let id = ui.append_widget(
             parent,
             Box::new(RadioGroupWidget {
@@ -307,7 +302,7 @@ impl AppendSpec for RadioGroup {
                 id,
                 RadioButton::new(option.into_label())
                     .checked(Some(index) == selected_radio_group_index(ui, id))
-                    .enabled(enabled && option_enabled)
+                    .enabled(option_enabled)
                     .on_checked_changed(move |ui, event| {
                         if event.checked {
                             let _ = set_radio_group_selected_index_internal(ui, id, Some(index));
