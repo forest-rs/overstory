@@ -13,8 +13,8 @@ use alloc::string::String;
 
 use overstory::accesskit::{Live, Node, Role};
 use overstory::{
-    AccessibilityContext, AppendSpec, Element, ElementConfig, ElementId, ElementSpec, Layout, Text,
-    Ui, Widget,
+    AccessibilityContext, AppendSpec, Element, ElementConfig, ElementId, ElementSpec,
+    ElementSpecExt, Layout, Text, Ui, Widget,
     style::{ClassId, PseudoClassId, StyleTokenSet, StyleVocabulary, TypeTag},
 };
 

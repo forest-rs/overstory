@@ -33,7 +33,8 @@ use overstory::inspection::{
     UiInspectionChanges, UiInspectionSnapshot, UiStorageInspectionSnapshot,
 };
 use overstory::{
-    ElementId, ElementSpecExt, Layout, OutlineView, Panel, ScrollArea, SurfaceSpecExt, Text, Ui,
+    ElementId, ElementSpecExt, Layout, OutlineView, Panel, ScrollArea, SurfaceSpecExt, Text,
+    TextSpecExt, Ui,
     controls::outline::{OutlineNodeKey, OutlineViewNode},
     controls::scroll::scroll_area_viewport,
     template::{TemplateDiagnostic, TemplateItemKey},

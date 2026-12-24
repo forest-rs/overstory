@@ -22,9 +22,7 @@ use crate::widget::BuiltInPropertyKey;
 
 /// Builder + spec for a single-line text input.
 pub struct TextInput {
-    text: String,
     placeholder: Option<String>,
-    font_size: Option<f64>,
     on_submit: Option<TextInputSubmitHandler>,
     on_text_changed: Option<TextInputTextChangedHandler>,
     on_edit_committed: Option<TextInputEditCommittedHandler>,
@@ -35,7 +33,6 @@ pub struct TextInput {
 impl core::fmt::Debug for TextInput {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("TextInput")
-            .field("text_len", &self.text.len())
             .field("placeholder", &self.placeholder)
             .field("has_submit_handler", &self.on_submit.is_some())
             .field("has_text_changed_handler", &self.on_text_changed.is_some())
@@ -59,9 +56,7 @@ impl TextInput {
         element.set_layout(text_input_layout(TEXT_INPUT_WIDTH));
         element.set_focusable(true);
         Self {
-            text: String::new(),
             placeholder: None,
-            font_size: None,
             on_submit: None,
             on_text_changed: None,
             on_edit_committed: None,
@@ -73,7 +68,8 @@ impl TextInput {
     /// Sets the initial editable text.
     #[must_use]
     pub fn text(mut self, text: impl Into<String>) -> Self {
-        self.text = text.into();
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::Content, text.into());
         self
     }
 
@@ -96,15 +92,6 @@ impl TextInput {
     #[must_use]
     pub fn fill_width(mut self) -> Self {
         self.element.set_layout(text_input_fill_layout());
-        self
-    }
-
-    /// Overrides the text font size.
-    ///
-    /// When unset, the value comes from the active style cascade.
-    #[must_use]
-    pub fn font_size(mut self, font_size: f64) -> Self {
-        self.font_size = Some(font_size.max(1.0));
         self
     }
 
@@ -184,15 +171,20 @@ impl Default for TextInput {
 impl AppendSpec for TextInput {
     fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
         let Self {
-            text,
             placeholder,
-            font_size,
             on_submit,
             on_text_changed,
             on_edit_committed,
             on_edit_rejected,
-            element,
+            mut element,
         } = self;
+        let props = ui.properties();
+        let text = element
+            .take_initial_local(props, props.content)
+            .unwrap_or_default();
+        let font_size = element
+            .take_initial_local(props, props.font_size)
+            .map(|size| size.max(1.0));
         let mut edit = TextInputEditState::new(
             text.clone(),
             initial_text_input_style(font_size.unwrap_or(f64::from(DEFAULT_FONT_SIZE))),

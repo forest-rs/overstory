@@ -168,7 +168,6 @@ impl ElementSpec for Accordion {
 pub struct AccordionSection {
     header: String,
     expanded: bool,
-    font_size: Option<f64>,
     element: ElementConfig,
     on_expanded_changed: Option<AccordionExpandedChangedHandler>,
 }
@@ -191,7 +190,6 @@ impl AccordionSection {
         Self {
             header: header.into(),
             expanded: false,
-            font_size: None,
             element,
             on_expanded_changed: None,
         }
@@ -201,13 +199,6 @@ impl AccordionSection {
     #[must_use]
     pub fn expanded(mut self, expanded: bool) -> Self {
         self.expanded = expanded;
-        self
-    }
-
-    /// Overrides the header label font size.
-    #[must_use]
-    pub fn font_size(mut self, font_size: f64) -> Self {
-        self.font_size = Some(font_size);
         self
     }
 
@@ -230,11 +221,7 @@ impl AppendSpec for AccordionSection {
         };
         let id = ui.append_widget_deferred_template(parent, Box::new(widget));
         let content_prop = ui.properties().content;
-        let font_size_prop = ui.properties().font_size;
         ui.set_local(id, content_prop, self.header);
-        if let Some(font_size) = self.font_size {
-            ui.set_local(id, font_size_prop, font_size);
-        }
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
         sync_accordion_section_state(ui, id, self.expanded);

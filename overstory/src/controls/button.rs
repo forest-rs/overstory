@@ -35,7 +35,6 @@
 use alloc::boxed::Box;
 use alloc::string::String;
 
-use peniko::Brush;
 use understory_style::{PartTag, TypeTag};
 
 use crate::activation::ActivationSource;
@@ -64,8 +63,6 @@ pub const SLOT_BUTTON_CONTENT: TemplateSlot =
 /// [`Ui::append`].
 pub struct Button {
     content: String,
-    font_size: Option<f64>,
-    foreground: Option<Brush>,
     element: ElementConfig,
     on_activate: Option<ButtonActivatedHandler>,
 }
@@ -98,28 +95,9 @@ impl Button {
         element.set_focusable(true);
         Self {
             content: content.into(),
-            font_size: None,
-            foreground: None,
             element,
             on_activate: None,
         }
-    }
-
-    /// Overrides the button's font size (logical pixels).
-    ///
-    /// When unset, the value comes from the active style cascade.
-    #[must_use]
-    pub fn font_size(mut self, font_size: f64) -> Self {
-        self.font_size = Some(font_size);
-        self
-    }
-
-    /// Overrides the button's foreground brush. Default leaves it
-    /// to the cascade (typically the theme's `ON_ACCENT_FG` token).
-    #[must_use]
-    pub fn foreground(mut self, brush: impl Into<Brush>) -> Self {
-        self.foreground = Some(brush.into());
-        self
     }
 
     /// Registers a semantic activation handler.
@@ -143,15 +121,7 @@ impl AppendSpec for Button {
         let id = ui
             .append_widget_deferred_template(parent, Box::new(ButtonWidget::new(self.on_activate)));
         let content_prop = ui.properties().content;
-        let font_size_prop = ui.properties().font_size;
-        let fg_prop = ui.properties().foreground;
         ui.set_local(id, content_prop, self.content);
-        if let Some(font_size) = self.font_size {
-            ui.set_local(id, font_size_prop, font_size);
-        }
-        if let Some(brush) = self.foreground {
-            ui.set_local(id, fg_prop, brush);
-        }
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
         id

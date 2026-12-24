@@ -48,7 +48,6 @@ pub const SLOT_TOOLTIP_CONTENT: TemplateSlot =
 #[derive(Clone, Debug)]
 pub struct Tooltip {
     content: String,
-    font_size: Option<f64>,
     placement: OverlayPlacement,
     offset: Vec2,
     padding: Edges<f64>,
@@ -61,21 +60,11 @@ impl Tooltip {
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
-            font_size: None,
             placement: OverlayPlacement::logical(Placement::BOTTOM_START),
             offset: Vec2::new(0.0, 8.0),
             padding: box_padding_xy(10.0, 6.0),
             element: ElementConfig::default(),
         }
-    }
-
-    /// Overrides the tooltip text font size in logical pixels.
-    ///
-    /// When unset, the value comes from the active style cascade.
-    #[must_use]
-    pub fn font_size(mut self, font_size: f64) -> Self {
-        self.font_size = Some(font_size);
-        self
     }
 
     /// Sets the tooltip's preferred physical placement around its target.
@@ -239,11 +228,7 @@ pub(crate) fn append_overlay_tooltip(ui: &mut Ui, tooltip: &Tooltip, origin: Poi
 
 fn append_tooltip(ui: &mut Ui, parent: ElementId, tooltip: &Tooltip, origin: Point) -> ElementId {
     let id = ui.append_widget(parent, Box::new(TooltipWidget));
-    let properties = *ui.properties();
-    ui.set_local(id, properties.content, tooltip.content.clone());
-    if let Some(font_size) = tooltip.font_size {
-        ui.set_local(id, properties.font_size, font_size);
-    }
+    ui.set_local(id, ui.properties().content, tooltip.content.clone());
     ui.set_layout(id, tooltip.layout_for(origin));
     ui.set_box_padding(id, tooltip.padding_edges());
     tooltip.element.clone().apply_to(ui, id);

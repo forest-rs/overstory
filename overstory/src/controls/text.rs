@@ -30,11 +30,11 @@ use understory_presentation::{
 use understory_style::TypeTag;
 
 use crate::AccessibilityContext;
+use crate::TextSpecExt;
 use crate::behavior::{MeasureConstraints, MeasureContext, PresentContext};
 use crate::element::{Element, ElementId};
 use crate::paragraph_direction::paragraph_base_direction;
 use crate::resolved_properties::ResolvedPropertySource;
-use crate::style_class::StyleClass;
 use crate::text::parley_scalar;
 use crate::ui::Ui;
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
@@ -48,9 +48,6 @@ pub const TYPE_TEXT: TypeTag = TypeTag(1);
 /// text that should flow inside a chosen layout width.
 pub struct Text {
     text: String,
-    font_size: Option<f64>,
-    foreground: Option<Brush>,
-    wrap_mode: Option<TextWrapMode>,
     element: ElementConfig,
 }
 
@@ -68,53 +65,14 @@ impl Text {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            font_size: None,
-            foreground: None,
-            wrap_mode: None,
             element: ElementConfig::default(),
         }
-    }
-
-    /// Overrides the text font size (logical pixels).
-    #[must_use]
-    pub fn font_size(mut self, font_size: f64) -> Self {
-        self.font_size = Some(font_size);
-        self
-    }
-
-    /// Overrides the text's foreground brush.
-    #[must_use]
-    pub fn foreground(mut self, brush: impl Into<Brush>) -> Self {
-        self.foreground = Some(brush.into());
-        self
-    }
-
-    /// Sets the text wrapping policy.
-    ///
-    /// Text defaults to [`TextWrapMode::NoWrap`]. Use [`Self::wrap`] as a
-    /// shorthand for ordinary body text that should flow inside its chosen
-    /// width.
-    #[must_use]
-    pub fn wrap_mode(mut self, wrap_mode: TextWrapMode) -> Self {
-        self.wrap_mode = Some(wrap_mode);
-        self
     }
 
     /// Enables soft line wrapping for this text element.
     #[must_use]
     pub fn wrap(self) -> Self {
-        self.wrap_mode(TextWrapMode::Wrap)
-    }
-
-    /// Attaches a style class to the resulting text element.
-    ///
-    /// Style rules keyed on this class can provide foreground, font size,
-    /// wrapping policy, or future text style properties without writing local
-    /// values into each label.
-    #[must_use]
-    pub fn class(mut self, class: impl Into<StyleClass>) -> Self {
-        self.element.add_class(class);
-        self
+        self.text_wrap_mode(TextWrapMode::Wrap)
     }
 }
 
@@ -122,22 +80,10 @@ impl AppendSpec for Text {
     fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
         let id = ui.append_widget(parent, Box::new(TextWidget));
         let text_prop = ui.properties().text;
-        let font_size_prop = ui.properties().font_size;
-        let fg_prop = ui.properties().foreground;
-        let wrap_mode_prop = ui.properties().text_wrap_mode;
         // Skip writing `Local` for empty text so `Text::new("")` can be a
         // placeholder for bound text without an initial local value.
         if !self.text.is_empty() {
             ui.set_local(id, text_prop, self.text);
-        }
-        if let Some(size) = self.font_size {
-            ui.set_local(id, font_size_prop, size);
-        }
-        if let Some(brush) = self.foreground {
-            ui.set_local(id, fg_prop, brush);
-        }
-        if let Some(wrap_mode) = self.wrap_mode {
-            ui.set_local(id, wrap_mode_prop, wrap_mode);
         }
         self.element.apply_to(ui, id);
         id

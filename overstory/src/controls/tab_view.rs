@@ -529,7 +529,7 @@ fn dispatch_tab_view_close_request(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Badge, Button, Panel, Size, SurfaceSpecExt, Text, Visibility};
+    use crate::{Badge, Button, Panel, Size, SurfaceSpecExt, Text, TextSpecExt, Visibility};
     #[test]
     fn keyed_selection_switches_retained_pages() {
         let mut ui = Ui::new();
