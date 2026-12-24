@@ -427,6 +427,16 @@ impl<Spec, Source, Target> BoundSpec<Spec, Source, Target> {
     }
 }
 
+impl<Spec, Source> BoundSpec<Spec, Source, f64> {
+    pub(crate) fn numeric_value(spec: Spec, binding: ValueBinding<Source, f64>) -> Self {
+        Self::new(
+            spec,
+            BindingTarget::BuiltIn(|properties| properties.value),
+            binding,
+        )
+    }
+}
+
 impl<Spec, Source, Target> AppendSpec for BoundSpec<Spec, Source, Target>
 where
     Spec: AppendSpec,

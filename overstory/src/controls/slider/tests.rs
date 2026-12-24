@@ -92,6 +92,47 @@ fn slider_range_and_step_builders_configure_properties() {
 }
 
 #[test]
+fn slider_and_progress_bar_share_one_value_through_keyboard_edits_and_removal() {
+    let mut ui = Ui::new();
+    let amount = ui.local_state(40.0);
+    let slider = ui.append(
+        ui.root(),
+        Slider::new()
+            .bind_value_two_way(amount)
+            .value(2.0)
+            .range(0.0, 100.0)
+            .small_change(5.0),
+    );
+    let progress = ui.append(
+        ui.root(),
+        crate::ProgressBar::new()
+            .range(0.0, 1.0)
+            .bind_value(amount.map(|n| n / 100.0)),
+    );
+    let value = |ui: &Ui, id| ui.resolve_value_for(ui.get(id).unwrap(), ui.properties().value);
+    assert_eq!(value(&ui, slider), 40.0);
+    ui.flush_bindings();
+    assert_eq!(value(&ui, progress), 0.4);
+
+    ui.set_focus(Some(slider));
+    let right = KeyboardEvent::key_down(Key::Named(NamedKey::ArrowRight), Code::ArrowRight);
+    assert!(ui.dispatch_key(&right).handled);
+    ui.flush_bindings();
+    assert_eq!(amount.get(&ui), Some(45.0));
+    assert_eq!(value(&ui, progress), 0.45);
+
+    amount.set(&mut ui, 110.0);
+    ui.flush_bindings();
+    assert_eq!(value(&ui, slider), 100.0);
+    assert_eq!(amount.get(&ui), Some(110.0));
+
+    ui.remove(slider);
+    amount.set(&mut ui, 25.0);
+    ui.flush_bindings();
+    assert_eq!(value(&ui, progress), 0.25);
+}
+
+#[test]
 fn slider_value_changed_reports_keyboard_step() {
     let observed = Rc::new(Cell::new(None));
     let observed_for_handler = Rc::clone(&observed);

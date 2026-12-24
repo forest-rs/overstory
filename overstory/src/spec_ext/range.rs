@@ -3,6 +3,7 @@
 
 //! Numeric range authoring extension traits.
 
+use crate::binding::{BoundSpec, ValueBinding};
 use crate::spec_ext::ElementSpec;
 use crate::widget::BuiltInPropertyKey;
 
@@ -24,6 +25,17 @@ pub trait RangeSpecExt: ElementSpec + Sized {
         self.element_config_mut()
             .set_built_in_local(BuiltInPropertyKey::Value, value);
         self
+    }
+
+    /// Reads the numeric value from a one-way binding on each binding flush.
+    /// The first flush replaces any initial value supplied by [`Self::value`].
+    /// Use [`crate::Slider::bind_value_two_way`] to also write back user edits.
+    #[must_use]
+    fn bind_value<Source: Clone + 'static>(
+        self,
+        binding: ValueBinding<Source, f64>,
+    ) -> BoundSpec<Self, Source, f64> {
+        BoundSpec::numeric_value(self, binding)
     }
 
     /// Sets the initial minimum numeric value.
@@ -56,7 +68,7 @@ pub trait RangeSpecExt: ElementSpec + Sized {
 impl RangeSpecExt for crate::Slider {}
 impl RangeSpecExt for crate::ProgressBar {}
 impl<S: RangeSpecExt, T> RangeSpecExt for crate::ReferencedSpec<S, T> {}
-impl<S, Source, Target> RangeSpecExt for crate::binding::BoundSpec<S, Source, Target>
+impl<S, Source, Target> RangeSpecExt for BoundSpec<S, Source, Target>
 where
     S: RangeSpecExt,
     Source: Clone + 'static,

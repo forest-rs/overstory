@@ -11,7 +11,6 @@ publish = false
 [dependencies]
 overstory = { features = ["system-fonts"], workspace = true }
 overstory_app = { features = ["winit-host"], workspace = true }
-peniko.workspace = true
 
 [lints]
 workspace = true

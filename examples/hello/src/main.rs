@@ -3,13 +3,9 @@
 
 //! The smallest end-to-end Overstory app.
 //!
-//! It shows the whole adopter-facing path in one screen of code:
-//!
-//! 1. Build a [`Ui`] tree from control specs ([`Panel`], [`Text`], [`Button`]).
-//! 2. Hand the builder to [`overstory_app::run`], which selects a native host
-//!    (winit by default) and drives the frame loop.
-//! 3. React to input through a routed control handler ([`Button::on_activate`])
-//!    and push new state back into the tree with [`Ui::set_local`].
+//! [`overstory_app::run`] opens the window and calls `build_ui` once. Each
+//! [`Button::on_activate`] updates the count. The label reads that same
+//! state through [`BindingSpecExt::bind_text`].
 //!
 //! Installing the default theme is enough to color the window and text: the
 //! default cascade gives the root the themed `SURFACE_BG` and seeds the
@@ -23,13 +19,9 @@
 //! cargo run --bin hello
 //! ```
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use overstory::prelude::*;
-use overstory::theme;
+use overstory::{Brush, theme};
 use overstory_app::WindowOptions;
-use peniko::Brush;
 
 // The card chrome is still authored as explicit brushes; everything else
 // (window surface, heading, label) comes from the installed theme.
@@ -62,7 +54,7 @@ fn build_ui() -> Ui {
     );
 
     // A content-sized card stacking the heading, the live count, and a button.
-    let card = ui.append(
+    ui.with_child(
         root,
         Panel::column(16.0)
             .align_center()
@@ -71,27 +63,23 @@ fn build_ui() -> Ui {
             .border_brush(Brush::from(CARD_BORDER))
             .border_width(1.0)
             .corner_radius(16.0),
-    );
-
-    // No `.foreground(...)`: both inherit the theme's default on-surface color.
-    ui.append(card, Text::new("Hello, Overstory").font_size(24.0));
-
-    let count_label = ui.append(card, Text::new("Clicks: 0").font_size(15.0));
-
-    // The button owns its own pressed/focus/activation behavior; we keep the
-    // app-level count in a shared cell and rewrite the label on each activation.
-    let count = Rc::new(Cell::new(0_i32));
-    ui.append(
-        card,
-        Button::new("Click me")
-            .font_size(15.0)
-            .layout(Layout::new().logical_size(160.0, 36.0))
-            .on_activate(move |ui, _event| {
-                let next = count.get() + 1;
-                count.set(next);
-                let text = ui.properties().text;
-                ui.set_local(count_label, text, format!("Clicks: {next}"));
-            }),
+        |card| {
+            let count = card.local_state(0_u32);
+            card.add(Text::new("Hello, Overstory").font_size(24.0));
+            card.add(
+                Text::new("")
+                    .font_size(15.0)
+                    .bind_text(count.map(|n| format!("Clicks: {n}"))),
+            );
+            card.add(
+                Button::new("Click me")
+                    .font_size(15.0)
+                    .layout(Layout::new().logical_size(160.0, 36.0))
+                    .on_activate(move |ui, _| {
+                        count.update(ui, |n| *n += 1);
+                    }),
+            );
+        },
     );
 
     ui

@@ -8,6 +8,14 @@ change while the control model, event routing, composition surfaces, and host
 pipeline settle. The goal is a calm WPF / WinUI 3-inspired application API on
 top of explicit, measurable internals.
 
+## Start here
+
+Run `cargo run -p hello` for a [counter with a button and a bound label](examples/hello/src/main.rs).
+Then try `cargo run -p binding` to see [a slider and three readouts sharing one value](examples/binding/src/main.rs).
+Both examples use `overstory::prelude::*` and `overstory_app::run` on a desktop with GPU support.
+
+See the [core crate](overstory/) for the builder API.
+
 ## Workspace
 
 | Crate | Purpose |
