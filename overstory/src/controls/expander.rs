@@ -27,7 +27,8 @@ use crate::template::{
 };
 use crate::ui::Ui;
 use crate::widget::{
-    AppendSpec, ContentSlotSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget,
+    AppendSpec, BuiltInPropertyKey, ContentSlotSpec, ControlTemplateSpec, ElementConfig,
+    ElementSpec, Widget,
 };
 
 /// Selector identity for `Expander`.
@@ -68,7 +69,6 @@ pub struct ExpandedChangedEvent {
 /// Builder + spec for a headered disclosure container.
 pub struct Expander {
     header: String,
-    expanded: bool,
     element: ElementConfig,
     on_expanded_changed: Option<ExpandedChangedHandler>,
 }
@@ -77,7 +77,6 @@ impl core::fmt::Debug for Expander {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Expander")
             .field("header", &self.header)
-            .field("expanded", &self.expanded)
             .finish_non_exhaustive()
     }
 }
@@ -90,7 +89,6 @@ impl Expander {
         element.set_focusable(true);
         Self {
             header: header.into(),
-            expanded: false,
             element,
             on_expanded_changed: None,
         }
@@ -99,7 +97,8 @@ impl Expander {
     /// Sets the initial expansion state.
     #[must_use]
     pub fn expanded(mut self, expanded: bool) -> Self {
-        self.expanded = expanded;
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::IsExpanded, expanded);
         self
     }
 
@@ -115,9 +114,14 @@ impl Expander {
 }
 
 impl AppendSpec for Expander {
-    fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
+    fn append_to(mut self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        let props = ui.properties();
+        let expanded = self
+            .element
+            .take_initial_local(props, props.is_expanded)
+            .unwrap_or(false);
         let widget = ExpanderWidget {
-            expanded: self.expanded,
+            expanded,
             expanded_changed: ExpandedChangedSlot::new(self.on_expanded_changed),
         };
         let id = ui.append_widget_deferred_template(parent, Box::new(widget));
@@ -125,7 +129,7 @@ impl AppendSpec for Expander {
         ui.set_local(id, content_prop, self.header);
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
-        sync_expander_state(ui, id, self.expanded);
+        sync_expander_state(ui, id, expanded);
         id
     }
 }

@@ -41,7 +41,8 @@ use crate::template::{
 };
 use crate::ui::Ui;
 use crate::widget::{
-    AppendSpec, ContentSlotSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget,
+    AppendSpec, BuiltInPropertyKey, ContentSlotSpec, ControlTemplateSpec, ElementConfig,
+    ElementSpec, Widget,
 };
 
 /// Selector identity for `RadioButton`.
@@ -85,7 +86,6 @@ pub struct RadioSelectionChangedEvent {
 /// Builder + spec for an individual radio button.
 pub struct RadioButton {
     content: String,
-    initial_checked: bool,
     element: ElementConfig,
     on_checked_changed: Option<CheckedChangedHandler>,
 }
@@ -94,7 +94,6 @@ impl core::fmt::Debug for RadioButton {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("RadioButton")
             .field("content", &self.content)
-            .field("initial_checked", &self.initial_checked)
             .finish_non_exhaustive()
     }
 }
@@ -107,7 +106,6 @@ impl RadioButton {
         element.set_focusable(true);
         Self {
             content: content.into(),
-            initial_checked: false,
             element,
             on_checked_changed: None,
         }
@@ -116,7 +114,8 @@ impl RadioButton {
     /// Sets the initial checked state.
     #[must_use]
     pub fn checked(mut self, checked: bool) -> Self {
-        self.initial_checked = checked;
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::IsChecked, checked);
         self
     }
 
@@ -132,7 +131,12 @@ impl RadioButton {
 }
 
 impl AppendSpec for RadioButton {
-    fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
+    fn append_to(mut self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        let props = ui.properties();
+        let checked = self
+            .element
+            .take_initial_local(props, props.is_checked)
+            .unwrap_or(false);
         let id = ui.append_widget_deferred_template(
             parent,
             Box::new(RadioButtonWidget::new(self.on_checked_changed)),
@@ -141,7 +145,7 @@ impl AppendSpec for RadioButton {
         ui.set_local(id, content_prop, self.content);
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
-        set_radio_button_checked(ui, id, self.initial_checked);
+        set_radio_button_checked(ui, id, checked);
         id
     }
 }
@@ -161,7 +165,6 @@ impl ElementSpec for RadioButton {
 /// Builder + spec for a mutually-exclusive radio button group.
 pub struct RadioGroup {
     options: Vec<ChoiceOption>,
-    selected_index: Option<usize>,
     gap: f64,
     horizontal: bool,
     element: ElementConfig,
@@ -172,7 +175,6 @@ impl core::fmt::Debug for RadioGroup {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("RadioGroup")
             .field("options_len", &self.options.len())
-            .field("selected_index", &self.selected_index)
             .field("gap", &self.gap)
             .field("horizontal", &self.horizontal)
             .finish_non_exhaustive()
@@ -187,7 +189,6 @@ impl RadioGroup {
         element.set_layout(Layout::column(DEFAULT_RADIO_GROUP_GAP));
         Self {
             options: Vec::new(),
-            selected_index: None,
             gap: DEFAULT_RADIO_GROUP_GAP,
             horizontal: false,
             element,
@@ -216,7 +217,8 @@ impl RadioGroup {
     /// Sets the initially selected item index.
     #[must_use]
     pub fn selected_index(mut self, index: usize) -> Self {
-        self.selected_index = Some(index);
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::SelectedIndex, Some(index));
         self
     }
 
@@ -275,8 +277,13 @@ impl Default for RadioGroup {
 }
 
 impl AppendSpec for RadioGroup {
-    fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
-        let selected_index = selected_enabled_index(&self.options, self.selected_index);
+    fn append_to(mut self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        let props = ui.properties();
+        let requested = self
+            .element
+            .take_initial_local(props, props.selected_index)
+            .flatten();
+        let selected_index = selected_enabled_index(&self.options, requested);
         let enabled = self
             .element
             .control_state()

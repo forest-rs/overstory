@@ -27,7 +27,6 @@ pub const TYPE_INDEXED_STACK: TypeTag = TypeTag(32);
 /// Builder for a retained stack that displays at most one direct child.
 #[derive(Debug)]
 pub struct IndexedStack {
-    visible_index: Option<usize>,
     alignment: StackAlignment,
     element: ElementConfig,
 }
@@ -43,11 +42,7 @@ impl IndexedStack {
                 .container(LayoutContainer::grid())
                 .alignment(alignment.container_alignment()),
         );
-        Self {
-            visible_index: None,
-            alignment,
-            element,
-        }
+        Self { alignment, element }
     }
 
     /// Sets the initially visible child index.
@@ -56,7 +51,8 @@ impl IndexedStack {
     /// child collection has been authored.
     #[must_use]
     pub fn visible_index(mut self, index: usize) -> Self {
-        self.visible_index = Some(index);
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::SelectedIndex, Some(index));
         self
     }
 
@@ -82,14 +78,18 @@ impl Default for IndexedStack {
 impl AppendSpec for IndexedStack {
     fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
         let mut element = self.element;
-        element.set_built_in_local(BuiltInPropertyKey::SelectedIndex, self.visible_index);
+        let props = ui.properties();
+        let visible_index = element
+            .take_initial_local(props, props.selected_index)
+            .flatten();
         let id = ui.append_widget(
             parent,
             Box::new(IndexedStackWidget {
-                visible_index: self.visible_index,
+                visible_index,
                 visible_child: None,
             }),
         );
+        ui.set_local(id, ui.properties().selected_index, visible_index);
         element.apply_to(ui, id);
         id
     }

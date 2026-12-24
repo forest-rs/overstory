@@ -32,7 +32,9 @@ use crate::template::{
     TemplateContract, TemplateNode, TemplateSlot, TemplateSpec, TemplateSpecRecipe,
 };
 use crate::ui::Ui;
-use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget};
+use crate::widget::{
+    AppendSpec, BuiltInPropertyKey, ControlTemplateSpec, ElementConfig, ElementSpec, Widget,
+};
 
 /// Selector identity for `ToggleSwitch`.
 pub const TYPE_TOGGLE: TypeTag = TypeTag(3);
@@ -44,16 +46,13 @@ pub const SLOT_TOGGLE_THUMB: TemplateSlot =
 
 /// Builder + spec for a `ToggleSwitch`.
 pub struct ToggleSwitch {
-    initial_checked: bool,
     element: ElementConfig,
     on_checked_changed: Option<CheckedChangedHandler>,
 }
 
 impl core::fmt::Debug for ToggleSwitch {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ToggleSwitch")
-            .field("initial_checked", &self.initial_checked)
-            .finish_non_exhaustive()
+        f.debug_struct("ToggleSwitch").finish_non_exhaustive()
     }
 }
 
@@ -64,7 +63,6 @@ impl ToggleSwitch {
         let mut element = ElementConfig::default();
         element.set_focusable(true);
         Self {
-            initial_checked: false,
             element,
             on_checked_changed: None,
         }
@@ -73,7 +71,8 @@ impl ToggleSwitch {
     /// Sets the initial checked state.
     #[must_use]
     pub fn checked(mut self, checked: bool) -> Self {
-        self.initial_checked = checked;
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::IsChecked, checked);
         self
     }
 
@@ -102,9 +101,6 @@ impl AppendSpec for ToggleSwitch {
         );
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
-        if self.initial_checked {
-            set_toggle_checked(ui, id, true);
-        }
         id
     }
 }

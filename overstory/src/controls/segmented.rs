@@ -36,7 +36,9 @@ use crate::template::{
     TemplateContract, TemplateNode, TemplateSlot, TemplateSpec, TemplateSpecRecipe,
 };
 use crate::ui::{ControlState, Ui};
-use crate::widget::{AppendSpec, ElementConfig, ElementSpec, SurfacePartWidget, Widget};
+use crate::widget::{
+    AppendSpec, BuiltInPropertyKey, ElementConfig, ElementSpec, SurfacePartWidget, Widget,
+};
 
 /// Selector identity for `SegmentedControl`.
 pub const TYPE_SEGMENTED_CONTROL: TypeTag = TypeTag(26);
@@ -74,7 +76,6 @@ pub struct SegmentedSelectionChangedEvent {
 /// Builder + spec for a compact mutually-exclusive segmented control.
 pub struct SegmentedControl {
     options: Vec<ChoiceOption>,
-    selected_index: Option<usize>,
     gap: f64,
     element: ElementConfig,
     on_selection_changed: Option<SegmentedSelectionChangedHandler>,
@@ -84,7 +85,6 @@ impl core::fmt::Debug for SegmentedControl {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("SegmentedControl")
             .field("options_len", &self.options.len())
-            .field("selected_index", &self.selected_index)
             .field("gap", &self.gap)
             .finish_non_exhaustive()
     }
@@ -103,7 +103,6 @@ impl SegmentedControl {
         );
         Self {
             options: Vec::new(),
-            selected_index: None,
             gap: DEFAULT_SEGMENTED_GAP,
             element,
             on_selection_changed: None,
@@ -131,7 +130,8 @@ impl SegmentedControl {
     /// Sets the initially selected item index.
     #[must_use]
     pub fn selected_index(mut self, index: usize) -> Self {
-        self.selected_index = Some(index);
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::SelectedIndex, Some(index));
         self
     }
 
@@ -169,8 +169,13 @@ impl Default for SegmentedControl {
 }
 
 impl AppendSpec for SegmentedControl {
-    fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
-        let selected_index = selected_enabled_index(&self.options, self.selected_index);
+    fn append_to(mut self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        let props = ui.properties();
+        let requested = self
+            .element
+            .take_initial_local(props, props.selected_index)
+            .flatten();
+        let selected_index = selected_enabled_index(&self.options, requested);
         let enabled = self
             .element
             .control_state()

@@ -31,7 +31,8 @@ use crate::template::{
 };
 use crate::ui::Ui;
 use crate::widget::{
-    AppendSpec, ContentSlotSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget,
+    AppendSpec, BuiltInPropertyKey, ContentSlotSpec, ControlTemplateSpec, ElementConfig,
+    ElementSpec, Widget,
 };
 
 /// Selector identity for `CheckBox`.
@@ -55,7 +56,6 @@ pub const SLOT_CHECK_BOX_LABEL: TemplateSlot =
 /// Builder + spec for a `CheckBox`.
 pub struct CheckBox {
     content: String,
-    initial_checked: bool,
     element: ElementConfig,
     on_checked_changed: Option<CheckedChangedHandler>,
 }
@@ -64,7 +64,6 @@ impl core::fmt::Debug for CheckBox {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("CheckBox")
             .field("content", &self.content)
-            .field("initial_checked", &self.initial_checked)
             .finish_non_exhaustive()
     }
 }
@@ -77,7 +76,6 @@ impl CheckBox {
         element.set_focusable(true);
         Self {
             content: content.into(),
-            initial_checked: false,
             element,
             on_checked_changed: None,
         }
@@ -86,7 +84,8 @@ impl CheckBox {
     /// Sets the initial checked state.
     #[must_use]
     pub fn checked(mut self, checked: bool) -> Self {
-        self.initial_checked = checked;
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::IsChecked, checked);
         self
     }
 
@@ -102,7 +101,12 @@ impl CheckBox {
 }
 
 impl AppendSpec for CheckBox {
-    fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
+    fn append_to(mut self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        let props = ui.properties();
+        let checked = self
+            .element
+            .take_initial_local(props, props.is_checked)
+            .unwrap_or(false);
         let id = ui.append_widget_deferred_template(
             parent,
             Box::new(CheckBoxWidget::new(self.on_checked_changed)),
@@ -111,7 +115,7 @@ impl AppendSpec for CheckBox {
         ui.set_local(id, content_prop, self.content);
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
-        set_check_box_checked(ui, id, self.initial_checked);
+        set_check_box_checked(ui, id, checked);
         id
     }
 }
