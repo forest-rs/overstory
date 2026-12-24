@@ -1322,3 +1322,98 @@ fn initial_editor_content_agrees_with_the_last_local_write() {
         assert_eq!(text_input_text(&ui, id).as_deref(), Some("after"));
     }
 }
+
+#[test]
+fn checked_and_expanded_state_follow_the_last_initial_write() {
+    use crate::controls::{
+        accordion::accordion_section_expanded, checkbox::SLOT_CHECK_BOX_MARK,
+        expander::expander_expanded,
+    };
+    use crate::{AccordionSection, CheckBox, Expander, RadioButton, ToggleSwitch};
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let checked = ui.properties().is_checked;
+    let expanded = ui.properties().is_expanded;
+    let checkbox = ui.append(root, CheckBox::new("A").checked(false).local(checked, true));
+    let radio = ui.append(
+        root,
+        RadioButton::new("B").checked(false).local(checked, true),
+    );
+    let toggle = ui.append(
+        root,
+        ToggleSwitch::new().checked(true).local(checked, false),
+    );
+    let expander = ui.append(
+        root,
+        Expander::new("E").expanded(false).local(expanded, true),
+    );
+    let section = ui.append(
+        root,
+        AccordionSection::new("S")
+            .local(expanded, true)
+            .expanded(false),
+    );
+
+    assert_eq!(ui.resolved_value(checkbox, checked), Some(true));
+    let mark = ui.slot(checkbox, SLOT_CHECK_BOX_MARK).unwrap();
+    assert_eq!(
+        ui.resolved_value(mark, ui.properties().text).as_deref(),
+        Some("✓")
+    );
+    assert_eq!(ui.resolved_value(radio, checked), Some(true));
+    assert_eq!(ui.resolved_value(toggle, checked), Some(false));
+    assert_eq!(expander_expanded(&ui, expander), Some(true));
+    assert_eq!(accordion_section_expanded(&ui, section), Some(false));
+    assert_eq!(ui.resolved_value(expander, expanded), Some(true));
+    assert_eq!(ui.resolved_value(section, expanded), Some(false));
+}
+
+#[test]
+fn retained_selection_uses_the_last_initial_index() {
+    use crate::controls::{
+        indexed_stack::indexed_stack_visible_index, radio::selected_radio_group_index,
+        segmented::selected_segmented_index, select::selected_select_index,
+    };
+    use crate::{IndexedStack, RadioGroup, SegmentedControl, Select};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let index = ui.properties().selected_index;
+    let radio = ui.append(
+        root,
+        RadioGroup::new()
+            .items(["A", "B"])
+            .selected_index(0)
+            .local(index, Some(1)),
+    );
+    let segments = ui.append(
+        root,
+        SegmentedControl::new()
+            .items(["A", "B"])
+            .local(index, Some(0))
+            .selected_index(1),
+    );
+    let select = ui.append(
+        root,
+        Select::new()
+            .items(["A", "B"])
+            .selected_index(0)
+            .local(index, Some(1)),
+    );
+    let stack = ui.append(
+        root,
+        IndexedStack::new().visible_index(0).local(index, Some(1)),
+    );
+    assert_eq!(selected_radio_group_index(&ui, radio), Some(1));
+    assert_eq!(selected_segmented_index(&ui, segments), Some(1));
+    assert_eq!(selected_select_index(&ui, select), Some(1));
+    assert_eq!(
+        ui.resolved_value(select, ui.properties().content)
+            .as_deref(),
+        Some("B")
+    );
+    assert_eq!(indexed_stack_visible_index(&ui, stack), Some(1));
+    for id in [radio, segments, select, stack] {
+        assert_eq!(ui.resolved_value(id, index), Some(Some(1)));
+    }
+}

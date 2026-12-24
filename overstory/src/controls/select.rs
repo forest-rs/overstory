@@ -45,7 +45,7 @@ use crate::template::{
     TemplateContract, TemplateNode, TemplateSlot, TemplateSpec, TemplateSpecRecipe,
 };
 use crate::ui::{ChildUi, Ui};
-use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
+use crate::widget::{AppendSpec, BuiltInPropertyKey, ElementConfig, ElementSpec, Widget};
 
 /// Selector identity for `Select`.
 pub const TYPE_SELECT: TypeTag = TypeTag(18);
@@ -85,7 +85,6 @@ pub struct SelectSelectionChangedEvent {
 pub struct Select {
     options: Vec<ChoiceOption>,
     item_template: Option<SharedListItemTemplate>,
-    selected_index: Option<usize>,
     placeholder: String,
     width: Option<f64>,
     popup_height: f64,
@@ -98,7 +97,6 @@ impl core::fmt::Debug for Select {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Select")
             .field("options_len", &self.options.len())
-            .field("selected_index", &self.selected_index)
             .field("width", &self.width)
             .field("popup_height", &self.popup_height)
             .field("item_extent", &self.item_extent)
@@ -115,7 +113,6 @@ impl Select {
         Self {
             options: Vec::new(),
             item_template: None,
-            selected_index: None,
             placeholder: String::from(DEFAULT_SELECT_PLACEHOLDER),
             width: None,
             popup_height: DEFAULT_SELECT_POPUP_HEIGHT,
@@ -165,7 +162,8 @@ impl Select {
     /// Sets the initially selected item index.
     #[must_use]
     pub fn selected_index(mut self, index: usize) -> Self {
-        self.selected_index = Some(index);
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::SelectedIndex, Some(index));
         self
     }
 
@@ -215,8 +213,13 @@ impl Default for Select {
 }
 
 impl AppendSpec for Select {
-    fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
-        let selected_index = selected_enabled_index(&self.options, self.selected_index);
+    fn append_to(mut self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        let props = ui.properties();
+        let requested = self
+            .element
+            .take_initial_local(props, props.selected_index)
+            .flatten();
+        let selected_index = selected_enabled_index(&self.options, requested);
         let content = item_label(&self.options, selected_index, &self.placeholder);
         let width = self.width.unwrap_or(DEFAULT_SELECT_WIDTH);
         let widget = SelectWidget {

@@ -28,7 +28,8 @@ use crate::template::{
 };
 use crate::ui::{ChildUi, Ui};
 use crate::widget::{
-    AppendSpec, ContentSlotSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget,
+    AppendSpec, BuiltInPropertyKey, ContentSlotSpec, ControlTemplateSpec, ElementConfig,
+    ElementSpec, Widget,
 };
 
 /// Selector identity for `Accordion`.
@@ -167,7 +168,6 @@ impl ElementSpec for Accordion {
 /// Builder + spec for one section inside an [`Accordion`].
 pub struct AccordionSection {
     header: String,
-    expanded: bool,
     element: ElementConfig,
     on_expanded_changed: Option<AccordionExpandedChangedHandler>,
 }
@@ -176,7 +176,6 @@ impl core::fmt::Debug for AccordionSection {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("AccordionSection")
             .field("header", &self.header)
-            .field("expanded", &self.expanded)
             .finish_non_exhaustive()
     }
 }
@@ -189,7 +188,6 @@ impl AccordionSection {
         element.set_focusable(true);
         Self {
             header: header.into(),
-            expanded: false,
             element,
             on_expanded_changed: None,
         }
@@ -198,7 +196,8 @@ impl AccordionSection {
     /// Sets the initial expansion state.
     #[must_use]
     pub fn expanded(mut self, expanded: bool) -> Self {
-        self.expanded = expanded;
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::IsExpanded, expanded);
         self
     }
 
@@ -214,9 +213,14 @@ impl AccordionSection {
 }
 
 impl AppendSpec for AccordionSection {
-    fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
+    fn append_to(mut self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        let props = ui.properties();
+        let expanded = self
+            .element
+            .take_initial_local(props, props.is_expanded)
+            .unwrap_or(false);
         let widget = AccordionSectionWidget {
-            expanded: self.expanded,
+            expanded,
             expanded_changed: AccordionExpandedChangedSlot::new(self.on_expanded_changed),
         };
         let id = ui.append_widget_deferred_template(parent, Box::new(widget));
@@ -224,7 +228,7 @@ impl AppendSpec for AccordionSection {
         ui.set_local(id, content_prop, self.header);
         self.element.apply_to(ui, id);
         ui.expand_resolved_template(id);
-        sync_accordion_section_state(ui, id, self.expanded);
+        sync_accordion_section_state(ui, id, expanded);
         enforce_accordion_after_insert(ui, parent, id);
         id
     }
