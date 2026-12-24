@@ -17,16 +17,45 @@ use alloc::boxed::Box;
 use understory_property::{ErasedValue, LocalValueSource, Property, PropertyId};
 pub use understory_property_binding::PropertyEndpoint;
 use understory_property_binding::{
-    ExternalSource as BindingExternalSource, ExternalSourceId as BindingExternalSourceId,
-    VALUE_SOURCE_PROPERTY_ID, ValueSource, ValueSourceId, ValueSourceStore,
+    BindingError, ExternalSource as BindingExternalSource,
+    ExternalSourceId as BindingExternalSourceId, VALUE_SOURCE_PROPERTY_ID, ValueSource,
+    ValueSourceId, ValueSourceStore,
 };
 
 use crate::element::ElementId;
 use crate::properties::BuiltInProperties;
-use crate::ui::Ui;
+use crate::ui::{Ui, UiId};
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec};
 
 type BindingMap<Source, Target> = Box<dyn Fn(&Source) -> Target>;
+
+/// Failure to register a binding with a [`Ui`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BindError {
+    /// A local state or external source belongs to another UI.
+    ForeignOwner(BindingOwner),
+    /// The binding graph rejected the connection.
+    Graph(BindingError<BindingOwner>),
+}
+
+impl core::fmt::Display for BindError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::ForeignOwner(owner) => {
+                write!(f, "binding endpoint {owner:?} belongs to another UI")
+            }
+            Self::Graph(error) => write!(f, "binding graph rejected connection: {error:?}"),
+        }
+    }
+}
+
+impl core::error::Error for BindError {}
+
+impl From<BindingError<BindingOwner>> for BindError {
+    fn from(error: BindingError<BindingOwner>) -> Self {
+        Self::Graph(error)
+    }
+}
 
 /// Owner key for endpoints in Overstory's retained binding graph.
 ///
@@ -44,6 +73,19 @@ pub enum BindingOwner {
 }
 
 impl BindingOwner {
+    pub(crate) fn validate(self, ui: UiId) -> Result<(), BindError> {
+        let owner = match self {
+            Self::Element(_) => return Ok(()),
+            Self::LocalState(id) => id.ui,
+            Self::ExternalSource(id) => id.ui,
+        };
+        if owner == ui {
+            Ok(())
+        } else {
+            Err(BindError::ForeignOwner(self))
+        }
+    }
+
     /// Returns an owner key for an element endpoint.
     #[must_use]
     pub const fn element(id: ElementId) -> Self {
@@ -71,25 +113,31 @@ impl From<ElementId> for BindingOwner {
 
 /// Stable id for a local state slot owned by one [`Ui`].
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
-pub struct LocalStateId(ValueSourceId);
+pub struct LocalStateId {
+    ui: UiId,
+    slot: ValueSourceId,
+}
 
 impl LocalStateId {
     /// Returns the slot index inside the owning UI.
     #[must_use]
     pub const fn index(self) -> usize {
-        self.0.index()
+        self.slot.index()
     }
 }
 
 /// Stable id for an external binding source registered with one [`Ui`].
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
-pub struct ExternalSourceId(BindingExternalSourceId);
+pub struct ExternalSourceId {
+    ui: UiId,
+    slot: BindingExternalSourceId,
+}
 
 impl ExternalSourceId {
     /// Returns the slot index inside the owning UI.
     #[must_use]
     pub const fn index(self) -> usize {
-        self.0.index()
+        self.slot.index()
     }
 }
 
@@ -101,6 +149,7 @@ impl ExternalSourceId {
 /// rerunning a view builder. It is deliberately just a binding source and
 /// optional binding target, not a component state model.
 pub struct LocalState<T> {
+    ui: UiId,
     source: ValueSource<T>,
 }
 
@@ -115,20 +164,23 @@ impl<T> Clone for LocalState<T> {
 impl<T> core::fmt::Debug for LocalState<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("LocalState")
-            .field("id", &self.source.id())
+            .field("id", &self.id())
             .finish()
     }
 }
 
 impl<T> LocalState<T> {
-    pub(crate) const fn new(source: ValueSource<T>) -> Self {
-        Self { source }
+    const fn new(ui: UiId, source: ValueSource<T>) -> Self {
+        Self { ui, source }
     }
 
     /// Returns this state's stable id.
     #[must_use]
     pub const fn id(self) -> LocalStateId {
-        LocalStateId(self.source.id())
+        LocalStateId {
+            ui: self.ui,
+            slot: self.source.id(),
+        }
     }
 
     /// Returns this state's typed binding endpoint.
@@ -142,7 +194,7 @@ impl<T> LocalState<T>
 where
     T: Clone + 'static,
 {
-    /// Reads the current state value from `ui`.
+    /// Returns the current value, or `None` if `ui` does not own this handle.
     #[must_use]
     pub fn get(self, ui: &Ui) -> Option<T> {
         ui.local_state_value(self)
@@ -169,7 +221,7 @@ impl<T> LocalState<T>
 where
     T: Clone + PartialEq + 'static,
 {
-    /// Writes a new value into this state slot.
+    /// Writes a new value into this state slot. A different UI returns `false`.
     ///
     /// Returns `true` when the stored value changed and dependent bindings were
     /// marked dirty.
@@ -177,7 +229,7 @@ where
         ui.set_local_state(self, value)
     }
 
-    /// Mutates the stored value in place.
+    /// Updates this state. A different UI returns `false` without running `f`.
     ///
     /// Returns `true` when the mutation changed the observable value and
     /// dependent bindings were marked dirty.
@@ -199,6 +251,7 @@ where
 /// External sources are pull-based: Overstory reads the value during binding
 /// drain after the caller explicitly marks the source changed.
 pub struct ExternalSource<T> {
+    ui: UiId,
     source: BindingExternalSource<T>,
 }
 
@@ -213,20 +266,23 @@ impl<T> Clone for ExternalSource<T> {
 impl<T> core::fmt::Debug for ExternalSource<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ExternalSource")
-            .field("id", &self.source.id())
+            .field("id", &self.id())
             .finish()
     }
 }
 
 impl<T> ExternalSource<T> {
-    pub(crate) const fn new(source: BindingExternalSource<T>) -> Self {
-        Self { source }
+    const fn new(ui: UiId, source: BindingExternalSource<T>) -> Self {
+        Self { ui, source }
     }
 
     /// Returns this source's stable id.
     #[must_use]
     pub const fn id(self) -> ExternalSourceId {
-        ExternalSourceId(self.source.id())
+        ExternalSourceId {
+            ui: self.ui,
+            slot: self.source.id(),
+        }
     }
 
     /// Returns this source's typed binding endpoint.
@@ -258,6 +314,7 @@ where
     }
 
     /// Marks this source dirty so dependent bindings read it on the next drain.
+    /// Returns `false` if `ui` does not own this handle.
     pub fn notify_changed(self, ui: &mut Ui) -> bool {
         ui.notify_external_source_changed(self)
     }
@@ -394,6 +451,10 @@ pub trait BindingSpecExt: AppendSpec + Sized {
 impl<T> BindingSpecExt for T where T: AppendSpec {}
 
 /// Append spec wrapper that registers one property binding after insertion.
+///
+/// Appending a binding whose state or external source belongs to a different
+/// [`Ui`] panics before inserting the control. For fallible registration, use
+/// [`Ui::bind`] or [`Ui::bind_map`].
 pub struct BoundSpec<Spec, Source, Target> {
     spec: Spec,
     target: BindingTarget<Target>,
@@ -444,6 +505,11 @@ where
     Target: Clone + 'static,
 {
     fn append_to(self, ui: &mut Ui, parent: ElementId) -> ElementId {
+        self.binding
+            .source()
+            .owner()
+            .validate(ui.id)
+            .expect("binding source must belong to the UI receiving the control");
         let id = self.spec.append_to(ui, parent);
         let target_property = self.target.resolve(ui.properties());
         let target = PropertyEndpoint::new(BindingOwner::element(id), target_property);
@@ -494,12 +560,14 @@ impl<T> BindingTarget<T> {
 }
 
 pub(crate) struct BindingSourceRuntime {
+    ui: UiId,
     sources: ValueSourceStore,
 }
 
 impl BindingSourceRuntime {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(ui: UiId) -> Self {
         Self {
+            ui,
             sources: ValueSourceStore::new(),
         }
     }
@@ -508,7 +576,7 @@ impl BindingSourceRuntime {
     where
         T: Clone + 'static,
     {
-        LocalState::new(self.sources.push_value(value))
+        LocalState::new(self.ui, self.sources.push_value(value))
     }
 
     pub(crate) fn push_external<T, F>(&mut self, read: F) -> ExternalSource<T>
@@ -516,26 +584,31 @@ impl BindingSourceRuntime {
         T: Clone + 'static,
         F: Fn() -> T + 'static,
     {
-        ExternalSource::new(self.sources.push_external(read))
+        ExternalSource::new(self.ui, self.sources.push_external(read))
     }
 
     pub(crate) fn local_value<T>(&self, state: LocalState<T>) -> Option<T>
     where
         T: Clone + 'static,
     {
+        if state.ui != self.ui {
+            return None;
+        }
         self.sources.value(state.source)
     }
 
     pub(crate) fn set_local_erased(&mut self, id: LocalStateId, value: ErasedValue) -> bool {
-        self.sources
-            .set_value_erased(id.0, VALUE_SOURCE_PROPERTY_ID, value)
+        id.ui == self.ui
+            && self
+                .sources
+                .set_value_erased(id.slot, VALUE_SOURCE_PROPERTY_ID, value)
     }
 
     pub(crate) fn set_local<T>(&mut self, state: LocalState<T>, value: T) -> bool
     where
         T: Clone + PartialEq + 'static,
     {
-        self.sources.set_value(state.source, value)
+        state.ui == self.ui && self.sources.set_value(state.source, value)
     }
 
     pub(crate) fn get_erased(
@@ -543,13 +616,13 @@ impl BindingSourceRuntime {
         owner: BindingOwner,
         property: PropertyId,
     ) -> Option<ErasedValue> {
-        if property != VALUE_SOURCE_PROPERTY_ID {
+        if property != VALUE_SOURCE_PROPERTY_ID || owner.validate(self.ui).is_err() {
             return None;
         }
         match owner {
             BindingOwner::Element(_) => None,
-            BindingOwner::LocalState(id) => self.sources.value_erased(id.0, property),
-            BindingOwner::ExternalSource(id) => self.sources.external_erased(id.0, property),
+            BindingOwner::LocalState(id) => self.sources.value_erased(id.slot, property),
+            BindingOwner::ExternalSource(id) => self.sources.external_erased(id.slot, property),
         }
     }
 }

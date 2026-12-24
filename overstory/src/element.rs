@@ -32,10 +32,11 @@ use crate::widget::Widget;
 
 /// Stable, generational handle to an [`Element`].
 ///
-/// `ElementId`s are issued by [`crate::Ui`]. The handle survives the
-/// element being removed and a slot being reused, because the
-/// `generation` increments on slot reuse — a stale handle compares
-/// unequal to the new occupant.
+/// IDs are local to a single [`crate::Ui`]. Two UIs may issue the same ID.
+/// Use [`crate::ElementRef`] when a handle might reach another UI.
+///
+/// Reusing a slot increments its [`Self::generation`] so stale handles
+/// compare unequal to the new occupant.
 #[derive(Copy, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ElementId {
     pub(crate) slot: u32,
