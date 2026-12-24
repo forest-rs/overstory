@@ -41,11 +41,7 @@ fn content_presenter_hosts_retained_children_over_text_fallback() {
         Some("Fallback")
     );
 
-    let child = ui
-        .slot_children(button, SLOT_BUTTON_CONTENT, |content| {
-            content.add(Text::new("Child"))
-        })
-        .expect("button template should expose content slot");
+    let child = ui.append(presenter, Text::new("Child"));
 
     assert_eq!(ui.get(child).unwrap().parent(), Some(presenter));
     assert_eq!(presented_element_text(&mut ui, presenter), None);
@@ -67,8 +63,7 @@ fn button_uses_shared_content_slot_authoring() {
 
     let mut ui = Ui::new();
     let root = ui.root();
-    let (button, child) = ui.content(
-        root,
+    let (button, child) = ui.children(root).content(
         Button::new("Fallback").tooltip("Runs the deploy workflow"),
         |content| content.add(Text::new("Deploy")),
     );
@@ -95,16 +90,16 @@ fn label_controls_use_shared_content_slot_authoring() {
     let mut ui = Ui::new();
     let root = ui.root();
 
-    let (checkbox, checkbox_child) = ui.content(root, CheckBox::new(""), |content| {
-        content.add(Text::new("Check"))
-    });
+    let (checkbox, checkbox_child) = ui
+        .children(root)
+        .content(CheckBox::new(""), |content| content.add(Text::new("Check")));
     let checkbox_child = checkbox_child.expect("checkbox template should expose label slot");
     assert_eq!(
         ui.get(checkbox_child).unwrap().parent(),
         ui.slot(checkbox, SLOT_CHECK_BOX_LABEL)
     );
 
-    let (radio, radio_child) = ui.content(root, RadioButton::new(""), |content| {
+    let (radio, radio_child) = ui.children(root).content(RadioButton::new(""), |content| {
         content.add(Text::new("Radio"))
     });
     let radio_child = radio_child.expect("radio template should expose label slot");
@@ -113,7 +108,7 @@ fn label_controls_use_shared_content_slot_authoring() {
         ui.slot(radio, SLOT_RADIO_BUTTON_LABEL)
     );
 
-    let (tooltip, tooltip_child) = ui.content(root, Tooltip::new(""), |content| {
+    let (tooltip, tooltip_child) = ui.children(root).content(Tooltip::new(""), |content| {
         content.add(Text::new("Tooltip"))
     });
     let tooltip_child = tooltip_child.expect("tooltip template should expose content slot");

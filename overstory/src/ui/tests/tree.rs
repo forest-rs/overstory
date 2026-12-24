@@ -80,18 +80,29 @@ fn insert_child_appends_to_parent_and_marks_dirty() {
 }
 
 #[test]
+#[should_panic(expected = "children: stale parent")]
+fn children_rejects_a_removed_parent() {
+    let mut ui = Ui::new();
+    let parent = ui.append(ui.root(), crate::Panel::new());
+    ui.remove(parent);
+    let _ = ui.children(parent);
+}
+
+#[test]
 fn child_ui_adds_children_under_one_parent() {
     let mut ui = Ui::new();
     let root = ui.root();
 
-    let (panel, (label, nested, nested_label)) =
-        ui.children(root, crate::Panel::column(4.0), |children| {
-            let label = children.add(crate::Text::new("Scoped"));
-            let (nested, nested_label) = children.children(crate::Panel::row(2.0), |children| {
-                children.add(crate::Text::new("Nested"))
+    let (panel, label, nested, nested_label) =
+        ui.children(root)
+            .with_child(crate::Panel::column(4.0), |children| {
+                let label = children.add(crate::Text::new("Scoped"));
+                let (nested, nested_label) = children
+                    .with_child(crate::Panel::row(2.0), |children| {
+                        (children.parent(), children.add(crate::Text::new("Nested")))
+                    });
+                (children.parent(), label, nested, nested_label)
             });
-            (label, nested, nested_label)
-        });
 
     assert_eq!(ui.get(root).unwrap().children(), &[panel]);
     assert_eq!(ui.get(panel).unwrap().children(), &[label, nested]);
@@ -105,13 +116,15 @@ fn child_ui_with_child_returns_nested_result_without_owner_tuple() {
     let mut ui = Ui::new();
     let root = ui.root();
 
-    let (label, nested_label) = ui.with_child(root, crate::Panel::column(4.0), |panel| {
-        let label = panel.add(crate::Text::new("Scoped"));
-        let nested_label = panel.with_child(crate::Panel::row(2.0), |row| {
-            row.add(crate::Text::new("Nested"))
+    let (label, nested_label) = ui
+        .children(root)
+        .with_child(crate::Panel::column(4.0), |panel| {
+            let label = panel.add(crate::Text::new("Scoped"));
+            let nested_label = panel.with_child(crate::Panel::row(2.0), |row| {
+                row.add(crate::Text::new("Nested"))
+            });
+            (label, nested_label)
         });
-        (label, nested_label)
-    });
     let panel = ui.get(root).unwrap().children()[0];
     let nested = ui.get(panel).unwrap().children()[1];
 
@@ -121,13 +134,16 @@ fn child_ui_with_child_returns_nested_result_without_owner_tuple() {
 }
 
 #[test]
-fn children_returns_owner_id_with_unit_result() {
+fn child_ui_can_return_the_container_id() {
     let mut ui = Ui::new();
     let root = ui.root();
 
-    let (panel, ()) = ui.children(root, crate::Panel::column(4.0), |panel| {
-        panel.add(crate::Text::new("Child"));
-    });
+    let panel = ui
+        .children(root)
+        .with_child(crate::Panel::column(4.0), |panel| {
+            panel.add(crate::Text::new("Child"));
+            panel.parent()
+        });
 
     assert_eq!(ui.get(root).unwrap().children(), &[panel]);
     assert_eq!(ui.get(panel).unwrap().children().len(), 1);
@@ -138,11 +154,12 @@ fn child_ui_can_style_inserted_element() {
     let mut ui = Ui::new();
     let root = ui.root();
 
-    let button = ui.with_children(root, |root| {
+    let button = {
+        let mut root = ui.children(root);
         let id = root.add(crate::Button::new("Apply"));
         root.ui_mut().add_class(id, ClassId(42));
         id
-    });
+    };
 
     assert!(ui.get(button).unwrap().classes().contains(&ClassId(42)));
 }
@@ -152,16 +169,17 @@ fn child_ui_nested_panels_keep_parentage_lexical() {
     let mut ui = Ui::new();
     let root = ui.root();
 
-    let (title, row, action, flag, progress) = ui.with_children(root, |root| {
+    let (title, row, action, flag, progress) = {
+        let mut root = ui.children(root);
         let title = root.add(crate::Text::new("Controls"));
-        let (row, (action, flag, progress)) = root.children(crate::Panel::row(6.0), |row| {
+        let (row, action, flag, progress) = root.with_child(crate::Panel::row(6.0), |row| {
             let action = row.add(crate::Button::new("Apply"));
             let flag = row.add(crate::CheckBox::new("Enabled"));
             let progress = row.add(crate::ProgressBar::new());
-            (action, flag, progress)
+            (row.parent(), action, flag, progress)
         });
         (title, row, action, flag, progress)
-    });
+    };
 
     assert_eq!(ui.get(root).unwrap().children(), &[title, row]);
     assert_eq!(ui.get(row).unwrap().children(), &[action, flag, progress]);
@@ -187,7 +205,7 @@ fn child_ui_view_builds_reusable_authoring_units() {
 
     let mut ui = Ui::new();
     let root = ui.root();
-    let value = ui.view(root, StatusView("Ready"));
+    let value = ui.children(root).view(StatusView("Ready"));
     let panel = ui.get(root).unwrap().children()[0];
 
     assert_eq!(ui.get(root).unwrap().children(), &[panel]);
@@ -213,52 +231,46 @@ fn authoring_view_example_builds_and_binds_with_real_api() {
         type Output = DeploymentElements;
 
         fn build(self, ui: &mut ChildUi<'_>) -> Self::Output {
-            let (card, (deploy, count, count_label)) =
-                ui.children(crate::Panel::column(16.0), |card| {
-                    let deploy_count = card.local_state(0_u32);
+            ui.with_child(crate::Panel::column(16.0), |card| {
+                let deploy_count = card.local_state(0_u32);
 
-                    card.add(crate::Text::new("Deployment").font_size(18.0));
-                    card.with_child(crate::Panel::row(12.0).align_center(), |row| {
-                        row.add(crate::ToggleSwitch::new().checked(true));
-                        row.add(crate::Text::new("Live rollout"));
-                    });
-
-                    card.with_child(crate::Panel::column(6.0), |status| {
-                        status.add(crate::Text::new("Rollout status"));
-                        status.add(crate::Slider::new().range(0.0, 100.0).value(42.0));
-                    });
-
-                    let (_, count_label) = card.content(
-                        crate::Expander::new("Advanced").expanded(true),
-                        |advanced| {
-                            advanced.add(crate::CheckBox::new("Require review").checked(true));
-                            advanced.add(crate::CheckBox::new("Attach timing traces"));
-                            advanced.add(crate::Text::new("").bind_text(
-                                deploy_count.map(|count| format!("Deploy attempts: {count}")),
-                            ))
-                        },
-                    );
-                    let count_label =
-                        count_label.expect("default expander template exposes content slot");
-
-                    let deploy =
-                        card.with_child(crate::Panel::row(10.0).align_center(), |actions| {
-                            actions.add(crate::Button::new("Deploy").on_activate(
-                                move |ui, _event| {
-                                    deploy_count.update(ui, |count| *count += 1);
-                                },
-                            ))
-                        });
-
-                    (deploy, deploy_count, count_label)
+                card.add(crate::Text::new("Deployment").font_size(18.0));
+                card.with_child(crate::Panel::row(12.0).align_center(), |row| {
+                    row.add(crate::ToggleSwitch::new().checked(true));
+                    row.add(crate::Text::new("Live rollout"));
                 });
 
-            DeploymentElements {
-                card,
-                deploy,
-                count,
-                count_label,
-            }
+                card.with_child(crate::Panel::column(6.0), |status| {
+                    status.add(crate::Text::new("Rollout status"));
+                    status.add(crate::Slider::new().range(0.0, 100.0).value(42.0));
+                });
+
+                let (_, count_label) = card.content(
+                    crate::Expander::new("Advanced").expanded(true),
+                    |advanced| {
+                        advanced.add(crate::CheckBox::new("Require review").checked(true));
+                        advanced.add(crate::CheckBox::new("Attach timing traces"));
+                        advanced.add(crate::Text::new("").bind_text(
+                            deploy_count.map(|count| format!("Deploy attempts: {count}")),
+                        ))
+                    },
+                );
+                let count_label =
+                    count_label.expect("default expander template exposes content slot");
+
+                let deploy = card.with_child(crate::Panel::row(10.0).align_center(), |actions| {
+                    actions.add(crate::Button::new("Deploy").on_activate(move |ui, _event| {
+                        deploy_count.update(ui, |count| *count += 1);
+                    }))
+                });
+
+                DeploymentElements {
+                    card: card.parent(),
+                    deploy,
+                    count: deploy_count,
+                    count_label,
+                }
+            })
         }
     }
 
@@ -272,7 +284,7 @@ fn authoring_view_example_builds_and_binds_with_real_api() {
 
     let mut ui = Ui::new();
     let root = ui.root();
-    let elements = ui.view(root, DeploymentView);
+    let elements = ui.children(root).view(DeploymentView);
 
     assert_eq!(ui.get(root).unwrap().children(), &[elements.card]);
     assert!(ui.get(elements.deploy).unwrap().parent().is_some());
@@ -296,9 +308,11 @@ fn child_ui_content_scopes_children_to_declared_slot() {
     let mut ui = Ui::new();
     let root = ui.root();
 
-    let (expander, nested) = ui.content(root, crate::Expander::new("Advanced"), |content| {
-        content.add(crate::Text::new("Nested"))
-    });
+    let (expander, nested) = ui
+        .children(root)
+        .content(crate::Expander::new("Advanced"), |content| {
+            content.add(crate::Text::new("Nested"))
+        });
     let nested = nested.expect("default expander template exposes content slot");
     let content = crate::controls::expander::expander_content(&ui, expander)
         .expect("content slot should exist");

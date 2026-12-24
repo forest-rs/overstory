@@ -27,24 +27,18 @@ struct PreservedSlotChildren {
     children: Vec<ElementId>,
 }
 
-/// Scoped authoring helper for adding children under one parent.
+/// A builder scoped to one parent in a retained [`Ui`].
 ///
-/// `ChildUi` does not own a separate tree or state model. It only remembers a
-/// parent element and forwards to the same [`Ui::append`] primitive app code
-/// can call directly. Custom controls remain first-class because [`Self::add`],
-/// [`Self::with_child`], and [`Self::children`]
-/// accept any [`AppendSpec`].
+/// Start with [`Ui::children`]. Use [`Self::add`] for a single control,
+/// [`Self::with_child`] to nest a group, [`Self::content`] for a content
+/// control and [`Self::view`] for a reusable section.
 #[derive(Debug)]
 pub struct ChildUi<'a> {
     ui: &'a mut Ui,
     parent: ElementId,
 }
 
-impl<'a> ChildUi<'a> {
-    pub(in crate::ui) fn new(ui: &'a mut Ui, parent: ElementId) -> Self {
-        Self { ui, parent }
-    }
-
+impl ChildUi<'_> {
     /// Returns the element new children are appended under.
     #[must_use]
     pub const fn parent(&self) -> ElementId {
@@ -83,73 +77,34 @@ impl<'a> ChildUi<'a> {
         self.ui.append(self.parent, spec)
     }
 
-    /// Adds `spec`, scopes `f` to the inserted element's children, and returns
-    /// the inserted element id with the closure's result.
-    pub fn children<S, R>(
-        &mut self,
-        spec: S,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> (ElementId, R)
-    where
-        S: AppendSpec,
-    {
-        let child = self.add(spec);
-        let result = self.ui.with_children(child, f);
-        (child, result)
-    }
-
-    /// Adds `spec`, scopes `f` to the inserted element's children, and returns
-    /// only the closure's result.
+    /// Adds a control and returns the result of building its children.
     ///
-    /// Use this when lexical parentage matters but the inserted container id
-    /// does not. Use [`Self::children`] when the caller needs both the owner id
-    /// and the nested result.
+    /// To keep the inserted control's ID, return [`Self::parent`] from
+    /// the closure, optionally alongside handles to its children.
+    ///
+    /// ```
+    /// use overstory::prelude::*;
+    ///
+    /// let mut ui = Ui::new();
+    /// let (row, label) = ui.children(ui.root()).with_child(Panel::row(4.0), |row| {
+    ///     (row.parent(), row.add(Text::new("Ready")))
+    /// });
+    /// assert_eq!(ui.get(label).unwrap().parent(), Some(row));
+    /// ```
     pub fn with_child<S, R>(&mut self, spec: S, f: impl FnOnce(&mut ChildUi<'_>) -> R) -> R
     where
         S: AppendSpec,
     {
-        self.children(spec, f).1
-    }
-
-    /// Scopes `f` to a template slot exposed by `owner`.
-    ///
-    /// This is the generic content-control escape hatch: controls can expose
-    /// named slots without adding one-off `ChildUi` methods for every built-in
-    /// or downstream widget.
-    pub fn slot_children<R>(
-        &mut self,
-        owner: ElementId,
-        slot: TemplateSlot,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> Option<R> {
-        self.ui.slot_children(owner, slot, f)
-    }
-
-    /// Adds `spec`, scopes `f` to one of its template slots, and returns the
-    /// inserted owner id with the optional closure result.
-    ///
-    /// The result is `None` when the inserted control's template does not
-    /// expose `slot`, which can happen with custom templates.
-    pub fn children_in_slot<S, R>(
-        &mut self,
-        spec: S,
-        slot: TemplateSlot,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> (ElementId, Option<R>)
-    where
-        S: AppendSpec,
-    {
         let child = self.add(spec);
-        let result = self.slot_children(child, slot, f);
-        (child, result)
+        f(&mut self.ui.children(child))
     }
 
     /// Adds a content control, scopes `f` to its declared content slot, and
     /// returns the owner id with the optional closure result.
     ///
     /// The result is `None` when a custom template omits the declared content
-    /// slot. Use [`Self::children_in_slot`] for controls with multiple named
-    /// app-facing slots.
+    /// slot. The owner is still inserted and the closure is skipped.
+    /// Use [`Ui::slot`] to look up other named slots.
     pub fn content<S, R>(
         &mut self,
         spec: S,
@@ -159,7 +114,10 @@ impl<'a> ChildUi<'a> {
         S: ContentSlotSpec,
     {
         let child = self.add(spec);
-        let result = self.slot_children(child, S::CONTENT_SLOT, f);
+        let result = self
+            .ui
+            .slot(child, S::CONTENT_SLOT)
+            .map(|host| f(&mut self.ui.children(host)));
         (child, result)
     }
 
@@ -204,6 +162,9 @@ impl Ui {
     }
 
     /// Returns the first template part registered for `owner + slot`.
+    ///
+    /// Pass that ID to [`Self::children`] to populate a named slot. A stale
+    /// owner or a template without that slot returns `None`.
     #[must_use]
     pub fn slot(&self, owner: ElementId, slot: TemplateSlot) -> Option<ElementId> {
         self.templates.slot(owner, slot)
@@ -223,143 +184,44 @@ impl Ui {
         self.templates.slots(owner, slot)
     }
 
-    /// Inserts a new control under `parent`. The spec's builder
-    /// methods produce its configuration; `append_to` reads those,
-    /// creates the element + widget, registers handlers, and
-    /// returns the new element id.
+    /// Inserts a single control under an existing parent.
     ///
-    /// This is the primary way for application code to add controls
-    /// to the tree. See [`crate::Button`], [`crate::ToggleSwitch`],
-    /// [`crate::Slider`], [`crate::Spinner`], [`crate::Panel`],
-    /// [`crate::Text`].
+    /// Use [`Self::children`] to build several controls or a nested group.
     pub fn append<S: AppendSpec>(&mut self, parent: ElementId, spec: S) -> ElementId {
         spec.append_to(self, parent)
     }
 
-    /// Runs `f` with a scoped builder that adds children under `parent`.
+    /// Returns a builder for adding controls under an existing parent.
     ///
-    /// This is an authoring convenience over [`Self::append`]. It preserves the
-    /// same retained element ids, template expansion, style matching, and
-    /// runtime mirroring as direct append calls.
-    pub fn with_children<R>(
-        &mut self,
-        parent: ElementId,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> R {
+    /// ```
+    /// use overstory::prelude::*;
+    ///
+    /// let mut ui = Ui::new();
+    /// let mut root = ui.children(ui.root());
+    /// root.add(Text::new("Settings"));
+    /// root.with_child(Panel::row(8.0), |row| {
+    ///     row.add(ToggleSwitch::new());
+    ///     row.add(Text::new("Notifications"));
+    /// });
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if `parent` is stale. Use [`Self::get`] to check a stored ID.
+    #[must_use]
+    #[track_caller]
+    pub fn children(&mut self, parent: ElementId) -> ChildUi<'_> {
         assert!(
             self.get(parent).is_some(),
-            "with_children: parent id is stale"
+            "children: stale parent {parent:?}"
         );
-        let mut children = ChildUi::new(self, parent);
-        f(&mut children)
+        ChildUi { ui: self, parent }
     }
 
-    /// Builds `view` under `parent` and returns the view's output.
+    /// Inserts a custom widget and expands its resolved template.
     ///
-    /// This is a convenience over [`Self::with_children`] for reusable
-    /// app-authoring components.
-    pub fn view<V>(&mut self, parent: ElementId, view: V) -> V::Output
-    where
-        V: View,
-    {
-        self.with_children(parent, |children| children.view(view))
-    }
-
-    /// Adds `spec` under `parent`, scopes `f` to the inserted element's
-    /// children, and returns the inserted element id with the closure's result.
-    pub fn children<S, R>(
-        &mut self,
-        parent: ElementId,
-        spec: S,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> (ElementId, R)
-    where
-        S: AppendSpec,
-    {
-        let child = self.append(parent, spec);
-        let result = self.with_children(child, f);
-        (child, result)
-    }
-
-    /// Adds `spec` under `parent`, scopes `f` to the inserted element's
-    /// children, and returns only the closure's result.
-    ///
-    /// Use this when the inserted container id is not part of the caller's
-    /// result. Use [`Self::children`] when the caller needs both the owner id
-    /// and the nested result.
-    pub fn with_child<S, R>(
-        &mut self,
-        parent: ElementId,
-        spec: S,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> R
-    where
-        S: AppendSpec,
-    {
-        self.children(parent, spec, f).1
-    }
-
-    /// Scopes `f` to a template slot exposed by `owner`.
-    ///
-    /// Returns `None` when `owner` is stale or the current template does not
-    /// expose `slot`.
-    pub fn slot_children<R>(
-        &mut self,
-        owner: ElementId,
-        slot: TemplateSlot,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> Option<R> {
-        let slot_child = self.slot(owner, slot)?;
-        Some(self.with_children(slot_child, f))
-    }
-
-    /// Adds `spec` under `parent`, scopes `f` to one of its template slots, and
-    /// returns the owner id with the optional closure result.
-    ///
-    /// The result is `None` when the inserted control's template does not
-    /// expose `slot`, which can happen with custom templates.
-    pub fn children_in_slot<S, R>(
-        &mut self,
-        parent: ElementId,
-        spec: S,
-        slot: TemplateSlot,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> (ElementId, Option<R>)
-    where
-        S: AppendSpec,
-    {
-        let child = self.append(parent, spec);
-        let result = self.slot_children(child, slot, f);
-        (child, result)
-    }
-
-    /// Adds a content control under `parent`, scopes `f` to its declared
-    /// content slot, and returns the owner id with the optional closure result.
-    ///
-    /// The result is `None` when a custom template omits the declared content
-    /// slot. Use [`Self::children_in_slot`] for controls with multiple named
-    /// app-facing slots.
-    pub fn content<S, R>(
-        &mut self,
-        parent: ElementId,
-        spec: S,
-        f: impl FnOnce(&mut ChildUi<'_>) -> R,
-    ) -> (ElementId, Option<R>)
-    where
-        S: ContentSlotSpec,
-    {
-        let child = self.append(parent, spec);
-        let result = self.slot_children(child, S::CONTENT_SLOT, f);
-        (child, result)
-    }
-
-    /// Lower-level entry point used by [`AppendSpec`]
-    /// implementations.
-    ///
-    /// Allocates a new element under `parent` carrying the supplied
-    /// widget (or `None` for anonymous containers), expands its resolved
-    /// `ControlTemplate` if it has one, and returns the new id. Most callers
-    /// should use [`Self::append`] instead.
+    /// Use this when implementing [`AppendSpec`]. For an existing spec, use
+    /// [`Self::append`] or [`ChildUi::add`].
     pub fn append_widget(&mut self, parent: ElementId, widget: Box<dyn Widget>) -> ElementId {
         self.insert_child_inner(parent, None, None, Some(widget), true)
     }

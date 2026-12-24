@@ -13,6 +13,20 @@
 //! [`crate::Element::templated_parent`]) and records the resulting parts in a
 //! retained [`TemplateInstance`].
 //!
+//! To populate a named slot, resolve it on the owner and use the returned
+//! element as the parent. A custom template may omit the slot.
+//!
+//! ```
+//! use overstory::prelude::*;
+//! use overstory::controls::button::SLOT_BUTTON_CONTENT;
+//!
+//! let mut ui = Ui::new();
+//! let button = ui.append(ui.root(), Button::new(""));
+//! if let Some(host) = ui.slot(button, SLOT_BUTTON_CONTENT) {
+//!     ui.children(host).add(Text::new("Save"));
+//! }
+//! ```
+//!
 //! Default templates can also label generated nodes with owner-local part
 //! identities (see [`crate::Element::part_tag`]) so style rules can target
 //! `Button > label` or `Slider > thumb` without treating parts as globally

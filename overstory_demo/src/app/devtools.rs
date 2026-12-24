@@ -254,7 +254,8 @@ fn open_in_process_devtools(
             "Attached to the running gallery; excluding the devtools subtree.",
         ),
     );
-    ui.with_children(dock, |dock| {
+    {
+        let mut dock = ui.children(dock);
         let dock_id = dock.parent();
         let shell_for_panel = shell.clone();
         dock.with_child(Panel::row(10.0).align_center(), |header| {
@@ -304,7 +305,7 @@ fn open_in_process_devtools(
             .ui_mut()
             .schedule_timer_repeating(dock_id, millis(DEVTOOLS_REFRESH_INTERVAL_MS));
         wire_live_stream_timer(dock.ui_mut(), dock_id, shell.clone());
-    });
+    }
     Some((dock, shell))
 }
 

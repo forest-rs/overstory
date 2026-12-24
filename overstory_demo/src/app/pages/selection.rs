@@ -191,17 +191,15 @@ impl View for SelectionPage {
                                         .on_activate(move |ui, _| {
                                             let key = next_key.get();
                                             next_key.set(key + 1);
-                                            ui.with_children(tab_view, |tabs| {
-                                                tabs.tab_with(
-                                                    TabPage::new(key, format!("New {key}"))
-                                                        .closable(true),
-                                                    |page| {
-                                                        page.add(body_text(
-                                                            "A dynamically inserted retained page.",
-                                                        ));
-                                                    },
-                                                );
-                                            });
+                                            ui.children(tab_view).tab_with(
+                                                TabPage::new(key, format!("New {key}"))
+                                                    .closable(true),
+                                                |page| {
+                                                    page.add(body_text(
+                                                        "A dynamically inserted retained page.",
+                                                    ));
+                                                },
+                                            );
                                         })
                                         .tooltip("Add a closable tab"),
                                 );

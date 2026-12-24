@@ -23,7 +23,7 @@
 //!     type Output = DeploymentElements;
 //!
 //!     fn build(self, ui: &mut ChildUi<'_>) -> Self::Output {
-//!         let (card, deploy) = ui.children(Panel::column(16.0), |card| {
+//!         ui.with_child(Panel::column(16.0), |card| {
 //!             let deploy_count: LocalState<u32> = card.local_state(0);
 //!
 //!             card.add(Text::new("Deployment").font_size(18.0));
@@ -45,22 +45,21 @@
 //!                 advanced.add(CheckBox::new("Attach timing traces"));
 //!             });
 //!
-//!             card.with_child(Panel::row(10.0).align_center(), |actions| {
+//!             let deploy = card.with_child(Panel::row(10.0).align_center(), |actions| {
 //!                 actions.add(
 //!                     Button::new("Deploy").on_activate(move |ui, _event| {
 //!                         deploy_count.update(ui, |count| *count += 1);
 //!                     }),
 //!                 )
-//!             })
-//!         });
-//!
-//!         DeploymentElements { card, deploy }
+//!             });
+//!             DeploymentElements { card: card.parent(), deploy }
+//!         })
 //!     }
 //! }
 //!
 //! let mut ui = Ui::new();
 //! let root = ui.root();
-//! let elements = ui.view(root, DeploymentView);
+//! let elements = ui.children(root).view(DeploymentView);
 //!
 //! assert_eq!(ui.get(root).unwrap().children(), &[elements.card]);
 //! assert!(ui.get(elements.deploy).unwrap().parent().is_some());

@@ -630,9 +630,7 @@ mod tests {
     fn transcript_composer_enter_appends_prompt_and_clears_input() {
         let mut ui = Ui::new();
         let root = ui.root();
-        ui.with_children(root, |stage| {
-            stage.view(TranscriptPage);
-        });
+        ui.children(root).view(TranscriptPage);
         ui.compute_layout(Size::new(980.0, 760.0));
 
         let input = find_by_class(&ui, root, CLASS_DEMO_TRANSCRIPT_COMPOSER_INPUT)

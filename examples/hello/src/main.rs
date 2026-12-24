@@ -54,8 +54,7 @@ fn build_ui() -> Ui {
     );
 
     // A content-sized card stacking the heading, the live count, and a button.
-    ui.with_child(
-        root,
+    ui.children(root).with_child(
         Panel::column(16.0)
             .align_center()
             .padding_all(28.0)

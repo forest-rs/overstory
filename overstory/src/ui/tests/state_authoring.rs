@@ -54,13 +54,11 @@ fn press_marks_templated_control_not_inner_part() {
     let label = ui
         .part(button, crate::controls::button::PART_BUTTON_LABEL)
         .unwrap();
-    let retained_label = ui
-        .slot_children(
-            button,
-            crate::controls::button::SLOT_BUTTON_CONTENT,
-            |content| content.add(Text::new("Retained")),
-        )
-        .expect("button template should expose content slot");
+    let retained_label = ui.append(
+        ui.slot(button, crate::controls::button::SLOT_BUTTON_CONTENT)
+            .expect("button template should expose content slot"),
+        Text::new("Retained"),
+    );
 
     assert_eq!(ui.press_visual_target(label), button);
     assert_eq!(ui.press_visual_target(retained_label), button);

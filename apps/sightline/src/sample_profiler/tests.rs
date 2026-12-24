@@ -267,9 +267,11 @@ fn build_unwired_test_profiler() -> (Ui, SampleProfilerView, Rc<AppState>) {
     ui.set_cascade(sightline_cascade(ui.properties(), tokens));
     ui.set_layout(ui.root(), Layout::column(0.0).logical_size(1_100.0, 520.0));
 
-    let view = ui.with_children(ui.root(), |root| {
-        build(root, tokens, app_state.sample_profiler())
-    });
+    let view = build(
+        &mut ui.children(ui.root()),
+        tokens,
+        app_state.sample_profiler(),
+    );
     ui.compute_layout(Size::new(1_100.0, 520.0));
     (ui, view, app_state)
 }

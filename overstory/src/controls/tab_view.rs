@@ -268,23 +268,24 @@ impl TabViewChildUiExt for ChildUi<'_> {
         let tab_view = self.parent();
         let stack = tab_view_content_stack(self.ui(), tab_view)
             .expect("TabViewChildUiExt requires a TabView parent");
-        let result = self.ui_mut().children(stack, page, f);
+        let page = self.ui_mut().append(stack, page);
+        let result = f(&mut self.ui_mut().children(page));
         sync_tab_structure(self.ui_mut(), tab_view);
-        result
+        (page, result)
     }
 
     fn leading_actions<R>(&mut self, f: impl FnOnce(&mut ChildUi<'_>) -> R) -> R {
         let tab_view = self.parent();
         let host = tab_view_leading_actions(self.ui(), tab_view)
             .expect("TabViewChildUiExt requires a TabView parent");
-        self.ui_mut().with_children(host, f)
+        f(&mut self.ui_mut().children(host))
     }
 
     fn trailing_actions<R>(&mut self, f: impl FnOnce(&mut ChildUi<'_>) -> R) -> R {
         let tab_view = self.parent();
         let host = tab_view_trailing_actions(self.ui(), tab_view)
             .expect("TabViewChildUiExt requires a TabView parent");
-        self.ui_mut().with_children(host, f)
+        f(&mut self.ui_mut().children(host))
     }
 }
 
@@ -534,13 +535,12 @@ mod tests {
         let mut ui = Ui::new();
         let root = ui.root();
         let view = ui.append(root, TabView::new().selected_key(2));
-        ui.with_children(view, |tabs| {
-            tabs.tab(1, "One", |page| {
-                page.add(Panel::new());
-            });
-            tabs.tab(2, "Two", |page| {
-                page.add(Panel::new());
-            });
+        let mut tabs = ui.children(view);
+        tabs.tab(1, "One", |page| {
+            page.add(Panel::new());
+        });
+        tabs.tab(2, "Two", |page| {
+            page.add(Panel::new());
         });
         ui.compute_layout(Size::new(400.0, 240.0));
         let stack = tab_view_content_stack(&ui, view).unwrap();
@@ -557,11 +557,10 @@ mod tests {
         let mut ui = Ui::new();
         let root = ui.root();
         let view = ui.append(root, TabView::new());
-        ui.with_children(view, |tabs| {
-            tabs.leading_actions(|actions| actions.add(Panel::new()));
-            tabs.trailing_actions(|actions| actions.add(Panel::new()));
-            tabs.tab(1, "One", |_| {});
-        });
+        let mut tabs = ui.children(view);
+        tabs.leading_actions(|actions| actions.add(Panel::new()));
+        tabs.trailing_actions(|actions| actions.add(Panel::new()));
+        tabs.tab(1, "One", |_| {});
         let leading = tab_view_leading_actions(&ui, view).unwrap();
         let trailing = tab_view_trailing_actions(&ui, view).unwrap();
         let bar = tab_view_tab_bar(&ui, view).unwrap();
@@ -575,11 +574,10 @@ mod tests {
         let mut ui = Ui::new();
         let root = ui.root();
         let view = ui.append(root, TabView::new().selected_key(3));
-        ui.with_children(view, |tabs| {
-            tabs.tab(1, "One", |_| {});
-            tabs.tab_with(TabPage::new(2, "Two").closable(true), |_| {});
-            tabs.tab_with(TabPage::new(3, "Three").closable(true), |_| {});
-        });
+        let mut tabs = ui.children(view);
+        tabs.tab(1, "One", |_| {});
+        tabs.tab_with(TabPage::new(2, "Two").closable(true), |_| {});
+        tabs.tab_with(TabPage::new(3, "Three").closable(true), |_| {});
         assert!(remove_tab_view_page(&mut ui, view, TabKey::new(3)));
         assert_eq!(selected_tab_view_key(&ui, view), Some(TabKey::new(2)));
         assert!(!remove_tab_view_page(&mut ui, view, TabKey::new(3)));
@@ -595,10 +593,9 @@ mod tests {
                 remove_tab_view_page(ui, event.tab_view, event.key);
             }),
         );
-        ui.with_children(view, |tabs| {
-            tabs.tab(1, "One", |_| {});
-            tabs.tab_with(TabPage::new(2, "Two").closable(true), |_| {});
-        });
+        let mut tabs = ui.children(view);
+        tabs.tab(1, "One", |_| {});
+        tabs.tab_with(TabPage::new(2, "Two").closable(true), |_| {});
         let bar = tab_view_tab_bar(&ui, view).unwrap();
         let tab = ui.get(bar).unwrap().children()[1];
         let close = *ui.get(tab).unwrap().children().last().unwrap();
@@ -626,12 +623,11 @@ mod tests {
                     });
                 }),
         );
-        ui.with_children(view, |tabs| {
-            tabs.tab(1, "One", |_| {});
-            tabs.tab_with(TabPage::new(2, "Two").closable(true), |_| {});
-            tabs.trailing_actions(|actions| {
-                actions.add(Button::new("+").font_size(14.0).padding_xy(12.0, 8.0));
-            });
+        let mut tabs = ui.children(view);
+        tabs.tab(1, "One", |_| {});
+        tabs.tab_with(TabPage::new(2, "Two").closable(true), |_| {});
+        tabs.trailing_actions(|actions| {
+            actions.add(Button::new("+").font_size(14.0).padding_xy(12.0, 8.0));
         });
         ui.compute_layout(Size::new(500.0, 200.0));
 

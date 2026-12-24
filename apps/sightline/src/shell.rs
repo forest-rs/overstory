@@ -49,8 +49,7 @@ pub(crate) fn build(
     tokens: SightlineTokens,
     state: Rc<AppState>,
 ) -> Shell {
-    let top_bar = ui.with_child(
-        root,
+    let top_bar = ui.children(root).with_child(
         Panel::column(0.0)
             .class(tokens.shell)
             .layout(Layout::column(0.0).fill_size())
@@ -139,28 +138,26 @@ fn build_workspace(
     tokens: SightlineTokens,
     state: &AppState,
 ) -> SampleProfilerView {
-    shell
-        .children(
-            Panel::column(18.0)
-                .class(tokens.workspace)
-                .layout(Layout::column(18.0).fill_size()),
-            |workspace| {
-                workspace.add(
-                    Text::new("Diagnostics Workspace")
-                        .font_size(34.0)
-                        .class(tokens.title_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                workspace.add(
-                    Text::new("Local sampled frame data")
-                        .font_size(16.0)
-                        .class(tokens.secondary_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                sample_profiler::build(workspace, tokens, state.sample_profiler())
-            },
-        )
-        .1
+    shell.with_child(
+        Panel::column(18.0)
+            .class(tokens.workspace)
+            .layout(Layout::column(18.0).fill_size()),
+        |workspace| {
+            workspace.add(
+                Text::new("Diagnostics Workspace")
+                    .font_size(34.0)
+                    .class(tokens.title_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            workspace.add(
+                Text::new("Local sampled frame data")
+                    .font_size(16.0)
+                    .class(tokens.secondary_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            sample_profiler::build(workspace, tokens, state.sample_profiler())
+        },
+    )
 }
 
 fn theme_button_label(mode: crate::style::SightlineThemeMode) -> &'static str {

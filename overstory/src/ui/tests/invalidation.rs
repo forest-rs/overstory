@@ -13,9 +13,8 @@ use understory_style::{
 fn inherited_paint_property_write_invalidates_descendants() {
     let mut ui = Ui::new();
     let root = ui.root();
-    let (panel, label) = ui.children(root, Panel::column(0.0), |children| {
-        children.add(Text::new("Inherited"))
-    });
+    let panel = ui.append(root, Panel::column(0.0));
+    let label = ui.append(panel, Text::new("Inherited"));
 
     ui.invalidation.clear(PAINT);
 
@@ -33,9 +32,8 @@ fn inherited_paint_property_write_invalidates_descendants() {
 fn inherited_layout_property_write_invalidates_descendants() {
     let mut ui = Ui::new();
     let root = ui.root();
-    let (panel, label) = ui.children(root, Panel::column(0.0), |children| {
-        children.add(Text::new("Inherited"))
-    });
+    let panel = ui.append(root, Panel::column(0.0));
+    let label = ui.append(panel, Text::new("Inherited"));
 
     ui.invalidation.clear(LAYOUT);
 
@@ -65,9 +63,8 @@ fn inherited_styled_property_change_invalidates_descendants() {
     ui.set_cascade(cascade);
 
     let root = ui.root();
-    let (panel, label) = ui.children(root, Panel::column(0.0), |children| {
-        children.add(Text::new("Inherited"))
-    });
+    let panel = ui.append(root, Panel::column(0.0));
+    let label = ui.append(panel, Text::new("Inherited"));
 
     ui.invalidation.clear(PAINT);
 

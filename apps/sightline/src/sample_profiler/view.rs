@@ -80,38 +80,36 @@ struct PlotViewParts {
 }
 
 pub(super) fn build(parent: &mut ChildUi<'_>, tokens: SightlineTokens) -> SampleProfilerView {
-    parent
-        .children(
-            Panel::column(16.0)
-                .class(tokens.instrument)
-                .layout(Layout::column(16.0).fill_size())
-                .padding(22.0)
-                .border_width(1.0)
-                .corner_radius(8.0),
-            |surface| {
-                let (summary_label, range_label, selection_label, zoom_in, zoom_out, fit) =
-                    build_header(surface, tokens);
-                let (plot, plot_parts) = build_plot(surface, tokens);
-                SampleProfilerView {
-                    plot,
-                    summary_label,
-                    range_label,
-                    selection_label,
-                    zoom_in,
-                    zoom_out,
-                    fit,
-                    bars: plot_parts.bars,
-                    ticks: plot_parts.ticks,
-                    lanes: plot_parts.lanes,
-                    spans: plot_parts.spans,
-                    markers: plot_parts.markers,
-                    overview_window: plot_parts.overview_window,
-                    selection_marker: plot_parts.selection_marker,
-                    callout: plot_parts.callout,
-                }
-            },
-        )
-        .1
+    parent.with_child(
+        Panel::column(16.0)
+            .class(tokens.instrument)
+            .layout(Layout::column(16.0).fill_size())
+            .padding(22.0)
+            .border_width(1.0)
+            .corner_radius(8.0),
+        |surface| {
+            let (summary_label, range_label, selection_label, zoom_in, zoom_out, fit) =
+                build_header(surface, tokens);
+            let (plot, plot_parts) = build_plot(surface, tokens);
+            SampleProfilerView {
+                plot,
+                summary_label,
+                range_label,
+                selection_label,
+                zoom_in,
+                zoom_out,
+                fit,
+                bars: plot_parts.bars,
+                ticks: plot_parts.ticks,
+                lanes: plot_parts.lanes,
+                spans: plot_parts.spans,
+                markers: plot_parts.markers,
+                overview_window: plot_parts.overview_window,
+                selection_marker: plot_parts.selection_marker,
+                callout: plot_parts.callout,
+            }
+        },
+    )
 }
 
 fn build_header(
@@ -125,59 +123,57 @@ fn build_header(
     ElementId,
     ElementId,
 ) {
-    parent
-        .children(
-            Panel::row(12.0)
-                .layout(
-                    Layout::row(12.0)
-                        .fill_width()
-                        .alignment(LayoutAlignment::new().align_items(LayoutAlign::Center)),
-                )
-                .align_center(),
-            |header| {
-                header.add(
-                    Text::new("Sample Profiler")
-                        .font_size(24.0)
-                        .class(tokens.title_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                let summary_label = header.add(
-                    Text::new("")
-                        .font_size(13.0)
-                        .class(tokens.activity_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                let range_label = header.add(
-                    Text::new("")
-                        .font_size(13.0)
-                        .class(tokens.secondary_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                header.add(Panel::new().layout(Layout::new().fill_width()));
-                let zoom_out = header.add(Button::new("-").font_size(13.0));
-                let zoom_in = header.add(Button::new("+").font_size(13.0));
-                let fit = header.add(Button::new("Fit").font_size(13.0));
-                let selection_label = header.add(
-                    Text::new("")
-                        .font_size(13.0)
-                        .class(tokens.warning_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                (
-                    summary_label,
-                    range_label,
-                    selection_label,
-                    zoom_in,
-                    zoom_out,
-                    fit,
-                )
-            },
-        )
-        .1
+    parent.with_child(
+        Panel::row(12.0)
+            .layout(
+                Layout::row(12.0)
+                    .fill_width()
+                    .alignment(LayoutAlignment::new().align_items(LayoutAlign::Center)),
+            )
+            .align_center(),
+        |header| {
+            header.add(
+                Text::new("Sample Profiler")
+                    .font_size(24.0)
+                    .class(tokens.title_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            let summary_label = header.add(
+                Text::new("")
+                    .font_size(13.0)
+                    .class(tokens.activity_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            let range_label = header.add(
+                Text::new("")
+                    .font_size(13.0)
+                    .class(tokens.secondary_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            header.add(Panel::new().layout(Layout::new().fill_width()));
+            let zoom_out = header.add(Button::new("-").font_size(13.0));
+            let zoom_in = header.add(Button::new("+").font_size(13.0));
+            let fit = header.add(Button::new("Fit").font_size(13.0));
+            let selection_label = header.add(
+                Text::new("")
+                    .font_size(13.0)
+                    .class(tokens.warning_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            (
+                summary_label,
+                range_label,
+                selection_label,
+                zoom_in,
+                zoom_out,
+                fit,
+            )
+        },
+    )
 }
 
 fn build_plot(parent: &mut ChildUi<'_>, tokens: SightlineTokens) -> (ElementId, PlotViewParts) {
-    parent.children(
+    parent.with_child(
         Panel::new()
             .class(tokens.plot)
             .layout(
@@ -259,7 +255,7 @@ fn build_plot(parent: &mut ChildUi<'_>, tokens: SightlineTokens) -> (ElementId, 
 
             let mut spans = Vec::with_capacity(TIMELINE_SPAN_COUNT);
             for _ in 0..TIMELINE_SPAN_COUNT {
-                let (_, span) = plot.children(
+                let span = plot.with_child(
                     Panel::new()
                         .layout(
                             Layout::row(0.0)
@@ -309,7 +305,7 @@ fn build_plot(parent: &mut ChildUi<'_>, tokens: SightlineTokens) -> (ElementId, 
             );
             let callout = build_callout(plot, tokens);
 
-            PlotViewParts {
+            let parts = PlotViewParts {
                 bars,
                 ticks,
                 lanes,
@@ -318,57 +314,56 @@ fn build_plot(parent: &mut ChildUi<'_>, tokens: SightlineTokens) -> (ElementId, 
                 overview_window,
                 selection_marker,
                 callout,
-            }
+            };
+            (plot.parent(), parts)
         },
     )
 }
 
 fn build_callout(parent: &mut ChildUi<'_>, tokens: SightlineTokens) -> SampleCallout {
-    parent
-        .children(
-            Panel::new()
-                .class(tokens.metric)
-                .layout(
-                    Layout::column(4.0)
-                        .absolute_at(-256.0, -256.0)
-                        .logical_size(0.0, 0.0),
-                )
-                .padding(10.0)
-                .border_width(1.0)
-                .corner_radius(6.0),
-            |callout| {
-                let title = callout.add(
-                    Text::new("")
-                        .font_size(12.0)
-                        .class(tokens.title_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                let time = callout.add(
-                    Text::new("")
-                        .font_size(11.0)
-                        .class(tokens.secondary_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                let duration = callout.add(
-                    Text::new("")
-                        .font_size(11.0)
-                        .class(tokens.activity_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                let peak = callout.add(
-                    Text::new("")
-                        .font_size(11.0)
-                        .class(tokens.muted_text)
-                        .layout(Layout::new().flex_shrink(0.0)),
-                );
-                SampleCallout {
-                    panel: callout.parent(),
-                    title,
-                    time,
-                    duration,
-                    peak,
-                }
-            },
-        )
-        .1
+    parent.with_child(
+        Panel::new()
+            .class(tokens.metric)
+            .layout(
+                Layout::column(4.0)
+                    .absolute_at(-256.0, -256.0)
+                    .logical_size(0.0, 0.0),
+            )
+            .padding(10.0)
+            .border_width(1.0)
+            .corner_radius(6.0),
+        |callout| {
+            let title = callout.add(
+                Text::new("")
+                    .font_size(12.0)
+                    .class(tokens.title_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            let time = callout.add(
+                Text::new("")
+                    .font_size(11.0)
+                    .class(tokens.secondary_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            let duration = callout.add(
+                Text::new("")
+                    .font_size(11.0)
+                    .class(tokens.activity_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            let peak = callout.add(
+                Text::new("")
+                    .font_size(11.0)
+                    .class(tokens.muted_text)
+                    .layout(Layout::new().flex_shrink(0.0)),
+            );
+            SampleCallout {
+                panel: callout.parent(),
+                title,
+                time,
+                duration,
+                peak,
+            }
+        },
+    )
 }

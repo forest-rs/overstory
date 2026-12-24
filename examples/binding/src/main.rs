@@ -39,8 +39,7 @@ fn build_ui() -> Ui {
             .justify_center(),
     );
 
-    ui.with_child(
-        root,
+    ui.children(root).with_child(
         Panel::column(20.0).align_center().padding_all(24.0),
         |stack| {
             let amount = stack.local_state(40.0_f64);

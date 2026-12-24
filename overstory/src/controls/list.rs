@@ -973,9 +973,9 @@ fn append_realized_list_item(
     );
     if let Some(template) = item_template {
         let context = ListItemContext::new(index, option);
-        let _ = ui.slot_children(id, SLOT_LIST_ITEM_CONTENT, |children| {
-            template.run(children, context);
-        });
+        if let Some(host) = ui.slot(id, SLOT_LIST_ITEM_CONTENT) {
+            template.run(&mut ui.children(host), context);
+        }
     }
     id
 }

@@ -13,7 +13,7 @@
 //!
 //! let mut ui = Ui::new();
 //! let count = ui.local_state(0_u32);
-//! ui.with_child(ui.root(), Panel::column(12.0), |column| {
+//! ui.children(ui.root()).with_child(Panel::column(12.0), |column| {
 //!     column.add(Text::new("").bind_text(count.map(|n| format!("Clicks: {n}"))));
 //!     column.add(Button::new("Click me").on_activate(move |ui, _| {
 //!         count.update(ui, |n| *n += 1);
@@ -21,9 +21,10 @@
 //! });
 //! ```
 //!
-//! [`ChildUi::add`] inserts a control. [`ChildUi::with_child`] scopes a group
-//! of controls under one parent. Use [`ChildUi::children`] when you also need
-//! the parent's [`ElementId`], or [`ChildUi::content`] for a control's content slot.
+//! [`Ui::children`] scopes a builder to an existing parent. Use [`ChildUi::add`]
+//! for one control, [`ChildUi::with_child`] for a nested group and
+//! [`ChildUi::content`] for a control's content slot. Return [`ChildUi::parent`]
+//! from a group to keep its [`ElementId`].
 //!
 //! # Focused imports
 //!

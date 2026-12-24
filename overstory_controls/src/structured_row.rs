@@ -168,7 +168,7 @@ impl StructuredRowTokens {
 /// let mut ui = Ui::with_text_resources(&TextResources::empty());
 /// install_default_styles(&mut ui);
 /// let root = ui.root();
-/// ui.with_child(root, StructuredRow::new(), |row| {
+/// ui.children(root).with_child( StructuredRow::new(), |row| {
 ///     row.primary(|primary| {
 ///         primary.add(Text::new("Build documentation"));
 ///     });
@@ -378,7 +378,7 @@ impl StructuredRowChildUiPrivateExt for ChildUi<'_> {
         let row = self.parent();
         let host = structured_row_region(self.ui(), row, region)
             .expect("StructuredRowChildUiExt requires a StructuredRow parent");
-        self.ui_mut().with_children(host, f)
+        f(&mut self.ui_mut().children(host))
     }
 }
 
@@ -392,7 +392,7 @@ mod tests {
     fn scoped_authoring_puts_content_in_stable_semantic_regions() {
         let mut ui = test_ui();
         let root = ui.root();
-        let (row, ()) = ui.children(root, StructuredRow::new(), |row| {
+        let row = ui.children(root).with_child(StructuredRow::new(), |row| {
             row.leading(|leading| {
                 leading.add(Text::new("leading"));
             });
@@ -411,6 +411,7 @@ mod tests {
             row.trailing(|trailing| {
                 trailing.add(Text::new("trailing"));
             });
+            row.parent()
         });
 
         for region in [
@@ -478,7 +479,7 @@ mod tests {
     fn accessibility_keeps_row_content_and_trailing_actions_separate() {
         let mut ui = test_ui();
         let root = ui.root();
-        ui.with_child(root, StructuredRow::new(), |row| {
+        ui.children(root).with_child(StructuredRow::new(), |row| {
             row.primary(|primary| {
                 primary.add(Text::new("Build release artifacts"));
             });

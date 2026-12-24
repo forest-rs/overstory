@@ -67,11 +67,7 @@ fn template_overrides_replace_visuals_not_control_behavior() {
         presented_button_label_text(&mut ui, button).as_deref(),
         Some("Run")
     );
-    let structured_label = ui
-        .slot_children(button, SLOT_BUTTON_CONTENT, |content| {
-            content.add(Text::new("Retained"))
-        })
-        .expect("custom button template should expose its content slot");
+    let structured_label = ui.append(content, Text::new("Retained"));
     assert_eq!(ui.get(structured_label).unwrap().parent(), Some(content));
     assert_eq!(presented_element_text(&mut ui, content), None);
     assert_eq!(
@@ -386,11 +382,11 @@ fn changing_control_template_replaces_parts_and_preserves_slot_content() {
     let old_frame = ui
         .part(button, OLD_FRAME)
         .expect("old template should create its frame");
-    let authored = ui
-        .slot_children(button, SLOT_BUTTON_CONTENT, |content| {
-            content.add(Text::new("Retained child"))
-        })
-        .expect("old template should expose the content slot");
+    let authored = ui.append(
+        ui.slot(button, SLOT_BUTTON_CONTENT)
+            .expect("old template should expose the content slot"),
+        Text::new("Retained child"),
+    );
 
     ui.set_local(button, ui.properties().control_template, Some(new_template));
 
@@ -436,11 +432,11 @@ fn clearing_control_template_reexpands_default_template() {
     let local_frame = ui
         .part(button, LOCAL_FRAME)
         .expect("local template should create its frame");
-    let authored = ui
-        .slot_children(button, SLOT_BUTTON_CONTENT, |content| {
-            content.add(Text::new("Retained child"))
-        })
-        .expect("local template should expose the content slot");
+    let authored = ui.append(
+        ui.slot(button, SLOT_BUTTON_CONTENT)
+            .expect("local template should expose the content slot"),
+        Text::new("Retained child"),
+    );
 
     assert!(ui.clear_local(button, ui.properties().control_template));
 
@@ -480,11 +476,11 @@ fn binding_to_control_template_reexpands_template() {
     let root = ui.root();
     let template = ui.local_state(Some(bound_template));
     let button = ui.append(root, Button::new("Button"));
-    let authored = ui
-        .slot_children(button, SLOT_BUTTON_CONTENT, |content| {
-            content.add(Text::new("Retained child"))
-        })
-        .expect("default template should expose the content slot");
+    let authored = ui.append(
+        ui.slot(button, SLOT_BUTTON_CONTENT)
+            .expect("default template should expose the content slot"),
+        Text::new("Retained child"),
+    );
 
     ui.bind(
         template.endpoint(),
@@ -678,7 +674,13 @@ fn inspection_reports_template_contract_slot_status() {
     let mut ui = Ui::new();
     let root = ui.root();
     let default_button = ui.append(root, Button::new("Default"));
-    let empty_button = ui.append(root, Button::new("Empty").template(&EMPTY_TEMPLATE));
+    let (empty_button, result): (_, Option<()>) = ui
+        .children(root)
+        .content(Button::new("Empty").template(&EMPTY_TEMPLATE), |_| {
+            panic!("missing slots must skip the content builder")
+        });
+    assert_eq!(result, None);
+    assert_eq!(ui.get(empty_button).unwrap().parent(), Some(root));
     let custom_button = ui.append(root, Button::new("Custom").template(&CONTENT_TEMPLATE));
     let duplicate_button = ui.append(root, Button::new("Duplicate").template(&DUPLICATE_TEMPLATE));
 
@@ -1115,11 +1117,7 @@ fn replacing_a_template_keeps_slot_content_in_layout_hit_testing_and_composition
     };
     let mut ui = Ui::new();
     let owner = ui.append(ui.root(), Button::new("Owner").template(template(0x48)));
-    let child = ui
-        .slot_children(owner, SLOT_BUTTON_CONTENT, |content| {
-            content.add(Panel::new())
-        })
-        .unwrap();
+    let child = ui.append(ui.slot(owner, SLOT_BUTTON_CONTENT).unwrap(), Panel::new());
     let viewport = Size::new(300.0, 200.0);
     ui.set_layout(child, Layout::new().logical_size(40.0, 30.0));
     ui.compute_layout(viewport);

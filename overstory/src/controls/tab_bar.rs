@@ -768,9 +768,7 @@ fn rebuild_items(ui: &mut Ui, tab_bar: ElementId) {
         );
         ui.set_local(item, ui.properties().content, option.label.clone());
         if let Some(template) = &template {
-            ui.with_children(item, |children| {
-                template(children, TabItemContext { index, option });
-            });
+            template(&mut ui.children(item), TabItemContext { index, option });
         } else {
             ui.append(item, Text::new(option.label.clone()));
         }

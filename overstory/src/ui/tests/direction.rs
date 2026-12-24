@@ -27,8 +27,7 @@ fn presented_base_direction(ui: &Ui, text: ElementId) -> BaseDirection {
 fn runtime_direction_change_reflows_retained_row_without_losing_focus() {
     let mut ui = Ui::new();
     let root = ui.root();
-    let (row, (first, second)) = ui.children(
-        root,
+    let (row, first, second) = ui.children(root).with_child(
         Panel::row(0.0).layout(Layout::new().logical_size(200.0, 40.0)),
         |children| {
             let first = children.add(
@@ -37,7 +36,7 @@ fn runtime_direction_change_reflows_retained_row_without_losing_focus() {
                     .layout(Layout::new().logical_size(40.0, 20.0)),
             );
             let second = children.add(Panel::new().layout(Layout::new().logical_size(60.0, 20.0)));
-            (first, second)
+            (children.parent(), first, second)
         },
     );
 
@@ -62,15 +61,14 @@ fn runtime_direction_change_reflows_retained_row_without_losing_focus() {
 fn flex_reverse_composes_with_inline_direction_without_reordering_children() {
     let mut ui = Ui::new();
     let root = ui.root();
-    let (row, (first, second)) = ui.children(
-        root,
+    let (row, first, second) = ui.children(root).with_child(
         Panel::new()
             .layout_direction(LayoutDirection::Rtl)
             .layout(Layout::row_reverse(0.0).logical_size(200.0, 40.0)),
         |children| {
             let first = children.add(Panel::new().layout(Layout::new().logical_size(40.0, 20.0)));
             let second = children.add(Panel::new().layout(Layout::new().logical_size(60.0, 20.0)));
-            (first, second)
+            (children.parent(), first, second)
         },
     );
     ui.compute_layout(Size::new(200.0, 40.0));
@@ -128,8 +126,7 @@ fn paragraph_policy_is_independent_from_application_flow() {
     let mut ui = Ui::new();
     let root = ui.root();
     ui.set_layout_direction(root, LayoutDirection::Rtl);
-    let (row, (matching, automatic, identifier)) = ui.children(
-        root,
+    let (row, matching, automatic, identifier) = ui.children(root).with_child(
         Panel::row(8.0).layout(Layout::new().logical_size(420.0, 40.0)),
         |children| {
             let matching = children.add(
@@ -147,7 +144,7 @@ fn paragraph_policy_is_independent_from_application_flow() {
                     .layout(Layout::new().logical_size(120.0, 30.0))
                     .paragraph_direction(ParagraphDirection::Ltr),
             );
-            (matching, automatic, identifier)
+            (children.parent(), matching, automatic, identifier)
         },
     );
 
@@ -271,15 +268,14 @@ fn paragraph_policy_participates_in_styles_and_bindings() {
 fn visual_direction_does_not_reorder_accessibility_children() {
     let mut ui = Ui::new();
     let root = ui.root();
-    let (row, (first, second)) = ui.children(
-        root,
+    let (row, first, second) = ui.children(root).with_child(
         Panel::row(0.0)
             .layout_direction(LayoutDirection::Rtl)
             .layout(Layout::new().logical_size(200.0, 40.0)),
         |children| {
             let first = children.add(Panel::new().layout(Layout::new().logical_size(40.0, 20.0)));
             let second = children.add(Panel::new().layout(Layout::new().logical_size(60.0, 20.0)));
-            (first, second)
+            (children.parent(), first, second)
         },
     );
     ui.compute_layout(Size::new(200.0, 40.0));
