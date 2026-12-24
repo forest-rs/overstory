@@ -389,6 +389,14 @@ where
     }
 }
 
+/// A spec that renders the string in the built-in `Text` property.
+///
+/// Implement this for custom text leaves to support [`BindingSpecExt::bind_text`].
+/// Controls that project their label into a template use [`crate::ContentSlotSpec`].
+pub trait RenderedTextSpec: AppendSpec {}
+
+impl RenderedTextSpec for crate::Text {}
+
 /// Extension methods for binding append specs to app state.
 pub trait BindingSpecExt: AppendSpec + Sized {
     /// Binds `binding` into `property` on the element produced by this spec.
@@ -409,39 +417,51 @@ pub trait BindingSpecExt: AppendSpec + Sized {
         BoundSpec::new(self, BindingTarget::Property(property), binding)
     }
 
-    /// Binds `binding` into the built-in semantic owner content property.
+    /// Binds the label of a content control, such as a button or expander.
     ///
-    /// The binding writes into the local property source, not the lower
-    /// template-binding source, so bound content replaces an initial control
-    /// label.
+    /// The binding replaces the initial owner content read by a template's
+    /// content presenter. For a rendered leaf, use [`Self::bind_text`].
     ///
-    /// Use this for values that belong to a control owner and may be projected
-    /// by a template/content presenter, such as a button label, check-box label,
-    /// selected item label, or expander header. Use [`Self::bind_text`] for a
-    /// leaf `Text` element's rendered string.
+    /// ```compile_fail
+    /// use overstory::{BindingSpecExt, Text, Ui};
+    /// let label = Ui::new().local_state(String::from("Save"));
+    /// let _ = Text::new("").bind_content(label.binding());
+    /// ```
     #[must_use]
     fn bind_content<Source>(
         self,
         binding: ValueBinding<Source, alloc::string::String>,
     ) -> BoundSpec<Self, Source, alloc::string::String>
     where
+        Self: crate::ContentSlotSpec,
         Source: Clone + 'static,
     {
         BoundSpec::new(self, BindingTarget::BuiltIn(content_property), binding)
     }
 
-    /// Binds `binding` into the built-in rendered text property.
+    /// Binds the rendered string of a [`crate::Text`] leaf.
     ///
-    /// Use this for [`crate::Text`] and template-owned text parts, including
-    /// glyphs and labels created by a template. Use [`Self::bind_content`] when
-    /// binding semantic control content that a content presenter should read
-    /// from the owning control.
+    /// Use [`Self::bind_content`] for control labels. Editable text has
+    /// separate editor state managed by [`crate::TextInput`].
+    ///
+    /// ```compile_fail
+    /// use overstory::{BindingSpecExt, Button, Ui};
+    /// let label = Ui::new().local_state(String::from("Save"));
+    /// let _ = Button::new("").bind_text(label.binding());
+    /// ```
+    ///
+    /// ```compile_fail
+    /// use overstory::{BindingSpecExt, TextInput, Ui};
+    /// let label = Ui::new().local_state(String::from("Name"));
+    /// let _ = TextInput::new().bind_text(label.binding());
+    /// ```
     #[must_use]
     fn bind_text<Source>(
         self,
         binding: ValueBinding<Source, alloc::string::String>,
     ) -> BoundSpec<Self, Source, alloc::string::String>
     where
+        Self: RenderedTextSpec,
         Source: Clone + 'static,
     {
         BoundSpec::new(self, BindingTarget::BuiltIn(text_property), binding)
