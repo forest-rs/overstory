@@ -75,17 +75,14 @@ fn child_with_class(
 }
 
 /// Common imports for authoring UIs with this crate's controls.
+///
+/// Import runtime queries, updates and style tokens directly from
+/// `overstory_controls` when they are needed.
 pub mod prelude {
     pub use crate::{
-        ActionChip, EmptyState, EmptyStateChildUiExt, EmptyStateRegion,
-        FilterChipEmptySelectionPolicy, FilterChipGroup, FilterChipOption, StatusAnnouncement,
-        StatusIndicator, StatusIndicatorState, StructuredRow, StructuredRowChildUiExt,
-        StructuredRowDensity, StructuredRowRegion, action_chip_label, empty_state_description,
-        empty_state_region, empty_state_title, filter_chip, filter_chip_is_selected,
-        filter_chip_selected_keys, install_default_styles, is_action_chip, is_empty_state,
-        is_filter_chip_group, set_action_chip_label, set_empty_state_description,
-        set_empty_state_title, set_filter_chip_selected, set_status_indicator_state,
-        set_status_indicator_text, status_indicator_label, status_indicator_marker,
-        status_indicator_state, status_indicator_text, structured_row_region, toggle_filter_chip,
+        ActionChip, EmptyState, EmptyStateChildUiExt, FilterChipEmptySelectionPolicy,
+        FilterChipGroup, FilterChipOption, StatusAnnouncement, StatusIndicator,
+        StatusIndicatorState, StructuredRow, StructuredRowChildUiExt, StructuredRowDensity,
+        install_default_styles,
     };
 }

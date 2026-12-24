@@ -54,8 +54,8 @@ let root = ui.root();
 let filters = ui.append(
     root,
     FilterChipGroup::new("Filter by area")
-        .option(FilterChipOption::new("backend", "Backend").selected(true))
-        .chip("ui", "UI"),
+        .item(FilterChipOption::new("backend", "Backend").selected(true))
+        .item(("ui", "UI")),
 );
 assert_eq!(filter_chip_selected_keys(&ui, filters).unwrap(), ["backend"]);
 ```

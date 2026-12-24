@@ -105,10 +105,10 @@ impl View for ControlsPage {
                     let result = card.add(StatusIndicator::info("Active filters: Backend"));
                     card.add(
                         FilterChipGroup::new("Filter build work by area")
-                            .option(FilterChipOption::new("backend", "Backend").selected(true))
-                            .chip("ui", "UI")
-                            .chip("docs", "Docs")
-                            .option(FilterChipOption::new("archived", "Archived").disabled())
+                            .item(FilterChipOption::new("backend", "Backend").selected(true))
+                            .item(("ui", "UI"))
+                            .item(("docs", "Docs"))
+                            .item(FilterChipOption::new("archived", "Archived").disabled())
                             .on_selection_changed(move |ui, event| {
                                 let text = if event.selected_keys.is_empty() {
                                     String::from("No active filters")
