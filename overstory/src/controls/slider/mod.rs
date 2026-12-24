@@ -27,7 +27,7 @@ use crate::binding::LocalState;
 use crate::controls::support::control_size;
 use crate::element::ElementId;
 use crate::layouts::Layout;
-use crate::ui::{ControlState, Ui};
+use crate::ui::Ui;
 use crate::widget::BuiltInPropertyKey;
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec};
 
@@ -136,35 +136,6 @@ impl Slider {
         F: FnMut(&mut Ui, SliderValueChangedEvent) + 'static,
     {
         self.on_value_changed = Some(Box::new(handler));
-        self
-    }
-
-    /// Sets whether the slider participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the slider starts enabled. Disabled sliders are removed
-    /// from focus traversal, ignore user activation, and carry `:disabled` for
-    /// styling.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
-    /// Sets the shared construction-time control state.
-    #[must_use]
-    pub fn control_state(mut self, state: ControlState) -> Self {
-        self.element.set_control_state(state);
         self
     }
 }

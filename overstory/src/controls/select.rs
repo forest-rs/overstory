@@ -213,26 +213,6 @@ impl Select {
         self
     }
 
-    /// Sets whether the select participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the select starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
     /// Registers a selection-changed handler.
     #[must_use]
     pub fn on_selection_changed<F>(mut self, handler: F) -> Self

@@ -29,7 +29,7 @@ use crate::layouts::{Layout, LayoutSize};
 use crate::template::{
     TemplateContract, TemplateNode, TemplateSlot, TemplateSpec, TemplateSpecRecipe,
 };
-use crate::ui::{ControlState, Ui};
+use crate::ui::Ui;
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget};
 
 /// Selector identity for `ProgressBar`.
@@ -93,21 +93,6 @@ impl ProgressBar {
     #[must_use]
     pub fn label(mut self, show_label: bool) -> Self {
         self.show_label = show_label;
-        self
-    }
-
-    /// Sets whether the progress bar starts enabled. Disabled progress bars
-    /// are still visible, but style rules can use `:disabled` to dim them.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Sets the shared construction-time control state.
-    #[must_use]
-    pub fn control_state(mut self, state: ControlState) -> Self {
-        self.element.set_control_state(state);
         self
     }
 }

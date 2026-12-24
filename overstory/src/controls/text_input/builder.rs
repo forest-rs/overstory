@@ -6,7 +6,7 @@ use alloc::{boxed::Box, string::String};
 use crate::controls::support::control_size;
 use crate::element::ElementId;
 use crate::layouts::Layout;
-use crate::ui::{ControlState, Ui};
+use crate::ui::Ui;
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec};
 
 use super::editor::{TextInputEditState, TextInputPointerState, initial_text_input_style};
@@ -171,33 +171,6 @@ impl TextInput {
         F: FnMut(&mut Ui, TextInputEditRejectedEvent) + 'static,
     {
         self.on_edit_rejected = Some(Box::new(handler));
-        self
-    }
-
-    /// Sets whether the input participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the input starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
-    /// Sets the shared construction-time control state.
-    #[must_use]
-    pub fn control_state(mut self, state: ControlState) -> Self {
-        self.element.set_control_state(state);
         self
     }
 }

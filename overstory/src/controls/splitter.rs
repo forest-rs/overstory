@@ -188,26 +188,6 @@ impl Splitter {
         self
     }
 
-    /// Sets whether the splitter participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the splitter starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
     /// Registers a resize handler.
     ///
     /// The splitter owns input policy and focus. The handler owns layout

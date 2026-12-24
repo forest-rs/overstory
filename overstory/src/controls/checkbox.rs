@@ -29,7 +29,7 @@ use crate::event_runtime::{ClickEvent, KeyEvent};
 use crate::template::{
     TemplateContract, TemplateNode, TemplateSlot, TemplateSpec, TemplateSpecRecipe,
 };
-use crate::ui::{ControlState, Ui};
+use crate::ui::Ui;
 use crate::widget::{
     AppendSpec, ContentSlotSpec, ControlTemplateSpec, ElementConfig, ElementSpec, Widget,
 };
@@ -108,33 +108,6 @@ impl CheckBox {
     #[must_use]
     pub fn font_size(mut self, font_size: f64) -> Self {
         self.font_size = Some(font_size);
-        self
-    }
-
-    /// Sets whether the checkbox participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the checkbox starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
-    /// Sets the shared construction-time control state.
-    #[must_use]
-    pub fn control_state(mut self, state: ControlState) -> Self {
-        self.element.set_control_state(state);
         self
     }
 }

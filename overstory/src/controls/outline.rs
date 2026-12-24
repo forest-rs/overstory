@@ -305,26 +305,6 @@ impl OutlineView {
         self
     }
 
-    /// Sets whether the outline participates in focus traversal.
-    #[must_use]
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.element.set_focusable(focusable);
-        self
-    }
-
-    /// Sets whether the outline starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
     /// Registers a handler fired after the selected node key changes.
     #[must_use]
     pub fn on_selection_changed<F>(mut self, handler: F) -> Self

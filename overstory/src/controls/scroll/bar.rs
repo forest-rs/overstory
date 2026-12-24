@@ -97,19 +97,6 @@ impl ScrollBar {
         self
     }
 
-    /// Sets whether the scrollbar starts enabled.
-    #[must_use]
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.element.set_enabled(enabled);
-        self
-    }
-
-    /// Convenience for [`Self::enabled`] with `false`.
-    #[must_use]
-    pub fn disabled(self) -> Self {
-        self.enabled(false)
-    }
-
     fn control_state(&self) -> ControlState {
         self.element
             .control_state()
