@@ -76,8 +76,7 @@ fn build_ui() -> Ui {
     ui.append(
         stack,
         ProgressBar::new()
-            .min(0.0)
-            .max(100.0)
+            .range(0.0, 100.0)
             .bind_property(value_prop, amount.binding()),
     );
 

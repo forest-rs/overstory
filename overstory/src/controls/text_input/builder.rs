@@ -9,7 +9,6 @@ use crate::layouts::Layout;
 use crate::ui::{ControlState, Ui};
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec};
 
-use super::api::set_text_input_read_only;
 use super::editor::{TextInputEditState, TextInputPointerState, initial_text_input_style};
 use super::events::{
     TextInputEditCommittedEvent, TextInputEditCommittedHandler, TextInputEditCommittedSlot,
@@ -19,13 +18,13 @@ use super::events::{
 };
 use super::ids::{DEFAULT_FONT_SIZE, TEXT_INPUT_HEIGHT, TEXT_INPUT_WIDTH};
 use super::widget::TextInputWidget;
+use crate::widget::BuiltInPropertyKey;
 
 /// Builder + spec for a single-line text input.
 pub struct TextInput {
     text: String,
     placeholder: Option<String>,
     font_size: Option<f64>,
-    read_only: bool,
     on_submit: Option<TextInputSubmitHandler>,
     on_text_changed: Option<TextInputTextChangedHandler>,
     on_edit_committed: Option<TextInputEditCommittedHandler>,
@@ -63,7 +62,6 @@ impl TextInput {
             text: String::new(),
             placeholder: None,
             font_size: None,
-            read_only: false,
             on_submit: None,
             on_text_changed: None,
             on_edit_committed: None,
@@ -116,7 +114,8 @@ impl TextInput {
     /// insertion and deletion leave their content unchanged.
     #[must_use]
     pub fn read_only(mut self, read_only: bool) -> Self {
-        self.read_only = read_only;
+        self.element
+            .set_built_in_local(BuiltInPropertyKey::IsReadOnly, read_only);
         self
     }
 
@@ -215,7 +214,6 @@ impl AppendSpec for TextInput {
             text,
             placeholder,
             font_size,
-            read_only,
             on_submit,
             on_text_changed,
             on_edit_committed,
@@ -245,7 +243,6 @@ impl AppendSpec for TextInput {
             ui.set_local(id, font_size_prop, font_size);
         }
         element.apply_to(ui, id);
-        set_text_input_read_only(ui, id, read_only);
         ui.expand_resolved_template(id);
         id
     }

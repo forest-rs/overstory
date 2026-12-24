@@ -9,6 +9,7 @@
 //! stage reacts through the genuine property, cascade, transition, and theme
 //! machinery. [`append_provenance_section`] shows where the resolved values come from.
 
+use overstory::RangeSpecExt;
 use overstory::pseudos::PSEUDO_HOVER;
 
 use super::super::*;
@@ -326,7 +327,7 @@ fn slider_row(
             group.add(
                 Slider::new()
                     .range(range.0, range.1)
-                    .step(step)
+                    .small_change(step)
                     .value(initial)
                     .fill_width()
                     .on_value_changed(move |ui, event| {

@@ -5,6 +5,7 @@
 
 use imaging::record::Scene;
 use kurbo::Size;
+use overstory::RangeSpecExt;
 use overstory::{
     Button, Edges, Layout, ListBox, Panel, ProgressBar, ScrollStateSnapshot, Slider, Text,
     TextInput, TextLayoutCacheStats, TextResources, ToggleSwitch, Ui, UiFrameStats, theme,

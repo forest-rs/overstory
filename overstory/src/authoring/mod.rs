@@ -40,11 +40,6 @@ pub mod range {
     pub use crate::spec_ext::RangeSpecExt;
 }
 
-/// Semantic control-state property helpers.
-pub mod state {
-    pub use crate::spec_ext::ControlStateSpecExt;
-}
-
 /// Style token and style-builder helpers.
 pub mod style {
     pub use crate::spec_ext::SurfaceStyleExt;
@@ -82,7 +77,6 @@ pub use binding::{
 };
 pub use element::{ElementRef, ElementRefSpecExt, ElementSpec, ElementSpecExt, ReferencedSpec};
 pub use range::RangeSpecExt;
-pub use state::ControlStateSpecExt;
 pub use style::SurfaceStyleExt;
 pub use surface::SurfaceSpecExt;
 pub use template::{ControlTemplateSpec, ControlTemplateSpecExt};

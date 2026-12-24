@@ -73,8 +73,8 @@ use crate::generic::present_surface;
 use crate::layouts::Layout;
 use crate::properties::BuiltInProperties;
 pub use crate::spec_ext::{
-    ControlStateSpecExt, ControlTemplateSpec, ControlTemplateSpecExt, ElementSpec, ElementSpecExt,
-    RangeSpecExt, SurfaceSpecExt, SurfaceStyleExt, TextSpecExt,
+    ControlTemplateSpec, ControlTemplateSpecExt, ElementSpec, ElementSpecExt, RangeSpecExt,
+    SurfaceSpecExt, SurfaceStyleExt, TextSpecExt,
 };
 use crate::style_class::StyleClass;
 use crate::template::{TemplateContract, TemplateSlot};
@@ -566,9 +566,20 @@ impl ElementConfig {
         if let Some(layout) = self.layout {
             ui.set_layout(id, layout);
         }
+        // Value depends on both range limits. Defer its single coercion
+        // until the final limits are known, regardless of builder order.
+        let value_id = ui.properties().value.id();
+        let mut value = None;
         for write in self.local_properties {
             let property = write.target.resolve(ui.properties());
-            ui.set_initial_local_erased(id, property, write.value);
+            if property == value_id {
+                value = Some(write.value);
+            } else {
+                ui.set_initial_local_erased(id, property, write.value);
+            }
+        }
+        if let Some(value) = value {
+            ui.set_initial_local_erased(id, value_id, value);
         }
         for class in self.classes {
             let class = ui.resolve_style_class(class);
@@ -608,16 +619,11 @@ impl ElementConfig {
     }
 
     fn set_initial_property(&mut self, target: InitialPropertyTarget, value: ErasedValue) {
-        if let Some(write) = self
-            .local_properties
-            .iter_mut()
-            .find(|write| write.target == target)
-        {
-            write.value = value;
-        } else {
-            self.local_properties
-                .push(InitialPropertyWrite { target, value });
-        }
+        // A registered handle and a built-in key can resolve to the same
+        // property at append time. Keep writes in last-authored order.
+        self.local_properties.retain(|write| write.target != target);
+        self.local_properties
+            .push(InitialPropertyWrite { target, value });
     }
 }
 
@@ -655,8 +661,6 @@ pub(crate) enum BuiltInPropertyKey {
     FontWeight,
     FontWidth,
     Foreground,
-    IsChecked,
-    IsExpanded,
     IsReadOnly,
     LargeChange,
     LetterSpacing,
@@ -719,8 +723,6 @@ impl BuiltInPropertyKey {
             Self::FontWeight => properties.font_weight.id(),
             Self::FontWidth => properties.font_width.id(),
             Self::Foreground => properties.foreground.id(),
-            Self::IsChecked => properties.is_checked.id(),
-            Self::IsExpanded => properties.is_expanded.id(),
             Self::IsReadOnly => properties.is_read_only.id(),
             Self::LargeChange => properties.large_change.id(),
             Self::LetterSpacing => properties.letter_spacing.id(),

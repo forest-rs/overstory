@@ -970,7 +970,7 @@ fn surface_padding_shorthand_writes_surface_padding() {
 
 #[test]
 fn element_spec_ext_applies_text_and_range_property_helpers() {
-    use crate::{RangeSpecExt, TextSpecExt};
+    use crate::TextSpecExt;
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -988,7 +988,7 @@ fn element_spec_ext_applies_text_and_range_property_helpers() {
     );
     let slider = ui.append(
         root,
-        crate::Panel::new()
+        crate::Slider::new()
             .range(-1.0, 1.0)
             .value(0.25)
             .small_change(0.1)
@@ -1203,4 +1203,40 @@ fn more_control_specs_share_element_settings() {
             Some(&layout_size)
         );
     }
+}
+
+#[test]
+fn numeric_specs_apply_the_final_limits_before_the_value() {
+    fn configure<S: RangeSpecExt>(spec: S) -> S {
+        spec.range(0.0, 100.0).value(42.0)
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let value = ui.properties().value;
+    let maximum = ui.properties().maximum;
+    for id in [
+        ui.append(root, configure(crate::Slider::new())),
+        ui.append(
+            root,
+            crate::Slider::new().value(42.0).minimum(0.0).maximum(100.0),
+        ),
+        ui.append(root, crate::Slider::new().range(100.0, 0.0).value(42.0)),
+        ui.append(root, configure(crate::ProgressBar::new())),
+        ui.append(
+            root,
+            crate::ProgressBar::new().value(42.0).local(maximum, 100.0),
+        ),
+        ui.append(
+            root,
+            crate::Slider::new()
+                .value(1.0)
+                .local(value, 2.0)
+                .value(42.0)
+                .maximum(100.0),
+        ),
+    ] {
+        assert_eq!(ui.resolved_value(id, value), Some(42.0));
+    }
+    let clamped = ui.append(root, crate::Slider::new().value(42.0).range(20.0, 10.0));
+    assert_eq!(ui.resolved_value(clamped, value), Some(20.0));
 }

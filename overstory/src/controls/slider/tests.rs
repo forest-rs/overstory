@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use super::*;
+use crate::RangeSpecExt;
 use crate::accessibility::accesskit_node_id;
 use crate::test_support::{pointer_down, pointer_move, pointer_up};
 use accesskit::{Action, ActionData, ActionRequest, TreeId};
@@ -69,7 +70,13 @@ fn custom_track_and_thumb_geometry_controls_both_value_placement_and_pointer_map
 fn slider_range_and_step_builders_configure_properties() {
     let mut ui = Ui::new();
     let root = ui.root();
-    let slider = ui.append(root, Slider::new().range(-10.0, 10.0).step(0.25).value(5.0));
+    let slider = ui.append(
+        root,
+        Slider::new()
+            .range(-10.0, 10.0)
+            .small_change(0.25)
+            .value(5.0),
+    );
     let element = ui.get(slider).unwrap();
 
     assert_eq!(
@@ -94,7 +101,7 @@ fn slider_value_changed_reports_keyboard_step() {
         root,
         Slider::new()
             .range(0.0, 10.0)
-            .step(2.0)
+            .small_change(2.0)
             .value(4.0)
             .on_value_changed(move |_ui, event| {
                 observed_for_handler.set(Some(event));
@@ -132,7 +139,7 @@ fn value_changed_handler_can_query_and_mutate_same_slider() {
         root,
         Slider::new()
             .range(0.0, 10.0)
-            .step(2.0)
+            .small_change(2.0)
             .value(4.0)
             .on_value_changed(move |ui, event| {
                 let slider = slider_id_for_handler

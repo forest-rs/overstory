@@ -986,6 +986,7 @@ fn status_label(status: EntryStatus) -> &'static str {
 #[cfg(test)]
 mod tests {
     use alloc::format;
+    use overstory::RangeSpecExt;
 
     use overstory::{Panel, ProgressBar, Size, Text, scroll_offset_y};
 

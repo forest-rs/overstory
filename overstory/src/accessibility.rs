@@ -531,6 +531,7 @@ fn accesskit_bounds(bounds: kurbo::Rect) -> AccessRect {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::RangeSpecExt;
     use crate::controls::text::text_style;
     use crate::{
         Button, CheckBox, ElementSpecExt, Language, Layout, Panel, Slider, Text, TextSpecExt,
@@ -659,7 +660,7 @@ mod tests {
         let mut ui = Ui::new();
         let root = ui.root();
         let checkbox = ui.append(root, CheckBox::new("Trace").checked(true));
-        let slider = ui.append(root, Slider::new().value(0.4).min(0.0).max(2.0));
+        let slider = ui.append(root, Slider::new().value(0.4).range(0.0, 2.0));
         ui.compute_layout(Size::new(240.0, 120.0));
 
         let update = ui.accesskit_tree_update();
@@ -683,8 +684,8 @@ mod tests {
     fn slider_accessibility_value_text_matches_axis_labels() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let unit_slider = ui.append(root, Slider::new().value(0.42).min(0.0).max(1.0));
-        let axis_slider = ui.append(root, Slider::new().value(32.0).min(-16.0).max(64.0));
+        let unit_slider = ui.append(root, Slider::new().value(0.42).range(0.0, 1.0));
+        let axis_slider = ui.append(root, Slider::new().value(32.0).range(-16.0, 64.0));
         ui.compute_layout(Size::new(240.0, 120.0));
 
         let update = ui.accesskit_tree_update();
@@ -743,7 +744,7 @@ mod tests {
     fn accesskit_slider_set_value_action_updates_range_value() {
         let mut ui = Ui::new();
         let root = ui.root();
-        let slider = ui.append(root, Slider::new().value(0.4).min(0.0).max(2.0));
+        let slider = ui.append(root, Slider::new().value(0.4).range(0.0, 2.0));
 
         let handled =
             ui.handle_accesskit_action(&action_with_numeric_value(slider, Action::SetValue, 1.5));

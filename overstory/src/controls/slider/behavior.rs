@@ -461,7 +461,7 @@ fn set_value_from_center_position(
     set_value(ui, slider, thumb, value, motion)
 }
 
-fn sync_slider_thumb_layout(ui: &mut Ui, slider: ElementId) -> bool {
+pub(super) fn sync_slider_thumb_layout(ui: &mut Ui, slider: ElementId) -> bool {
     let Some(thumb) = ui.slot(slider, SLOT_SLIDER_THUMB) else {
         return false;
     };
