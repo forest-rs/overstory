@@ -190,6 +190,13 @@ impl CompositionRuntime {
         }
     }
 
+    /// Keep consecutive hosts adjacent without changing their logical parents.
+    pub(crate) fn place_overlay_after(&mut self, id: ElementId, behind: ElementId) {
+        let layer = self.layer_for(id).expect("overlay has a layer");
+        let sibling = self.layer_for(behind).expect("overlay has a layer");
+        self.layers.move_after(layer, sibling);
+    }
+
     /// Removes the layer for `id` and any remaining descendant layers.
     pub(crate) fn remove_element(&mut self, id: ElementId) {
         let Some(entry) = self.elements.remove(id) else {

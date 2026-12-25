@@ -860,3 +860,46 @@ fn outside_pointer_down_closes_popup_without_consuming_click() {
         "outside click should continue after dismissal"
     );
 }
+
+#[test]
+fn overlay_frame_drives_both_paint_and_hit_order() {
+    use understory_overlay::OverlayBehavior;
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::new().relative().logical_size(360., 220.));
+    let anchor = ui.insert_child(root);
+    ui.set_layout(
+        anchor,
+        Layout::new().absolute_at(20., 20.).logical_size(86., 22.),
+    );
+    ui.compute_layout(Size::new(360., 220.));
+    for kind in [OverlayBehavior::Menu, OverlayBehavior::Popover] {
+        ui.open_popup_with_behavior(anchor, crate::Popup::new(), kind, |ui, el| {
+            let child = ui.append(el, crate::Button::new("Open"));
+            ui.set_layout(child, Layout::new().logical_size(110., 44.));
+        })
+        .unwrap();
+        ui.compute_layout(Size::new(360., 220.));
+    }
+    let snap = ui.inspection_snapshot();
+
+    let mut entries = snap.overlays.entries.iter().collect::<Vec<_>>();
+    entries.sort_by_key(|entry| entry.z);
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].rect, entries[1].rect);
+    let root = ui.composition.overlay_root().unwrap();
+    let order = ui.composition_layers().children(root).collect::<Vec<_>>();
+    for (index, entry) in entries.iter().enumerate() {
+        assert_eq!(ui.composition.layer_for(entry.element), Some(order[index]));
+        let node = ui.box_for(entry.element).unwrap();
+        assert_eq!(ui.geometry.tree().z_index(node), Some(entry.z));
+    }
+    let top = entries[1];
+    let hit = ui.hit_test(top.rect.center()).unwrap();
+    assert!(ui.is_descendant_or_self(hit, top.element));
+
+    ui.flush_composition();
+    ui.refresh_overlay_frame();
+    ui.flush_composition();
+    assert!(!ui.composition_changes().topology_changed);
+}

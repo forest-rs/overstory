@@ -11,7 +11,7 @@ use understory_overlay::{
 };
 
 use crate::element::ElementId;
-use crate::overlay::{OverlayHost, anchor_id, element_token};
+use crate::overlay::{anchor_id, element_token};
 
 use super::Ui;
 
@@ -71,11 +71,9 @@ impl Ui {
     }
 
     pub(in crate::ui) fn refresh_overlay_frame(&mut self) {
-        let active = self.overlays.active_entries().collect::<Vec<_>>();
-        self.sync_overlay_hit_order(&active);
-        let geometries = active
-            .iter()
-            .copied()
+        let geometries = self
+            .overlays
+            .active_entries()
             .filter_map(|entry| {
                 if self.get(entry.target).is_none() || self.get(entry.element).is_none() {
                     return None;
@@ -95,15 +93,25 @@ impl Ui {
             &geometries,
         );
         self.overlays.rebuild_frame(input);
+        self.sync_overlay_order();
         self.inspection_changes.record_change();
     }
 
-    fn sync_overlay_hit_order(&mut self, active: &[OverlayHost]) {
-        // Box-tree hit testing compares z-index before tree depth. Apply the
-        // overlay stack's order to each whole retained overlay subtree so deep
-        // application content cannot receive input through a painted overlay.
-        for (index, host) in active.iter().enumerate() {
-            let z_index = i32::try_from(index.saturating_add(1)).unwrap_or(i32::MAX);
+    fn sync_overlay_order(&mut self) {
+        // The frame resolves semantic layer rank, nesting and stack order.
+        // Use that same back-to-front order for both composition and picking.
+        let mut previous = None;
+        for entry in &self.overlays.frame().overlays {
+            let Some(host) = self.overlays.host_for(entry.id) else {
+                continue;
+            };
+            if let Some(back) = previous {
+                self.composition.place_overlay_after(host.element, back);
+            }
+            previous = Some(host.element);
+            // Box-tree picking compares z before depth. Include the entire
+            // subtree so deep application content cannot intercept the hit.
+            let z_index = entry.z;
             let mut pending = Vec::from([host.element]);
             while let Some(element) = pending.pop() {
                 self.geometry.set_z_index(element, z_index);
