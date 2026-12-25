@@ -82,7 +82,7 @@ smallvec = { default-features = false, version = "1.13.2" }
 subduction_core = { default-features = false, git = "https://github.com/forest-rs/subduction.git", rev = "4aad14addd5e13fb64cfc7308b933fe587db8856" }
 
 # Understory primitives.
-understory_anchor = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
+understory_anchor = { default-features = false, version = "0.1.0" }
 understory_animation = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_animation_timeline = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_axis = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
@@ -92,7 +92,7 @@ understory_focus = { default-features = false, git = "https://github.com/forest-
 understory_motion = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_node_graph = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_outline = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
-understory_overlay = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
+understory_overlay = { default-features = false, version = "0.1.0" }
 understory_precise_hit = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_presentation = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_presentation_properties = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
@@ -102,11 +102,11 @@ understory_responder = { default-features = false, git = "https://github.com/for
 understory_selection = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_style = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_timeline_model = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
-understory_timing = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
+understory_timing = { default-features = false, version = "0.1.2" }
 understory_transcript = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_transition = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
-understory_view2d = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
-understory_virtual_list = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
+understory_view2d = { default-features = false, version = "0.1.0" }
+understory_virtual_list = { default-features = false, version = "0.1.2" }
 
 # Imaging — rendering backend.
 imaging = { default-features = false, features = ["libm"], version = "0.0.3" }
@@ -209,3 +209,9 @@ debug-assertions = true
 # on the same pre-release revision as the native hosts.
 [patch."https://github.com/forest-rs/subduction.git"]
 frameclock = { git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
+
+# The pinned animation and node graph crates still use these via paths.
+# Resolve their shared timing and view types from the same source as our apps.
+[patch."https://github.com/forest-rs/understory.git"]
+understory_timing = "0.1.2"
+understory_view2d = "0.1.0"
