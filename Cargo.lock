@@ -2633,7 +2633,6 @@ dependencies = [
  "parley",
  "peniko",
  "smallvec",
- "subduction_core",
  "taffy",
  "ui-events",
  "understory_anchor",
@@ -2643,6 +2642,7 @@ dependencies = [
  "understory_box_tree",
  "understory_event_state",
  "understory_focus",
+ "understory_layer_tree",
  "understory_motion",
  "understory_outline",
  "understory_overlay",
@@ -3794,17 +3794,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "subduction_core"
-version = "0.0.1"
-source = "git+https://github.com/forest-rs/subduction.git?rev=4aad14addd5e13fb64cfc7308b933fe587db8856#4aad14addd5e13fb64cfc7308b933fe587db8856"
-dependencies = [
- "color",
- "frameclock",
- "invalidation",
- "kurbo",
-]
-
-[[package]]
 name = "svg_fmt"
 version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4236,6 +4225,14 @@ source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4
 dependencies = [
  "hashbrown 0.17.1",
  "smallvec",
+]
+
+[[package]]
+name = "understory_layer_tree"
+version = "0.1.0"
+source = "git+https://github.com/forest-rs/understory.git?rev=be8b76085edfca84780889f8a4fcf1ea1cce7900#be8b76085edfca84780889f8a4fcf1ea1cce7900"
+dependencies = [
+ "kurbo",
 ]
 
 [[package]]

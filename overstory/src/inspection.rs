@@ -562,7 +562,7 @@ pub struct CompositionInspectionSnapshot {
     pub surfaces: Vec<SurfaceInspectionId>,
     /// Overstory-owned surfaces rewritten during the most recent paint pass.
     pub updated_surfaces: Vec<SurfaceInspectionId>,
-    /// Counts from the most recent Subduction frame-change evaluation.
+    /// Counts from the most recent frame-change evaluation.
     pub changes: CompositionChangeStats,
 }
 
@@ -598,14 +598,14 @@ pub struct CompositionLayerInspectionRow {
 /// Stable layer identity copied into inspection snapshots.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LayerInspectionId {
-    /// Raw Subduction layer slot index.
+    /// Raw layer slot index.
     pub index: u32,
     /// Generation counter for the layer slot.
     pub generation: u32,
 }
 
 impl LayerInspectionId {
-    pub(crate) const fn from_layer(id: subduction_core::layer::LayerId) -> Self {
+    pub(crate) const fn from_layer(id: understory_layer_tree::layer::LayerId) -> Self {
         Self {
             index: id.index(),
             generation: id.generation(),
@@ -622,7 +622,7 @@ impl fmt::Display for LayerInspectionId {
 /// Stable surface identity copied into inspection snapshots.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SurfaceInspectionId {
-    /// Raw Subduction surface slot index.
+    /// Raw surface slot index.
     pub index: u32,
     /// Generation counter for the surface slot.
     pub generation: u32,
@@ -643,7 +643,7 @@ impl fmt::Display for SurfaceInspectionId {
     }
 }
 
-/// Counts from a Subduction composition-frame change set.
+/// Counts from a composition-frame change set.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CompositionChangeStats {
     /// Layers whose world transform was recomputed.
@@ -669,7 +669,7 @@ pub struct CompositionChangeStats {
 }
 
 impl CompositionChangeStats {
-    pub(crate) fn from_changes(changes: &subduction_core::layer::FrameChanges) -> Self {
+    pub(crate) fn from_changes(changes: &understory_layer_tree::layer::FrameChanges) -> Self {
         Self {
             transforms: changes.transforms.len(),
             opacities: changes.opacities.len(),

@@ -9,8 +9,8 @@ use core::cell::RefCell;
 use imaging::record::Scene;
 use kurbo::{Affine, BezPath, Cap, Point, Rect, Stroke};
 use peniko::{Brush, Color, Fill};
-use subduction_core::layer::SurfaceId;
 use understory_box_tree::NodeId;
+use understory_layer_tree::layer::SurfaceId;
 use understory_presentation::{
     BorderSide, BorderSideGeometry, BorderStyle, BoxContour, BoxDecorationGeometry, PathPaintOrder,
     PathPrimitive, PresentationStore, Primitive, Side, SurfacePrimitive, TextPrimitive,
@@ -410,7 +410,7 @@ impl Ui {
     /// 5. Rebuild each PAINT-dirty element's composition surface in
     ///    layer-local coordinates, lowering only the element's own
     ///    presentation primitives.
-    /// 6. Traverse the Subduction layer tree, appending attached scene
+    /// 6. Traverse the layer tree, appending attached scene
     ///    surfaces into `output` through layer transforms and clips.
     /// 7. Clear COMPOSE.
     pub fn paint(&mut self, output: &mut Scene) {
