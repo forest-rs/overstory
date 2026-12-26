@@ -434,6 +434,9 @@ impl CompositionRuntime {
         let Some(mut entry) = self.elements.get(id).copied() else {
             return;
         };
+        if entry.layer_offset == local_offset {
+            return;
+        }
         entry.layer_offset = local_offset;
         self.elements.insert(id, entry);
         self.layers.set_transform(
@@ -447,6 +450,9 @@ impl CompositionRuntime {
         let Some(mut entry) = self.elements.get(id).copied() else {
             return;
         };
+        if entry.visual_transform == visual_transform {
+            return;
+        }
         entry.visual_transform = visual_transform;
         self.elements.insert(id, entry);
         self.layers.set_transform(
@@ -460,8 +466,10 @@ impl CompositionRuntime {
         let Some(entry) = self.elements.get(id).copied() else {
             return;
         };
-        self.layers
-            .set_opacity(entry.layer, opacity.clamp(0.0, 1.0));
+        let opacity = opacity.clamp(0.0, 1.0);
+        if self.layers.local_opacity(entry.layer) != opacity {
+            self.layers.set_opacity(entry.layer, opacity);
+        }
     }
 
     /// Evaluates layer dirty state and stores the latest frame changes.
