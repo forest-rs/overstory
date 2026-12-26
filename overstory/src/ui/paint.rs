@@ -434,7 +434,6 @@ impl Ui {
         // that paint without layout (or callers exploring partial
         // pipelines) get a correct commit on demand.
         self.geometry.commit();
-        self.flush_composition();
         let geometry_dirty = self.invalidation.drain_sorted(GEOMETRY).count();
         self.frame_stats.geometry_elements += geometry_dirty;
         let dirty: Vec<ElementId> = self.invalidation.drain_sorted(PAINT).collect();
@@ -448,18 +447,29 @@ impl Ui {
         self.frame_stats.presentation_dirty_nodes += dirty_presentation.len();
 
         self.composition.clear_surface_updates();
-        let mut rebuilt_surfaces = 0_usize;
+        // Each dirty element occurs once and owns at most one scene, so
+        // surface updates need no separate deduplication pass.
         for id in dirty {
-            let Some(surface) = self.composition.owned_scene_surface_for(id) else {
-                continue;
-            };
-            let mut scene = self.composition.take_surface(surface);
-            scene.clear();
-            self.lower_element_surface(id, &mut scene);
-            self.composition.restore_surface(surface, scene);
-            rebuilt_surfaces += 1;
+            let attached = self.composition.record_surface(id, |size, scene| {
+                if size.width <= 0.0 || size.height <= 0.0 {
+                    return;
+                }
+                let Some(node) = self.geometry.box_for(id) else {
+                    return;
+                };
+                let Some(presentation) = self.presentation.presentation(node) else {
+                    return;
+                };
+                let bounds = Rect::from_origin_size((0.0, 0.0), size);
+                lower_presentation(presentation.primitives(), bounds, scene, &self.text);
+            });
+            if attached {
+                self.record_element_tree_update(id);
+            }
         }
-        self.frame_stats.rebuilt_surfaces += rebuilt_surfaces;
+        // Evaluate once, including surfaces attached during this refresh.
+        self.flush_composition();
+        self.frame_stats.rebuilt_surfaces += self.composition.surface_update_count();
         self.invalidation.clear(COMPOSE);
         self.inspection_changes.record_change();
     }
@@ -532,22 +542,5 @@ impl Ui {
             // cascade so panels with `Surface.Background` rules paint.
             crate::generic::present_surface(element, &ctx, presentation, node);
         }
-    }
-
-    fn lower_element_surface(&self, id: ElementId, output: &mut Scene) {
-        let Some(node) = self.box_for(id) else {
-            return;
-        };
-        let Some(size) = self.composition.bounds_for(id) else {
-            return;
-        };
-        let bounds = Rect::from_origin_size((0.0, 0.0), size);
-        if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
-            return;
-        }
-        let Some(presentation) = self.presentation.presentation(node) else {
-            return;
-        };
-        lower_presentation(presentation.primitives(), bounds, output, &self.text);
     }
 }
