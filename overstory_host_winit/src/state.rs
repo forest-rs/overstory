@@ -78,6 +78,12 @@ impl WindowState {
             WindowEvent::ScaleFactorChanged { .. } => {
                 self.request_frame(FrameDemand::CONTINUOUS_INPUT);
             }
+            WindowEvent::Occluded(false) => {
+                // The surface may have skipped the first frame while the
+                // window was still hidden. A redraw alone cannot replace
+                // the demand consumed by that discarded frame.
+                self.request_frame(FrameDemand::ANIMATION);
+            }
             WindowEvent::RedrawRequested => {
                 if let Err(err) = self.render() {
                     eprintln!("overstory_host_winit: render error: {err}");
