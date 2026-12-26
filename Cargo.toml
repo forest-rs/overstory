@@ -65,12 +65,12 @@ chronostore = { default-features = false, git = "https://github.com/forest-rs/ch
 footfall_core = { default-features = false, version = "0.2.0" }
 footfall_runtime = { default-features = false, version = "0.2.0" }
 footfall_session = { default-features = false, version = "0.2.0" }
-frameclock = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
+frameclock = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "be0ae22a8ef0d13f152664ac10fb691e3122c32d" }
 frameclock_apple = { default-features = false, features = [
     "ca-display-link",
-], git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
-frameclock_footfall = { git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
-frameclock_wayland = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
+], git = "https://github.com/forest-rs/frameclock.git", rev = "be0ae22a8ef0d13f152664ac10fb691e3122c32d" }
+frameclock_footfall = { git = "https://github.com/forest-rs/frameclock.git", rev = "be0ae22a8ef0d13f152664ac10fb691e3122c32d" }
+frameclock_wayland = { default-features = false, git = "https://github.com/forest-rs/frameclock.git", rev = "be0ae22a8ef0d13f152664ac10fb691e3122c32d" }
 hashbrown = { default-features = false, features = [
     "alloc",
     "default-hasher",
