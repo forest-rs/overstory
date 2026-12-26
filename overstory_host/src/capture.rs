@@ -13,9 +13,7 @@ use web_time::Instant;
 
 pub(crate) static SET_NOW: ScopeDesc = ScopeDesc::new("overstory.set_now");
 pub(crate) static LAYOUT: ScopeDesc = ScopeDesc::new("overstory.layout");
-pub(crate) static SURFACE_REFRESH: ScopeDesc = ScopeDesc::new("overstory.surface_refresh");
-pub(crate) static SYNC_SURFACES: ScopeDesc = ScopeDesc::new("overstory.sync_surfaces");
-pub(crate) static COMPOSE: ScopeDesc = ScopeDesc::new("overstory.compose");
+pub(crate) static PAINT: ScopeDesc = ScopeDesc::new("overstory.paint");
 pub(crate) static SCALE: ScopeDesc = ScopeDesc::new("overstory.scale");
 
 pub(crate) fn scope(desc: &'static ScopeDesc) -> ScopeGuard {

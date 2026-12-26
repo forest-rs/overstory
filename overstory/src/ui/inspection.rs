@@ -892,7 +892,7 @@ impl Ui {
             free_element_slots,
             allocated_element_slots: live_elements + free_element_slots,
             composition_layers: self.composition.layers().len(),
-            composition_surfaces: self.composition.surfaces().count(),
+            composition_surfaces: self.composition.surface_count(),
         }
     }
 

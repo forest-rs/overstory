@@ -2726,7 +2726,6 @@ dependencies = [
  "footfall_core",
  "frameclock",
  "frameclock_footfall",
- "hashbrown 0.17.1",
  "imaging",
  "kurbo",
  "overstory",

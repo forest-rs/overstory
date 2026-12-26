@@ -39,8 +39,8 @@ the shared mechanics every host needs:
 - pump retained UI timers from a monotonic host clock;
 - dispatch normalized `ui-events` pointer and keyboard input;
 - track cursor intent reported by the UI tree;
-- compute layout and produce an `imaging` scene for a physical target;
-- cache per-surface scenes for compositor-friendly composition surfaces.
+- compute layout and refresh the UI's dirty surfaces;
+- compose the UI's retained scenes into an `imaging` scene for a physical target.
 
 If you want to run a native desktop app directly, use
 [`overstory_host_winit`](../overstory_host_winit/) instead.

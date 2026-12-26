@@ -299,6 +299,17 @@ impl CompositionRuntime {
         &self.layers
     }
 
+    /// Number of retained scenes, independent of the number of layers.
+    pub(crate) fn surface_count(&self) -> usize {
+        self.surfaces.len()
+    }
+
+    /// Number of live scenes rewritten by the last refresh. Removal also
+    /// retires the surface from the update list.
+    pub(crate) fn surface_update_count(&self) -> usize {
+        self.updated_surfaces.len()
+    }
+
     /// Returns every retained surface scene.
     pub(crate) fn surfaces(&self) -> impl Iterator<Item = CompositionSurface<'_>> + '_ {
         self.surfaces
