@@ -9,7 +9,7 @@ use accesskit::{ActionRequest, TreeUpdate};
 use frameclock::timing::FramePlan;
 use frameclock::{
     ActiveFrame, FrameBeginResult, FrameDemand, FrameDriver, FrameOpportunity, FrameSubmission,
-    FrameTimingSummary, HostTime, SchedulerConfig,
+    FrameTimingSummary, FrameWait, HostTime, SchedulerConfig,
 };
 use hashbrown::{HashMap, HashSet};
 use imaging::record::Scene;
@@ -222,11 +222,16 @@ impl UiHost {
     /// timestamps should call this with that clock's normalized host time.
     #[must_use]
     pub fn duration_until_next_wakeup_at(&self, now: TimerInstant) -> Option<Duration> {
-        let now = now.max(self.ui.now());
-        self.next_wakeup_deadline().map(|deadline| {
-            let until = deadline.saturating_sub(now);
-            Duration::from_nanos(until)
-        })
+        // Animation sampling may have advanced UI time into the future.
+        // Only the host clock can release a scheduled frame.
+        let ui = self
+            .ui
+            .next_wakeup_deadline()
+            .map(|deadline| deadline.saturating_sub(now.max(self.ui.now())));
+        let frame = self
+            .pending_frame_start()
+            .map(|start| start.ticks().saturating_sub(now));
+        min_deadline(ui, frame).map(Duration::from_nanos)
     }
 
     /// Adds app-visible frame demand.
@@ -252,15 +257,25 @@ impl UiHost {
         self.frame_driver.needs_tick()
     }
 
+    /// Returns the next wake for frame work, independent of UI timers.
+    ///
+    /// Redraw hosts can use this in place of checking pending demand, which
+    /// can include work waiting behind a timed frame.
+    #[must_use]
+    pub fn next_frame_wake(&self) -> Option<FrameWait> {
+        self.frame_driver.next_frame_wake()
+    }
+
     /// Returns the timer wake for a queued frame that starts when planned.
     ///
     /// A frame waiting for another platform tick returns `None`; keep the
     /// tick source running while [`Self::needs_frame_tick`] is true.
     #[must_use]
     pub fn pending_frame_start(&self) -> Option<HostTime> {
-        self.frame_driver
-            .pending_frame()
-            .and_then(|frame| (!frame.hints.starts_at_tick()).then_some(frame.plan.frame_start))
+        match self.next_frame_wake() {
+            Some(FrameWait::Until(start)) => Some(start),
+            Some(FrameWait::NextTick) | None => None,
+        }
     }
 
     /// Returns the latest submitted frameclock timing summary.
@@ -394,7 +409,8 @@ impl UiHost {
     /// Returns `None` when there is no pending demand, when a planned frame is
     /// waiting for its scheduler-selected frame start, or when `frameclock`
     /// reports an expired plan that must be replanned. Platform hosts should
-    /// then arm [`Self::next_wakeup`] and avoid rendering.
+    /// then check [`Self::next_frame_wake`] before sleeping. An expired
+    /// frame can require a fresh redraw without a timer deadline.
     pub fn prepare_requested_frame(
         &mut self,
         viewport: FrameViewport,
@@ -872,21 +888,80 @@ mod tests {
         assert_eq!(host.ui().frame_stats().frame_timing, Some(summary));
     }
 
+    fn after_first_paint() -> UiHost {
+        let mut host = UiHost::new(Ui::new());
+        host.request_frame(FrameDemand::ANIMATION);
+        let first = host
+            .prepare_requested_frame(test_viewport(), pacing_only(HostTime(0)))
+            .expect("the first paint gets the full refresh interval");
+        assert_eq!(first.demand(), FrameDemand::ANIMATION);
+        host.record_frame_submission(renderer_timings(), FrameSubmission::new(HostTime(1), None));
+        host
+    }
+
+    #[test]
+    fn ui_timer_keeps_the_queued_start_but_input_preempts_it() {
+        let mut host = after_first_paint();
+        assert_eq!(host.next_frame_wake(), None);
+        let now = 100_000_000;
+        host.request_frame(FrameDemand::ANIMATION);
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::NextTick));
+        assert!(
+            host.prepare_requested_frame(test_viewport(), pacing_only(HostTime(now)))
+                .is_none()
+        );
+        let start = host.pending_frame_start().unwrap();
+        assert!(start.ticks() > now + 11);
+        let root = host.ui().root();
+        host.ui_mut_at(now).schedule_timer_once(root, 10);
+        assert_eq!(
+            host.duration_until_next_wakeup_at(now),
+            Some(Duration::from_nanos(10))
+        );
+        assert!(host.pump_timers(now + 10));
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::Until(start)));
+        assert_eq!(host.next_wakeup_deadline(), Some(start.ticks()));
+
+        host.request_frame(FrameDemand::INPUT);
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::NextTick));
+        assert_eq!(host.next_wakeup_deadline(), None);
+        let frame = host
+            .prepare_requested_frame(test_viewport(), pacing_only(HostTime(now + 11)))
+            .expect("input should start before the animation timer");
+        assert_eq!(frame.demand(), FrameDemand::INPUT | FrameDemand::ANIMATION);
+        host.record_frame_submission(
+            renderer_timings(),
+            FrameSubmission::new(HostTime(now + 12), None),
+        );
+        assert_eq!(host.next_frame_wake(), None);
+    }
+
     #[test]
     fn retained_pending_demand_survives_submitted_frame() {
-        let mut host = UiHost::new(Ui::new());
+        let mut host = after_first_paint();
 
         host.request_frame(FrameDemand::ANIMATION);
         assert!(
-            host.prepare_requested_frame(test_viewport(), pacing_only(HostTime(0)))
+            host.prepare_requested_frame(test_viewport(), pacing_only(HostTime(2)))
                 .is_none()
         );
         let frame_start = host
             .pending_frame_start()
             .expect("animation should queue a future frame start");
 
+        assert_eq!(host.ui().now(), frame_start.ticks());
+        assert_eq!(
+            host.duration_until_next_wakeup_at(2),
+            Some(Duration::from_nanos(frame_start.ticks() - 2)),
+            "sampling at the next refresh must not make the timer fire early"
+        );
         host.request_frame(FrameDemand::BACKGROUND);
         assert_eq!(host.pending_frame_demand(), FrameDemand::BACKGROUND);
+        assert!(
+            host.prepare_requested_frame(test_viewport(), pacing_only(HostTime(3)))
+                .is_none()
+        );
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::Until(frame_start)));
         let prepared = host
             .prepare_requested_frame(test_viewport(), pacing_only(frame_start))
             .expect("queued animation should produce a prepared frame at frame start");
@@ -902,6 +977,7 @@ mod tests {
             .expect("submitted animation frame should publish timing");
         assert_eq!(summary.demand, FrameDemand::ANIMATION);
         assert_eq!(host.pending_frame_demand(), FrameDemand::BACKGROUND);
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::NextTick));
     }
 
     #[test]
@@ -973,11 +1049,11 @@ mod tests {
 
     #[test]
     fn expired_queued_frame_records_drop_and_requeues_demand() {
-        let mut host = UiHost::new(Ui::new());
+        let mut host = after_first_paint();
 
         host.request_frame(FrameDemand::ANIMATION);
         assert!(
-            host.prepare_requested_frame(test_viewport(), pacing_only(HostTime(0)))
+            host.prepare_requested_frame(test_viewport(), pacing_only(HostTime(2)))
                 .is_none()
         );
         assert!(
@@ -996,6 +1072,7 @@ mod tests {
         assert_eq!(summary.demand, FrameDemand::ANIMATION);
         assert_eq!(summary.drop_reason, Some(FrameDropReason::MissedDeadline));
         assert_eq!(host.pending_frame_demand(), FrameDemand::ANIMATION);
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::NextTick));
         assert_eq!(host.last_frame_diagnostics().frame_timing, Some(summary));
         assert_eq!(host.ui().frame_stats().frame_timing, Some(summary));
     }

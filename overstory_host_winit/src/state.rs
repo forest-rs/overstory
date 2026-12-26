@@ -9,7 +9,7 @@ use accesskit_winit::{
     Adapter as AccessKitAdapter, Event as AccessKitEvent, WindowEvent as AccessKitWindowEvent,
 };
 use frameclock::{
-    Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission, OutputId,
+    Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission, FrameWait, OutputId,
 };
 use overstory::Ui;
 use overstory_host::{FrameViewport, HostDispatchResult, UiHost};
@@ -37,17 +37,28 @@ pub(crate) struct WindowState {
 
 impl WindowState {
     pub(crate) fn request_frame(&mut self, demand: FrameDemand) {
-        if demand.is_empty() {
-            return;
-        }
         self.host.request_frame(demand);
-        self.window.request_redraw();
+        self.request_redraw_if_needed();
+    }
+
+    // Pending demand may be retained behind a timed frame. Requesting a
+    // redraw for it on every early wake would spin until the start arrives.
+    fn request_redraw_if_needed(&self) -> bool {
+        let due = match self.host.next_frame_wake() {
+            Some(FrameWait::NextTick) => true,
+            Some(FrameWait::Until(start)) => start <= self.host.frame_now(),
+            None => false,
+        };
+        if due {
+            self.window.request_redraw();
+        }
+        due
     }
 
     pub(crate) fn handle_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
         self.accesskit.process_event(&self.window, &event);
         if self.host.pump_timers_now() {
-            self.window.request_redraw();
+            self.request_redraw_if_needed();
         }
 
         let event_time = self.host.frame_now().ticks();
@@ -105,14 +116,8 @@ impl WindowState {
             return;
         }
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
-            let now = self.host.frame_now();
-            let timer_due = self.host.pump_timers(now.ticks());
-            let frame_due = self
-                .host
-                .pending_frame_start()
-                .is_some_and(|frame_start| frame_start <= now);
-            if timer_due || frame_due {
-                self.window.request_redraw();
+            self.host.pump_timers_now();
+            if self.request_redraw_if_needed() {
                 event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
             } else {
                 self.arm_next_wakeup(event_loop);
@@ -197,9 +202,7 @@ impl WindowState {
         let opportunity = self.host_frame_opportunity();
         let present = {
             let Some(prepared) = self.host.prepare_requested_frame(viewport, opportunity) else {
-                if !self.host.pending_frame_demand().is_empty() {
-                    self.window.request_redraw();
-                }
+                self.request_redraw_if_needed();
                 return Ok(());
             };
             let demand = prepared.demand();
@@ -235,9 +238,7 @@ impl WindowState {
         };
         self.host
             .record_frame_submission(timings, FrameSubmission::new(self.host.frame_now(), None));
-        if !self.host.pending_frame_demand().is_empty() {
-            self.window.request_redraw();
-        }
+        self.request_redraw_if_needed();
         Ok(())
     }
 

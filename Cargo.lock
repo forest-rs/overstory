@@ -1256,12 +1256,12 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 [[package]]
 name = "frameclock"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/frameclock.git?rev=d0a7521205ad265749ca4a17711a5686a993b2a3#d0a7521205ad265749ca4a17711a5686a993b2a3"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=be0ae22a8ef0d13f152664ac10fb691e3122c32d#be0ae22a8ef0d13f152664ac10fb691e3122c32d"
 
 [[package]]
 name = "frameclock_apple"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/frameclock.git?rev=d0a7521205ad265749ca4a17711a5686a993b2a3#d0a7521205ad265749ca4a17711a5686a993b2a3"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=be0ae22a8ef0d13f152664ac10fb691e3122c32d#be0ae22a8ef0d13f152664ac10fb691e3122c32d"
 dependencies = [
  "dispatch2",
  "frameclock",
@@ -1274,7 +1274,7 @@ dependencies = [
 [[package]]
 name = "frameclock_footfall"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/frameclock.git?rev=d0a7521205ad265749ca4a17711a5686a993b2a3#d0a7521205ad265749ca4a17711a5686a993b2a3"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=be0ae22a8ef0d13f152664ac10fb691e3122c32d#be0ae22a8ef0d13f152664ac10fb691e3122c32d"
 dependencies = [
  "footfall_core",
  "frameclock",
@@ -1283,7 +1283,7 @@ dependencies = [
 [[package]]
 name = "frameclock_wayland"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/frameclock.git?rev=d0a7521205ad265749ca4a17711a5686a993b2a3#d0a7521205ad265749ca4a17711a5686a993b2a3"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=be0ae22a8ef0d13f152664ac10fb691e3122c32d#be0ae22a8ef0d13f152664ac10fb691e3122c32d"
 dependencies = [
  "frameclock",
  "rustix 1.1.4",
