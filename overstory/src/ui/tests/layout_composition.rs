@@ -1214,6 +1214,13 @@ fn paint_rebuilds_child_composition_surfaces() {
         .map(|surface| surface.surface())
         .collect();
     assert_eq!(updates, vec![child_surface]);
+    assert_eq!(ui.frame_stats().composition_surface_updates, 1);
+
+    let live = ui.frame_stats().composition_surfaces;
+    ui.remove(child);
+    assert_eq!(ui.frame_stats().composition_surfaces, live - 1);
+    assert_eq!(ui.frame_stats().composition_surface_updates, 0);
+    assert!(ui.composition_surface_updates().next().is_none());
 }
 
 #[test]

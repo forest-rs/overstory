@@ -11,10 +11,9 @@ use frameclock::{
     ActiveFrame, FrameBeginResult, FrameDemand, FrameDriver, FrameOpportunity, FrameSubmission,
     FrameTimingSummary, HostTime, SchedulerConfig,
 };
-use hashbrown::{HashMap, HashSet};
 use imaging::record::Scene;
 use overstory::{
-    CursorIcon, SurfaceId, TimerInstant, Ui,
+    CursorIcon, TimerInstant, Ui,
     diagnostics::{UiFrameTimings, UiRendererTimings},
 };
 use ui_events::keyboard::KeyboardEvent;
@@ -71,7 +70,6 @@ pub struct UiHost {
     ui: Ui,
     scene: Scene,
     scaled_scene: Scene,
-    surface_scenes: HashMap<SurfaceId, Scene>,
     start_instant: Instant,
     frame_driver: FrameDriver,
     #[cfg(feature = "footfall")]
@@ -116,7 +114,6 @@ impl UiHost {
             ui,
             scene: Scene::new(),
             scaled_scene: Scene::new(),
-            surface_scenes: HashMap::new(),
             start_instant: Instant::now(),
             frame_driver: FrameDriver::new(scheduler_config),
             #[cfg(feature = "footfall")]
@@ -453,26 +450,9 @@ impl UiHost {
         }
 
         #[cfg(feature = "footfall")]
-        let scope = crate::capture::scope(&crate::capture::SURFACE_REFRESH);
+        let scope = crate::capture::scope(&crate::capture::PAINT);
         let phase_start = Instant::now();
-        self.ui.refresh_presentation_surfaces();
-        let surface_refresh = phase_start.elapsed();
-        #[cfg(feature = "footfall")]
-        drop(scope);
-
-        #[cfg(feature = "footfall")]
-        let scope = crate::capture::scope(&crate::capture::SYNC_SURFACES);
-        let phase_start = Instant::now();
-        self.sync_surface_scenes();
-        let sync_surfaces = phase_start.elapsed();
-        #[cfg(feature = "footfall")]
-        drop(scope);
-
-        #[cfg(feature = "footfall")]
-        let scope = crate::capture::scope(&crate::capture::COMPOSE);
-        let phase_start = Instant::now();
-        self.ui
-            .render_composition_with(&mut self.scene, |surface| self.surface_scenes.get(&surface));
+        self.ui.paint(&mut self.scene);
         let compose = phase_start.elapsed();
         #[cfg(feature = "footfall")]
         drop(scope);
@@ -498,8 +478,8 @@ impl UiHost {
         let timings = FrameTimings {
             set_now,
             layout,
-            surface_refresh,
-            sync_surfaces,
+            surface_refresh: Duration::ZERO,
+            sync_surfaces: Duration::ZERO,
             compose,
             scale,
             total: total_start.elapsed(),
@@ -510,7 +490,7 @@ impl UiHost {
         self.last_frame_diagnostics = FrameDiagnostics {
             timings,
             ui: self.ui.frame_stats(),
-            surface_cache_len: self.surface_scenes.len(),
+            surface_cache_len: 0,
             output_empty,
             frame_timing: self.last_frame_timing,
         };
@@ -560,20 +540,6 @@ impl UiHost {
         }
         self.last_frame_diagnostics.ui = self.ui.frame_stats();
         self.last_frame_diagnostics.frame_timing = self.last_frame_timing;
-    }
-
-    fn sync_surface_scenes(&mut self) {
-        let live: HashSet<SurfaceId> = self
-            .ui
-            .composition_surfaces()
-            .map(|surface| surface.surface())
-            .collect();
-        self.surface_scenes
-            .retain(|surface, _| live.contains(surface));
-        for update in self.ui.composition_surface_updates() {
-            self.surface_scenes
-                .insert(update.surface(), update.scene().clone());
-        }
     }
 
     fn include_active_presentation_motion(&self, result: &mut HostDispatchResult) {
@@ -680,20 +646,24 @@ mod tests {
     };
 
     #[test]
-    fn prepare_frame_populates_surface_scene_cache() {
+    fn prepare_frame_uses_scenes_painted_before_host_creation() {
         let mut ui = Ui::new();
         let root = ui.root();
         ui.set_layout(root, Layout::column(0.0).logical_size(100.0, 50.0));
-        ui.append(root, overstory::Text::new("Hello"));
+        let text = ui.append(root, overstory::Text::new("Hello"));
+        let viewport = test_viewport();
+        ui.compute_layout(viewport.logical_size());
+        let mut scene = Scene::new();
+        ui.paint(&mut scene);
+        assert!(!scene.is_empty());
 
         let mut host = UiHost::new(ui);
-        let frame = host.prepare_frame(FrameViewport::from_logical_size(
-            Size::new(100.0, 50.0),
-            1.0,
-        ));
+        let visible = !host.prepare_frame(viewport).scene().is_empty();
+        assert_eq!(host.last_frame_diagnostics().ui.rebuilt_surfaces, 0);
+        assert!(visible, "the first host frame lost the retained text");
 
-        assert!(!frame.scene().is_empty());
-        assert!(!host.surface_scenes.is_empty());
+        host.ui_mut().remove(text);
+        assert!(host.prepare_frame(viewport).scene().is_empty());
     }
 
     #[test]
@@ -730,10 +700,10 @@ mod tests {
         let diagnostics = host.last_frame_diagnostics();
 
         assert!(diagnostics.timings.total >= diagnostics.timings.layout);
-        assert_eq!(
-            diagnostics.ui.timings.surface_refresh,
-            diagnostics.timings.surface_refresh
-        );
+        assert_eq!(diagnostics.ui.timings.compose, diagnostics.timings.compose);
+        assert_eq!(diagnostics.timings.sync_surfaces, Duration::ZERO);
+        assert_eq!(diagnostics.surface_cache_len, 0);
+        assert!(diagnostics.ui.composition_surfaces > 0);
         assert_eq!(diagnostics.ui.timings.total, diagnostics.timings.total);
         assert!(diagnostics.ui.elements >= 2);
         assert!(diagnostics.ui.layout_passes >= 1);

@@ -555,8 +555,8 @@ impl Ui {
     pub fn frame_stats(&self) -> UiFrameStats {
         let mut stats = self.frame_stats;
         stats.elements = self.len();
-        stats.composition_surfaces = self.composition_surfaces().count();
-        stats.composition_surface_updates = self.composition_surface_updates().count();
+        stats.composition_surfaces = self.composition.surface_count();
+        stats.composition_surface_updates = self.composition.surface_update_count();
         stats.text_layout_cache = self.text_layout_cache_stats();
         stats
     }

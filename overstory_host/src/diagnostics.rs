@@ -16,11 +16,12 @@ pub struct FrameTimings {
     /// Time spent in layout, including bindings, realization hooks, and
     /// composition-layer geometry synchronization.
     pub layout: Duration,
-    /// Time spent refreshing presentation and Overstory-owned surface scenes.
+    /// Separately timed surface refresh, or zero when included in `compose`.
     pub surface_refresh: Duration,
-    /// Time spent copying updated surface scenes into the host cache.
+    /// Time spent synchronizing a backend's separate surface cache, if any.
     pub sync_surfaces: Duration,
-    /// Time spent composing cached surfaces into the logical output scene.
+    /// Time spent producing the logical scene. Hosts using `Ui::paint`
+    /// include surface refresh in this measurement.
     pub compose: Duration,
     /// Time spent scaling the logical scene for the physical render target.
     pub scale: Duration,
@@ -35,7 +36,8 @@ pub struct FrameDiagnostics {
     pub timings: FrameTimings,
     /// Core UI counters captured after the frame was prepared.
     pub ui: UiFrameStats,
-    /// Number of Overstory-owned surface scenes retained by the host cache.
+    /// Number of scenes cached separately by the host. Zero for direct painting.
+    /// See `ui.composition_surfaces` for the UI's retained scene count.
     pub surface_cache_len: usize,
     /// Whether the scaled output scene is empty.
     pub output_empty: bool,
