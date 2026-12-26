@@ -857,7 +857,7 @@ impl Ui {
 
     fn push_composition_layer_rows(
         &self,
-        layer: subduction_core::layer::LayerId,
+        layer: understory_layer_tree::layer::LayerId,
         rows: &mut Vec<CompositionLayerInspectionRow>,
     ) {
         let layers = self.composition.layers();

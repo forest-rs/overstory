@@ -16,7 +16,6 @@ std = [
     "kurbo/std",
     "parley/std",
     "peniko/std",
-    "subduction_core/std",
     "taffy/std",
     "ui-events/std",
     "understory_anchor/std",
@@ -24,6 +23,7 @@ std = [
     "understory_box_tree/std",
     "understory_event_state/std",
     "understory_focus/std",
+    "understory_layer_tree/std",
     "understory_motion/std",
     "understory_outline/std",
     "understory_overlay/std",
@@ -42,7 +42,6 @@ invalidation.workspace = true
 kurbo.workspace = true
 peniko.workspace = true
 smallvec.workspace = true
-subduction_core.workspace = true
 
 cursor-icon.workspace = true
 imaging.workspace = true
@@ -54,6 +53,7 @@ understory_axis = { default-features = false, workspace = true }
 understory_box_tree = { default-features = false, features = ["libm"], workspace = true }
 understory_event_state = { default-features = false, features = ["click", "drag", "libm"], workspace = true }
 understory_focus = { default-features = false, features = ["box_tree_adapter", "libm"], workspace = true }
+understory_layer_tree = { default-features = false, features = ["libm"], workspace = true }
 understory_motion = { default-features = false, features = ["libm"], workspace = true }
 understory_outline = { default-features = false, workspace = true }
 understory_overlay = { default-features = false, features = ["libm"], workspace = true }

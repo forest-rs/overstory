@@ -1100,12 +1100,41 @@ fn composition_layer_is_destroyed_with_element() {
     let child = ui.insert_child(root);
     let layer = ui.composition.layer_for(child).unwrap();
 
+    ui.flush_composition();
+    assert!(ui.composition_changes().added.contains(&layer.index()));
+
     ui.remove(child);
     ui.flush_composition();
 
     assert!(ui.composition.layer_for(child).is_none());
     assert!(!ui.composition_layers().is_alive(layer));
     assert!(ui.composition_changes().removed.contains(&layer.index()));
+}
+
+#[test]
+fn composition_omits_transient_layers_and_reports_reused_slots() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.flush_composition();
+
+    let transient = ui.insert_child(root);
+    ui.remove(transient);
+    ui.flush_composition();
+    assert!(ui.composition_changes().added.is_empty());
+    assert!(ui.composition_changes().removed.is_empty());
+
+    let original = ui.insert_child(root);
+    let old = ui.composition.layer_for(original).unwrap();
+    ui.flush_composition();
+
+    ui.remove(original);
+    let replacement = ui.insert_child(root);
+    let new = ui.composition.layer_for(replacement).unwrap();
+    ui.flush_composition();
+    assert_ne!(new, old);
+    assert_eq!(new.index(), old.index());
+    assert_eq!(ui.composition_changes().removed, [old.index()]);
+    assert_eq!(ui.composition_changes().added, [new.index()]);
 }
 
 #[test]

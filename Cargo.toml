@@ -79,7 +79,6 @@ invalidation = { default-features = false, version = "0.2.0" }
 kurbo = { default-features = false, features = ["libm"], version = "0.13.1" }
 peniko = { default-features = false, features = ["libm"], version = "0.6.1" }
 smallvec = { default-features = false, version = "1.13.2" }
-subduction_core = { default-features = false, git = "https://github.com/forest-rs/subduction.git", rev = "4aad14addd5e13fb64cfc7308b933fe587db8856" }
 
 # Understory primitives.
 understory_anchor = { default-features = false, version = "0.1.0" }
@@ -89,6 +88,7 @@ understory_axis = { default-features = false, git = "https://github.com/forest-r
 understory_box_tree = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_event_state = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_focus = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
+understory_layer_tree = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "be8b76085edfca84780889f8a4fcf1ea1cce7900" }
 understory_motion = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_node_graph = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
 understory_outline = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "52d9c442a2119198b4323e1dc09d6a9e2aed0c4c" }
@@ -204,11 +204,6 @@ strip = "debuginfo"
 
 [profile.ci.package."*"]
 debug-assertions = true
-
-# subduction_core still re-exports frameclock types. Keep that transitive edge
-# on the same pre-release revision as the native hosts.
-[patch."https://github.com/forest-rs/subduction.git"]
-frameclock = { git = "https://github.com/forest-rs/frameclock.git", rev = "d0a7521205ad265749ca4a17711a5686a993b2a3" }
 
 # The pinned animation and node graph crates still use these via paths.
 # Resolve their shared timing and view types from the same source as our apps.

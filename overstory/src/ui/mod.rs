@@ -568,32 +568,31 @@ impl Ui {
         &self.invalidation
     }
 
-    /// Returns the retained Subduction layer store derived from this UI tree.
+    /// Returns the retained layer tree derived from this UI.
     ///
-    /// Layer state is updated by [`Self::compute_layout`]. Hosts that realize
-    /// compositor-backed presentation can read this store after layout and pass
-    /// it to a Subduction presenter along with the evaluated frame changes.
+    /// Read computed transforms and traversal order after [`Self::compute_layout`]
+    /// or [`Self::flush_composition`] has evaluated the latest edits.
     #[must_use]
     #[inline]
-    pub fn composition_layers(&self) -> &subduction_core::layer::LayerStore {
+    pub fn composition_layers(&self) -> &understory_layer_tree::layer::LayerStore {
         self.composition.layers()
     }
 
-    /// Returns the most recent evaluated Subduction layer changes.
+    /// Returns changes from the most recent [`Self::flush_composition`].
     ///
-    /// This is refreshed by [`Self::flush_composition`]. Layout calls flush
-    /// composition after synchronizing geometry, and hosts can explicitly flush
-    /// before applying a Subduction presenter.
+    /// Apply removals before additions, since a new layer may reuse a retired
+    /// slot. Layers created and removed between evaluations are omitted. Consume
+    /// the changes before editing the tree or evaluating it again.
     #[must_use]
     #[inline]
-    pub fn composition_changes(&self) -> &subduction_core::layer::FrameChanges {
+    pub fn composition_changes(&self) -> &understory_layer_tree::layer::FrameChanges {
         self.composition.last_changes()
     }
 
     /// Returns every Overstory-owned scene currently attached to a composition
     /// surface.
     ///
-    /// These scenes are keyed by the [`subduction_core::layer::SurfaceId`]
+    /// These scenes are keyed by the [`SurfaceId`](crate::SurfaceId)
     /// attached to layers in [`Self::composition_layers`]. Hosts can use this
     /// as the scene content registry until a backend replaces selected
     /// surfaces with GPU or platform resources.
@@ -607,7 +606,7 @@ impl Ui {
         self.composition.surface_updates()
     }
 
-    /// Evaluates Subduction layer dirty state and refreshes
+    /// Evaluates pending layer changes and refreshes
     /// [`Self::composition_changes`].
     pub fn flush_composition(&mut self) {
         self.sync_composition_values();

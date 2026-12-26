@@ -1,13 +1,7 @@
 // Copyright 2026 the Overstory Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Integration with `subduction_core`'s retained layer tree.
-//!
-//! This runtime maps Overstory elements onto compositor-neutral Subduction
-//! layers and `SurfaceId`-keyed scene recordings. It owns the UI-to-layer
-//! mapping and scene content registry; `subduction_core::layer::LayerStore`
-//! owns layer topology, dirty evaluation, transforms, clips, and
-//! backend-facing frame changes.
+//! Map elements to retained layers and keep their Imaging scenes keyed by surface ID.
 
 use alloc::vec::Vec;
 
@@ -16,11 +10,11 @@ use imaging::Composite;
 use imaging::record::{Clip, Geometry, Group, Scene};
 use kurbo::{Affine, Rect, RoundedRect, Size, Vec2};
 use peniko::BlendMode;
-use subduction_core::layer::{
+use understory_layer_tree::layer::{
     ClipShape, FrameChanges, HitPolicy, HitRegion, LayerFlags, LayerId, LayerStore, SurfaceId,
     SurfaceIds,
 };
-use subduction_core::transform::Transform3d;
+use understory_layer_tree::transform::Transform3d;
 
 use crate::element::ElementId;
 use crate::element_side_map::ElementSideMap;
@@ -60,7 +54,7 @@ impl CompositionPolicy {
     }
 }
 
-/// Borrowed scene content associated with a Subduction [`SurfaceId`].
+/// Borrowed scene content associated with a [`SurfaceId`].
 ///
 /// Overstory owns these scene recordings until a host replaces them
 /// with compositor-backed or GPU-backed resources keyed by the same surface ID.
@@ -76,7 +70,7 @@ impl<'a> CompositionSurface<'a> {
         Self { surface, scene }
     }
 
-    /// Returns the stable Subduction surface identity for this content.
+    /// Returns the stable surface identity for this content.
     #[must_use]
     pub const fn surface(&self) -> SurfaceId {
         self.surface
@@ -89,7 +83,7 @@ impl<'a> CompositionSurface<'a> {
     }
 }
 
-/// Maintains the Subduction layer tree for one [`crate::Ui`].
+/// Maintains the layer tree for one [`crate::Ui`].
 #[derive(Debug)]
 pub(crate) struct CompositionRuntime {
     /// Retained compositor-neutral layer tree.
@@ -300,7 +294,7 @@ impl CompositionRuntime {
         self.layer_to_element.get(&layer).copied()
     }
 
-    /// Returns the current Subduction layer store.
+    /// Returns the current layer store.
     pub(crate) fn layers(&self) -> &LayerStore {
         &self.layers
     }
