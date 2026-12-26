@@ -1274,3 +1274,72 @@ fn overlay_composition_policy_parents_layer_under_overlay_root() {
         Some(ui.effective_bounds(overlay).origin())
     );
 }
+
+#[test]
+fn translating_a_group_only_invalidates_transforms() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let child = ui.insert_child(root);
+    ui.compute_layout(Size::new(120.0, 80.0));
+    ui.paint(&mut Scene::new());
+    let shift = Affine::translate((8., 0.));
+    ui.set_visual_transform(root, shift);
+    ui.flush_composition();
+    let changes = ui.composition_changes();
+    assert_eq!(changes.transforms.len(), 2);
+    assert!(
+        changes
+            .transforms
+            .contains(&ui.composition.layer_for(child).unwrap().index())
+    );
+    assert!(changes.opacities.is_empty());
+    assert!(!changes.topology_changed);
+    ui.set_visual_transform(root, shift);
+    ui.flush_composition();
+    assert!(ui.composition_changes().is_empty());
+}
+
+#[test]
+fn opacity_changes_only_invalidate_distinct_clamped_values() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let child = ui.insert_child(root);
+    ui.compute_layout(Size::new(120.0, 80.0));
+    ui.paint(&mut Scene::new());
+    let opacity = ui.properties().opacity;
+    ui.set_local(root, opacity, 0.5);
+    ui.flush_composition();
+    let child_layer = ui.composition.layer_for(child).unwrap();
+    let changes = ui.composition_changes();
+    assert!(changes.transforms.is_empty());
+    assert!(changes.opacities.contains(&child_layer.index()));
+    assert_eq!(ui.composition_layers().effective_opacity(child_layer), 0.5);
+
+    ui.set_local(root, opacity, 2.0);
+    ui.flush_composition();
+    assert_eq!(ui.composition_layers().effective_opacity(child_layer), 1.0);
+    ui.set_local(root, opacity, 1.5);
+    ui.flush_composition();
+    assert!(ui.composition_changes().is_empty());
+}
+
+#[test]
+fn repeated_layer_offset_preserves_the_visual_transform() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.compute_layout(Size::new(120.0, 80.0));
+    ui.set_visual_transform(root, Affine::translate((5., 0.)));
+    ui.flush_composition();
+    let offset = Vec2::new(2.0, 3.0);
+    ui.composition.set_layer_offset(root, offset);
+    ui.flush_composition();
+    let layer = ui.composition.layer_for(root).unwrap();
+    let world = ui.composition_layers().world_transform(layer);
+    assert_eq!(
+        world.transform_point(Point::ORIGIN),
+        Some(Point::new(7., 3.))
+    );
+    ui.composition.set_layer_offset(root, offset);
+    ui.flush_composition();
+    assert!(ui.composition_changes().is_empty());
+}
