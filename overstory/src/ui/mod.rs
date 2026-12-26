@@ -592,6 +592,9 @@ impl Ui {
     /// Returns every Overstory-owned scene currently attached to a composition
     /// surface.
     ///
+    /// The first nonempty recording attaches a surface. Later clears send
+    /// an empty scene with the same ID through [`Self::composition_surface_updates`].
+    ///
     /// These scenes are keyed by the [`SurfaceId`](crate::SurfaceId)
     /// attached to layers in [`Self::composition_layers`]. Hosts can use this
     /// as the scene content registry until a backend replaces selected

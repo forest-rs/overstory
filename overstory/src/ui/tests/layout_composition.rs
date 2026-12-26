@@ -1138,6 +1138,83 @@ fn composition_omits_transient_layers_and_reports_reused_slots() {
 }
 
 #[test]
+fn owned_surface_starts_at_first_draw_and_survives_a_clear() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::new().logical_size(40.0, 40.0));
+    ui.compute_layout(Size::new(40.0, 40.0));
+    let layer = ui.composition.layer_for(root).unwrap();
+    assert_eq!(ui.composition_layers().content(layer), None);
+
+    let mut output = Scene::new();
+    ui.paint(&mut output);
+    assert!(output.is_empty());
+    assert_eq!(ui.frame_stats().rebuilt_surfaces, 0);
+    assert_eq!(ui.composition_surfaces().count(), 0);
+    assert_eq!(ui.composition_surface_updates().count(), 0);
+
+    let background = ui.properties().surface.background;
+    let brush = Brush::Solid(Color::from_rgba8(0xff, 0, 0, 0xff));
+    ui.set_local(root, background, Some(brush.clone()));
+    let recording = ui.begin_live_inspection_recording();
+    ui.paint(&mut output);
+    let surface = ui.composition_layers().content(layer).unwrap();
+    assert_eq!(ui.composition_changes().content, [layer.index()]);
+    assert_eq!(ui.frame_stats().rebuilt_surfaces, 1);
+    assert!(!output.is_empty());
+    let changes = ui.drain_inspection_changes(recording).unwrap();
+    let row = changes
+        .tree
+        .updated
+        .iter()
+        .find(|row| row.id == root)
+        .unwrap();
+    let expected = crate::inspection::SurfaceInspectionId::from_surface(surface);
+    assert_eq!(row.surface, Some(expected));
+    ui.end_live_inspection_recording(recording);
+
+    ui.set_local(root, background, None);
+    ui.paint(&mut output);
+    assert!(output.is_empty());
+    let updates = ui.composition_surface_updates().collect::<Vec<_>>();
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].surface(), surface);
+    assert!(updates[0].scene().is_empty());
+    assert_eq!(ui.composition_layers().content(layer), Some(surface));
+
+    ui.set_local(root, background, Some(brush));
+    ui.paint(&mut output);
+    assert_eq!(ui.composition_layers().content(layer), Some(surface));
+    assert!(!output.is_empty());
+    ui.paint(&mut output);
+    assert_eq!(ui.composition_surface_updates().count(), 0);
+}
+
+#[test]
+fn external_surface_has_immediate_identity_without_an_owned_scene() {
+    #[derive(Debug)]
+    struct External;
+    impl Widget for External {
+        fn composition_policy(&self) -> CompositionPolicy {
+            CompositionPolicy::External
+        }
+    }
+
+    let mut ui = Ui::new();
+    let id = ui.append_widget(ui.root(), Box::new(External));
+    let layer = ui.composition.layer_for(id).unwrap();
+    let surface = ui.composition_layers().content(layer).unwrap();
+    ui.compute_layout(Size::new(40.0, 40.0));
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.composition_layers().content(layer), Some(surface));
+    assert!(ui.composition.surface(surface).is_none());
+    assert!(
+        !ui.composition_surface_updates()
+            .any(|update| update.surface() == surface)
+    );
+}
+
+#[test]
 fn paint_rebuilds_root_composition_surface() {
     let mut ui = Ui::new();
     let root = ui.root();
@@ -1220,6 +1297,8 @@ fn paint_rebuilds_child_composition_surfaces() {
     let mut output = Scene::new();
     ui.paint(&mut output);
 
+    assert_eq!(ui.composition.surface_for(root), None);
+    assert_eq!(ui.frame_stats().composition_surfaces, 1);
     let child_layer = ui.composition.layer_for(child).unwrap();
     let child_surface = ui.composition.surface_for(child).unwrap();
     assert_eq!(
@@ -1339,6 +1418,16 @@ fn overlay_composition_policy_parents_layer_under_overlay_root() {
             .transform_point(Point::ZERO),
         Some(ui.effective_bounds(overlay).origin())
     );
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.composition_layers().content(overlay_layer), None);
+    ui.set_local(
+        overlay,
+        ui.properties().surface.background,
+        Some(Brush::Solid(Color::from_rgba8(0xff, 0, 0, 0xff))),
+    );
+    ui.refresh_presentation_surfaces();
+    assert!(ui.composition_layers().content(overlay_layer).is_some());
+    assert_eq!(ui.composition_changes().content, [overlay_layer.index()]);
 }
 
 #[test]
