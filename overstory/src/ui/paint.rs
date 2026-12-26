@@ -410,22 +410,20 @@ impl Ui {
     /// 5. Rebuild each PAINT-dirty element's composition surface in
     ///    layer-local coordinates, lowering only the element's own
     ///    presentation primitives.
-    /// 6. Traverse the layer tree, appending attached scene
+    /// 6. Clear COMPOSE.
+    /// 7. Traverse the layer tree, appending attached scene
     ///    surfaces into `output` through layer transforms and clips.
-    /// 7. Clear COMPOSE.
     pub fn paint(&mut self, output: &mut Scene) {
         self.refresh_presentation_surfaces();
-        self.composition.render_into(output);
+        self.render_composition(output);
     }
 
     /// Runs the present pass and rebuilds owned composition surface contents
     /// without composing the layer tree into an output scene.
     ///
-    /// Hosts use this before synchronizing [`Self::composition_surface_updates`]
-    /// into a backend-owned surface cache, then call
-    /// [`Self::render_composition_with`] to produce the frame output exactly
-    /// once. This clears `COMPOSE`, matching [`Self::paint`], because the layer
-    /// state and owned surfaces are ready for immediate composition.
+    /// Call [`Self::render_composition`] next to draw the retained scenes, or
+    /// [`Self::render_composition_with`] to supply scenes from a backend.
+    /// This clears `COMPOSE` and replaces [`Self::composition_surface_updates`].
     pub fn refresh_presentation_surfaces(&mut self) {
         self.flush_bindings();
         self.flush_style();
@@ -464,6 +462,16 @@ impl Ui {
         self.frame_stats.rebuilt_surfaces += rebuilt_surfaces;
         self.invalidation.clear(COMPOSE);
         self.inspection_changes.record_change();
+    }
+
+    /// Replaces `output` with the current layer tree composed from the UI's
+    /// retained scenes. Layers without an owned scene still draw their children.
+    ///
+    /// This reads the last evaluated layers and recorded scenes without
+    /// refreshing dirty elements. Use [`Self::paint`] to refresh and compose
+    /// in one call, or [`Self::refresh_presentation_surfaces`] to refresh first.
+    pub fn render_composition(&self, output: &mut Scene) {
+        self.composition.render_into(output);
     }
 
     /// Composes the current layer tree into `output` using caller-owned

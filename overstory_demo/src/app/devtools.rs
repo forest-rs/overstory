@@ -486,14 +486,15 @@ fn format_live_stream_status(
         |counts| format!("tree patch: +{} / -{}", counts.upserted, counts.removed),
     );
     format!(
-        "Live stream - elements: {}, refreshes: {}, stream items: {}, {tree_patch}.\nFrame - demand {}, prepare {}, layout {}, surface refresh + compose {}, backend {}.\nElement realization - visited {}, changes {}, geometry {}, painted {}, surface updates {}",
+        "Live stream - elements: {}, refreshes: {}, stream items: {}, {tree_patch}.\nFrame - demand {}, prepare {}, layout {}, surface refresh {}, compose {}, backend {}.\nElement realization - visited {}, changes {}, geometry {}, painted {}, surface updates {}",
         devtools.mirror().tree().nodes.len(),
         refresh_count,
         stream_item_count,
         frame_demand_summary(frame.prepared_demand),
         duration_summary(timings.total),
         duration_summary(timings.layout),
-        duration_summary(timings.surface_refresh + timings.compose),
+        duration_summary(timings.surface_refresh),
+        duration_summary(timings.compose),
         optional_duration_summary(renderer.total),
         frame.element_realize_visits,
         frame.element_realize_changes,

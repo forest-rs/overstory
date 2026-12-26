@@ -327,6 +327,7 @@ fn gallery_devtools_dock_refreshes_running_gallery_tree() {
         refreshed_status.contains("Frame - demand")
             && refreshed_status.contains("layout")
             && refreshed_status.contains("surface refresh")
+            && refreshed_status.contains(", compose ")
             && refreshed_status.contains("backend"),
         "timer refresh should show recent frame diagnostics: {refreshed_status}",
     );
