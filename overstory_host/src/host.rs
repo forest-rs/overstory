@@ -450,9 +450,17 @@ impl UiHost {
         }
 
         #[cfg(feature = "footfall")]
-        let scope = crate::capture::scope(&crate::capture::PAINT);
+        let scope = crate::capture::scope(&crate::capture::SURFACE_REFRESH);
         let phase_start = Instant::now();
-        self.ui.paint(&mut self.scene);
+        self.ui.refresh_presentation_surfaces();
+        let surface_refresh = phase_start.elapsed();
+        #[cfg(feature = "footfall")]
+        drop(scope);
+
+        #[cfg(feature = "footfall")]
+        let scope = crate::capture::scope(&crate::capture::COMPOSE);
+        let phase_start = Instant::now();
+        self.ui.render_composition(&mut self.scene);
         let compose = phase_start.elapsed();
         #[cfg(feature = "footfall")]
         drop(scope);
@@ -478,8 +486,7 @@ impl UiHost {
         let timings = FrameTimings {
             set_now,
             layout,
-            surface_refresh: Duration::ZERO,
-            sync_surfaces: Duration::ZERO,
+            surface_refresh,
             compose,
             scale,
             total: total_start.elapsed(),
@@ -490,7 +497,6 @@ impl UiHost {
         self.last_frame_diagnostics = FrameDiagnostics {
             timings,
             ui: self.ui.frame_stats(),
-            surface_cache_len: 0,
             output_empty,
             frame_timing: self.last_frame_timing,
         };
@@ -615,7 +621,6 @@ fn ui_frame_timings(timings: FrameTimings) -> UiFrameTimings {
         set_now: timings.set_now,
         layout: timings.layout,
         surface_refresh: timings.surface_refresh,
-        sync_surfaces: timings.sync_surfaces,
         compose: timings.compose,
         scale: timings.scale,
         total: timings.total,
@@ -700,9 +705,11 @@ mod tests {
         let diagnostics = host.last_frame_diagnostics();
 
         assert!(diagnostics.timings.total >= diagnostics.timings.layout);
+        assert_eq!(
+            diagnostics.ui.timings.surface_refresh,
+            diagnostics.timings.surface_refresh
+        );
         assert_eq!(diagnostics.ui.timings.compose, diagnostics.timings.compose);
-        assert_eq!(diagnostics.timings.sync_surfaces, Duration::ZERO);
-        assert_eq!(diagnostics.surface_cache_len, 0);
         assert!(diagnostics.ui.composition_surfaces > 0);
         assert_eq!(diagnostics.ui.timings.total, diagnostics.timings.total);
         assert!(diagnostics.ui.elements >= 2);

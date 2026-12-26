@@ -254,12 +254,9 @@ pub struct UiFrameTimings {
     /// Time spent in layout, including bindings, realization hooks, and
     /// composition-layer geometry synchronization.
     pub layout: Duration,
-    /// Separately timed surface refresh, or zero when included in `compose`.
+    /// Time spent refreshing presentation and rebuilding dirty surface scenes.
     pub surface_refresh: Duration,
-    /// Time spent synchronizing a backend's separate surface cache, if any.
-    pub sync_surfaces: Duration,
-    /// Time spent producing the logical scene. Hosts using `Ui::paint`
-    /// include surface refresh in this measurement.
+    /// Time spent composing retained surfaces into the logical output scene.
     pub compose: Duration,
     /// Time spent scaling the logical scene for the physical render target.
     pub scale: Duration,

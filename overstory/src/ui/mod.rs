@@ -601,7 +601,7 @@ impl Ui {
     }
 
     /// Returns surfaces whose Overstory-owned scenes were rewritten by the
-    /// most recent [`Self::paint`] call.
+    /// most recent [`Self::paint`] or [`Self::refresh_presentation_surfaces`] call.
     pub fn composition_surface_updates(&self) -> impl Iterator<Item = CompositionSurface<'_>> + '_ {
         self.composition.surface_updates()
     }

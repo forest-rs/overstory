@@ -1174,6 +1174,36 @@ fn paint_rebuilds_root_composition_surface() {
 }
 
 #[test]
+fn render_composition_uses_the_last_refreshed_scenes() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let background = ui.properties().surface.background;
+    ui.set_layout(root, Layout::flex().logical_size(40.0, 20.0));
+    ui.set_local(
+        root,
+        background,
+        Some(Brush::Solid(Color::from_rgba8(0xff, 0x00, 0x00, 0xff))),
+    );
+    ui.compute_layout(Size::new(40.0, 20.0));
+    ui.refresh_presentation_surfaces();
+
+    ui.set_local(root, background, None);
+    let mut output = Scene::new();
+    ui.render_composition(&mut output);
+    assert!(
+        !output.is_empty(),
+        "rendering must preserve the recorded background"
+    );
+
+    ui.refresh_presentation_surfaces();
+    ui.render_composition(&mut output);
+    assert!(
+        output.is_empty(),
+        "refreshing must clear the previous background"
+    );
+}
+
+#[test]
 fn paint_rebuilds_child_composition_surfaces() {
     let mut ui = Ui::new();
     let root = ui.root();

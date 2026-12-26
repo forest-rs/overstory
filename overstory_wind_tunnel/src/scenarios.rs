@@ -261,7 +261,6 @@ impl FrameRunSummary {
         self.timings.set_now += diagnostics.timings.set_now;
         self.timings.layout += diagnostics.timings.layout;
         self.timings.surface_refresh += diagnostics.timings.surface_refresh;
-        self.timings.sync_surfaces += diagnostics.timings.sync_surfaces;
         self.timings.compose += diagnostics.timings.compose;
         self.timings.scale += diagnostics.timings.scale;
         self.timings.total += diagnostics.timings.total;
@@ -271,10 +270,6 @@ impl FrameRunSummary {
             .max_timings
             .surface_refresh
             .max(diagnostics.timings.surface_refresh);
-        self.max_timings.sync_surfaces = self
-            .max_timings
-            .sync_surfaces
-            .max(diagnostics.timings.sync_surfaces);
         self.max_timings.compose = self.max_timings.compose.max(diagnostics.timings.compose);
         self.max_timings.scale = self.max_timings.scale.max(diagnostics.timings.scale);
         self.max_timings.total = self.max_timings.total.max(diagnostics.timings.total);

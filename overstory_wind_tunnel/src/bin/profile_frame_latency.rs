@@ -106,9 +106,10 @@ fn print_summary(scenario: LatencyScenario, count: usize, summary: &FrameRunSumm
     eprintln!("  set_now: {:.3} ms", average_ms(timings.set_now, frames));
     eprintln!("  layout: {:.3} ms", average_ms(timings.layout, frames));
     eprintln!(
-        "  paint (refresh + compose): {:.3} ms",
-        average_ms(timings.compose, frames)
+        "  surface_refresh: {:.3} ms",
+        average_ms(timings.surface_refresh, frames)
     );
+    eprintln!("  compose: {:.3} ms", average_ms(timings.compose, frames));
     eprintln!("  scale: {:.3} ms", average_ms(timings.scale, frames));
     eprintln!("last frame counters:");
     eprintln!("  elements: {}", summary.last_ui.elements);
