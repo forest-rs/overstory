@@ -20,6 +20,9 @@ use crate::element::ElementId;
 use crate::element_side_map::ElementSideMap;
 
 /// How an Overstory element contributes content to its composition layer.
+///
+/// Inline and overlay layers acquire a surface on their first nonempty
+/// recording. Clearing a recording preserves its surface until removal.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CompositionPolicy {
     /// Record the element's presentation primitives into an Overstory-owned
@@ -32,19 +35,12 @@ pub enum CompositionPolicy {
     /// Keep a layer for geometry, clipping, ordering, and descendants, but do
     /// not attach content for the element itself.
     Container,
-    /// Attach a `SurfaceId` for host-owned or native content. Overstory owns
+    /// Immediately attach a `SurfaceId` for host-owned or native content. Overstory owns
     /// the identity but does not maintain a scene recording for it.
     External,
 }
 
 impl CompositionPolicy {
-    fn attaches_surface(self) -> bool {
-        matches!(
-            self,
-            Self::InlineScene | Self::OverlayScene | Self::External
-        )
-    }
-
     fn records_owned_scene(self) -> bool {
         matches!(self, Self::InlineScene | Self::OverlayScene)
     }
@@ -155,7 +151,7 @@ impl CompositionRuntime {
         if let Some(parent_layer) = composition_parent {
             self.layers.add_child(parent_layer, layer);
         }
-        let surface = self.attach_content_for(layer, policy);
+        let surface = (policy == CompositionPolicy::External).then(|| self.attach_surface(layer));
         self.elements.insert(
             id,
             ElementComposition {
@@ -255,20 +251,6 @@ impl CompositionRuntime {
         self.elements.get(id).map(|entry| entry.layer_offset)
     }
 
-    /// Returns the Overstory-owned scene surface corresponding to `id`.
-    pub(crate) fn owned_scene_surface_for(&self, id: ElementId) -> Option<SurfaceId> {
-        let entry = self.elements.get(id)?;
-        entry
-            .policy
-            .records_owned_scene()
-            .then(|| self.surface_for(id))?
-    }
-
-    /// Returns the compositor-local bounds size for `id`.
-    pub(crate) fn bounds_for(&self, id: ElementId) -> Option<Size> {
-        self.layer_for(id).map(|layer| self.layers.bounds(layer))
-    }
-
     /// Sets whether an element's composition subtree is hidden.
     pub(crate) fn set_hidden(&mut self, id: ElementId, hidden: bool) {
         let Some(layer) = self.layer_for(id) else {
@@ -331,39 +313,51 @@ impl CompositionRuntime {
         self.updated_surfaces.clear();
     }
 
-    /// Takes a surface scene out for rebuilding.
-    pub(crate) fn take_surface(&mut self, surface: SurfaceId) -> Scene {
-        self.surfaces.remove(&surface).unwrap_or_default()
-    }
-
-    /// Restores a rebuilt surface scene and marks it as updated.
-    pub(crate) fn restore_surface(&mut self, surface: SurfaceId, scene: Scene) {
-        debug_assert!(
-            self.surface_ids.is_alive(surface),
-            "restored composition surface must still be live"
-        );
-        self.surfaces.insert(surface, scene);
-        if !self.updated_surfaces.contains(&surface) {
-            self.updated_surfaces.push(surface);
-        }
-    }
-
-    fn attach_content_for(
+    /// Record one paint-dirty element. Returns true only when the layer
+    /// acquires its first surface and its inspection row needs an update.
+    pub(crate) fn record_surface(
         &mut self,
-        layer: LayerId,
-        policy: CompositionPolicy,
-    ) -> Option<SurfaceId> {
-        if !policy.attaches_surface() {
-            self.layers.set_content(layer, None);
-            return None;
+        id: ElementId,
+        record: impl FnOnce(Size, &mut Scene),
+    ) -> bool {
+        let Some(entry) = self.elements.get(id) else {
+            return false;
+        };
+        if !entry.policy.records_owned_scene() {
+            return false;
+        }
+        let size = self.layers.bounds(entry.layer);
+        if let Some(surface) = entry.surface {
+            // Keep the ID even on a clear. Backends need the empty recording
+            // to retire pixels from the previous frame.
+            let scene = self
+                .surfaces
+                .get_mut(&surface)
+                .expect("owned surface has a scene");
+            scene.clear();
+            record(size, scene);
+            self.updated_surfaces.push(surface);
+            return false;
         }
 
+        let mut scene = Scene::new();
+        record(size, &mut scene);
+        if scene.is_empty() {
+            return false;
+        }
+        let mut entry = *entry;
+        let surface = self.attach_surface(entry.layer);
+        entry.surface = Some(surface);
+        self.elements.insert(id, entry);
+        self.surfaces.insert(surface, scene);
+        self.updated_surfaces.push(surface);
+        true
+    }
+
+    fn attach_surface(&mut self, layer: LayerId) -> SurfaceId {
         let surface = self.surface_ids.create();
         self.layers.set_content(layer, Some(surface));
-        if policy.records_owned_scene() {
-            self.surfaces.insert(surface, Scene::new());
-        }
-        Some(surface)
+        surface
     }
 
     fn ensure_overlay_root(&mut self) -> Option<LayerId> {

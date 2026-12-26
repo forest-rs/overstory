@@ -125,6 +125,10 @@ fn print_summary(scenario: LatencyScenario, count: usize, summary: &FrameRunSumm
         summary.last_ui.element_realize_visits
     );
     eprintln!("  painted elements: {}", summary.last_ui.painted_elements);
+    eprintln!(
+        "  retained surfaces: {}",
+        summary.last_ui.composition_surfaces
+    );
     eprintln!("  rebuilt surfaces: {}", summary.last_ui.rebuilt_surfaces);
     eprintln!(
         "  composition surface updates: {}",
