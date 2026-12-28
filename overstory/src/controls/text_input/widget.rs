@@ -82,20 +82,11 @@ impl Widget for TextInputWidget {
         node: &mut accesskit::Node,
     ) {
         let input = element.id();
-        let text_run = text_input_text_run_node_id(input);
         node.clear_label();
         apply_editor_direction(node, &self.edit);
         // The value, child run and selection must describe the same document.
         // Preedit is visible to assistive technology without committing it.
         node.set_value(String::from(self.edit.text()));
-        if self.edit.editor.is_cursor_visible() {
-            node.set_text_selection(accesskit_selection_for_byte_range(
-                self.edit.text(),
-                text_run,
-                self.edit.editor.raw_selection().anchor().index(),
-                self.edit.editor.raw_selection().focus().index(),
-            ));
-        }
         if let Some(placeholder) = self.placeholder.as_deref() {
             node.set_placeholder(placeholder);
         }
@@ -122,8 +113,20 @@ impl Widget for TextInputWidget {
         nodes: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
     ) {
         let text_run = text_input_text_run_node_id(element.id());
+        let run = text_input_text_run_node(&self.edit, element, ctx);
+        if self.edit.editor.is_cursor_visible() {
+            let selection = self.edit.editor.raw_selection();
+            let position = |byte| accesskit::TextPosition {
+                node: text_run,
+                character_index: character_index_for_byte(run.character_lengths(), byte),
+            };
+            node.set_text_selection(accesskit::TextSelection {
+                anchor: position(selection.anchor().index()),
+                focus: position(selection.focus().index()),
+            });
+        }
         node.push_child(text_run);
-        nodes.push((text_run, text_input_text_run_node(&self.edit, element, ctx)));
+        nodes.push((text_run, run));
     }
 
     fn template_contract(&self) -> TemplateContract {
@@ -327,13 +330,19 @@ impl Widget for TextInputWidget {
                     return false;
                 };
                 let Some((anchor, focus)) =
-                    byte_range_from_accesskit_selection(self.edit.text(), input, selection)
+                    byte_range_from_accesskit_selection(&self.edit, input, selection)
                 else {
                     return false;
                 };
-                ctx.with_plain_editor(&mut self.edit.editor, |driver| {
-                    driver.select_byte_range(anchor, focus);
-                });
+                if !ctx.with_plain_editor(&mut self.edit.editor, |driver| {
+                    super::editor::select_directional(
+                        driver,
+                        anchor.min(focus)..anchor.max(focus),
+                        anchor > focus,
+                    )
+                }) {
+                    return false;
+                }
             }
             accesskit::Action::ReplaceSelectedText => {
                 if read_only_from_ctx(ctx) {
@@ -436,34 +445,87 @@ fn text_input_text_run_node(
     node.set_bounds(accesskit_bounds(bounds));
     node.set_font_size(edit.style.font_size);
     node.set_value(String::from(text));
-    node.set_character_lengths(text_character_lengths(text));
-    let word_starts = text_word_starts(text);
-    if !word_starts.is_empty() {
-        node.set_word_starts(word_starts);
+    let mut lengths = Vec::new();
+    let mut words = Vec::new();
+    let mut positions = Vec::new();
+    let mut widths = Vec::new();
+    let mut advance = 0.0;
+    visit_characters(edit, |length, word_start, width| {
+        if word_start && let Ok(index) = u8::try_from(lengths.len()) {
+            words.push(index);
+        }
+        lengths.push(length);
+        if let Some(width) = width {
+            positions.push(advance);
+            widths.push(width);
+            advance += width;
+        }
+    });
+    if !positions.is_empty() && positions.len() == lengths.len() {
+        node.set_character_positions(positions);
+        node.set_character_widths(widths);
+    }
+    node.set_character_lengths(lengths);
+    if !words.is_empty() {
+        node.set_word_starts(words);
     }
     node
 }
 
-fn accesskit_selection_for_byte_range(
-    text: &str,
-    node: accesskit::NodeId,
-    anchor: usize,
-    focus: usize,
-) -> accesskit::TextSelection {
-    accesskit::TextSelection {
-        anchor: accesskit::TextPosition {
-            node,
-            character_index: character_index_for_byte(text, anchor),
-        },
-        focus: accesskit::TextPosition {
-            node,
-            character_index: character_index_for_byte(text, focus),
-        },
+// AccessKit character indices count selectable units. Walk the editor's
+// clusters in document order, even when runs are laid out in visual order.
+fn visit_characters(edit: &TextInputEditState, mut visit: impl FnMut(u8, bool, Option<f32>)) {
+    let text = edit.text();
+    let scalar_length =
+        |ch: char| u8::try_from(ch.len_utf8()).expect("UTF-8 takes at most four bytes");
+    if let Some(layout) = edit.editor.try_layout() {
+        let mut runs = layout
+            .lines()
+            .flat_map(|line| line.runs())
+            .collect::<smallvec::SmallVec<[_; 4]>>();
+        runs.sort_unstable_by_key(|run| run.text_range().start);
+        // One AccessKit run can only describe one line and direction.
+        let positioned =
+            layout.len() == 1 && runs.iter().all(|run| run.is_rtl() == layout.is_rtl());
+        if !runs.is_empty()
+            && runs.iter().map(|run| run.text_range().len()).sum::<usize>() == text.len()
+        {
+            for cluster in runs.iter().flat_map(|run| run.clusters()) {
+                let range = cluster.text_range();
+                let word = cluster.is_word_boundary() && !cluster.is_space_or_nbsp();
+                if let Ok(len) = u8::try_from(range.len()) {
+                    visit(len, word, positioned.then(|| cluster.advance()));
+                } else {
+                    // AccessKit stores byte counts in u8. Never truncate a long sequence.
+                    for (i, ch) in text[range].chars().enumerate() {
+                        visit(scalar_length(ch), word && i == 0, None);
+                    }
+                }
+            }
+            return;
+        }
+    }
+    // No fonts or no prepared layout. Preserve the full accessible value.
+    let mut in_word = false;
+    for ch in text.chars() {
+        let word = !ch.is_whitespace();
+        visit(scalar_length(ch), word && !in_word, None);
+        in_word = word;
     }
 }
 
+fn character_index_for_byte(lengths: &[u8], mut byte: usize) -> usize {
+    for (i, &len) in lengths.iter().enumerate() {
+        let Some(next) = byte.checked_sub(usize::from(len)) else {
+            return i;
+        };
+        byte = next;
+    }
+    lengths.len()
+}
+
 fn byte_range_from_accesskit_selection(
-    text: &str,
+    edit: &TextInputEditState,
     input: ElementId,
     selection: &accesskit::TextSelection,
 ) -> Option<(usize, usize)> {
@@ -471,50 +533,20 @@ fn byte_range_from_accesskit_selection(
     if selection.anchor.node != text_run || selection.focus.node != text_run {
         return None;
     }
-    let anchor = byte_index_for_character_index(text, selection.anchor.character_index)?;
-    let focus = byte_index_for_character_index(text, selection.focus.character_index)?;
-    Some((anchor, focus))
-}
-
-fn character_index_for_byte(text: &str, byte: usize) -> usize {
-    let mut byte = byte.min(text.len());
-    while !text.is_char_boundary(byte) {
-        byte -= 1;
-    }
-    text[..byte].chars().count()
-}
-
-fn byte_index_for_character_index(text: &str, character_index: usize) -> Option<usize> {
-    if character_index == text.chars().count() {
-        return Some(text.len());
-    }
-    text.char_indices()
-        .nth(character_index)
-        .map(|(index, _)| index)
-}
-
-fn text_character_lengths(text: &str) -> Vec<u8> {
-    text.chars()
-        .map(|ch| {
-            u8::try_from(ch.len_utf8()).expect("a Unicode scalar value is at most four UTF-8 bytes")
-        })
-        .collect()
-}
-
-fn text_word_starts(text: &str) -> Vec<u8> {
-    let mut starts = Vec::new();
-    let mut in_word = false;
-    for (index, ch) in text.chars().enumerate() {
-        if ch.is_whitespace() {
-            in_word = false;
-        } else if !in_word {
-            if let Ok(index) = u8::try_from(index) {
-                starts.push(index);
-            }
-            in_word = true;
+    let anchor = selection.anchor.character_index;
+    let focus = selection.focus.character_index;
+    let mut bytes = (0, 0);
+    let mut count = 0;
+    visit_characters(edit, |length, _, _| {
+        if count < anchor {
+            bytes.0 += usize::from(length);
         }
-    }
-    starts
+        if count < focus {
+            bytes.1 += usize::from(length);
+        }
+        count += 1;
+    });
+    (anchor <= count && focus <= count).then_some(bytes)
 }
 
 impl TextInputWidget {
