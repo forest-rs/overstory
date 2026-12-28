@@ -104,12 +104,8 @@ pub(crate) struct UiId(usize);
 impl UiId {
     fn new() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        #[allow(
-            deprecated,
-            reason = "AtomicUsize::try_update is unstable on Rust 1.92"
-        )]
         let id = NEXT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
             .expect("exhausted UI identities");
         Self(id)
     }

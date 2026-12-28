@@ -71,7 +71,7 @@ partially settled.
 
 ## Minimum supported Rust Version (MSRV)
 
-This crate has been verified to compile with **Rust 1.92** and later.
+This crate has been verified to compile with **Rust 1.96** and later.
 
 ## License
 

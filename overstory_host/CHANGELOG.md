@@ -15,7 +15,7 @@ on 2026-XX-XX. You can find its changes [documented below](#001-2026-xx-xx).
 
 ## [0.0.1][] (2026-XX-XX)
 
-This release has an [MSRV][] of 1.92.
+This release has an [MSRV][] of 1.96.
 
 This is the initial release.
 

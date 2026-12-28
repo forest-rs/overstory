@@ -82,7 +82,7 @@ Detailed roadmap tickets live under `.tickets/`; see epic `ove-p3tl`.
 
 ## Minimum Supported Rust Version
 
-This workspace currently targets **Rust 1.92** and later.
+This workspace currently targets **Rust 1.96** and later.
 
 ## License
 

@@ -15,11 +15,9 @@ use crate::resolved_properties::ResolvedPropertySource;
 /// application chrome without changing surrounding layout, controls,
 /// scrolling, or overlays.
 ///
-/// Explicit direction supplies authoritative intent to the text presentation
-/// boundary. Backend support determines whether that intent can also override
-/// content-derived bidi ordering. Overstory's current Parley 0.9 lowerer uses
-/// explicit direction for alignment and semantics while Parley continues to
-/// infer visual bidi levels from the content.
+/// Labels and editors use the resolved direction for both bidirectional
+/// ordering and logical alignment. Only [`Self::Auto`] asks Parley to infer
+/// the paragraph direction from its content.
 ///
 /// Paragraph direction does not isolate arbitrary embedded runs. Mixed-
 /// direction rich content still needs run-level bidi isolation from a rich
