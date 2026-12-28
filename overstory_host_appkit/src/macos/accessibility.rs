@@ -66,5 +66,6 @@ impl ActionHandler for AccessKitActions {
             };
             state.dispatch_accesskit_action(&request);
         });
+        super::text_input::sync_text_input();
     }
 }

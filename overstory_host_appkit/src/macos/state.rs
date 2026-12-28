@@ -33,11 +33,12 @@ use overstory_host::{FrameViewport, HostDispatchResult, UiHost};
 use overstory_presenter_wgpu::{WgpuPresentResult, WgpuPresenter, WgpuPresenterDescriptor};
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::pointer::PointerEvent;
-use ui_events_appkit::AppKitInputResponder;
+use ui_events::text::TextInputEvent;
 
 use super::accessibility::AccessKitState;
 use super::cursor::set_cursor;
-use super::input::install_input_responder;
+use super::input::{InputResponders, install_input_responders};
+use super::text_input::sync_text_input;
 use super::time::AppleTimeMap;
 use super::window::{
     ContentView, SurfaceSize, WindowDelegate, backing_scale_factor, create_metal_sublayer,
@@ -72,12 +73,13 @@ pub(crate) fn install_window_state(state: WindowState) {
     with_window_state_cell(|cell| {
         *cell.borrow_mut() = Some(state);
     });
+    sync_text_input();
 }
 
 pub(crate) fn shutdown_window_state() {
-    with_window_state_cell(|cell| {
-        *cell.borrow_mut() = None;
-    });
+    // Releasing AppKit responders can synchronously query the input client.
+    let state = with_window_state_cell(|cell| cell.borrow_mut().take());
+    drop(state);
 }
 
 pub(crate) fn request_initial_frame_and_retain_window() -> Retained<NSWindow> {
@@ -120,6 +122,7 @@ pub(crate) fn resize_window() {
         state.resize_from_content_view();
         state.request_frame(FrameDemand::CONTINUOUS_INPUT);
     });
+    sync_text_input();
 }
 
 pub(crate) fn handle_display_tick(tick: FrameTick) {
@@ -132,6 +135,7 @@ pub(crate) fn handle_display_tick(tick: FrameTick) {
             eprintln!("overstory_host_appkit: render error: {err}");
         }
     });
+    sync_text_input();
 }
 
 pub(crate) struct WindowState {
@@ -144,15 +148,11 @@ pub(crate) struct WindowState {
         reason = "kept alive so NSWindow delegate callbacks remain installed"
     )]
     window_delegate: Retained<WindowDelegate>,
-    #[allow(
-        dead_code,
-        reason = "kept alive so the AppKit responder chain forwards input"
-    )]
-    input_responder: Retained<AppKitInputResponder>,
+    pub(super) responders: InputResponders,
     metal_layer: Retained<CAMetalLayer>,
-    content_view: Retained<ContentView>,
-    window: Retained<NSWindow>,
-    host: UiHost,
+    pub(super) content_view: Retained<ContentView>,
+    pub(super) window: Retained<NSWindow>,
+    pub(super) host: UiHost,
     time_map: AppleTimeMap,
 }
 
@@ -160,6 +160,14 @@ impl WindowState {
     pub(crate) fn dispatch_keyboard_event(&mut self, event: &KeyboardEvent) -> bool {
         let now = self.current_time().ticks();
         let result = self.host.dispatch_key_at(event, now);
+        self.finish_input_dispatch(result);
+        self.sync_cursor();
+        result.handled
+    }
+
+    pub(super) fn dispatch_text_input(&mut self, events: &[TextInputEvent]) -> bool {
+        let now = self.current_time().ticks();
+        let result = self.host.dispatch_text_input_at(events, now);
         self.finish_input_dispatch(result);
         self.sync_cursor();
         result.handled
@@ -431,7 +439,7 @@ where
 
     let window_delegate = WindowDelegate::new(mtm);
     window.setDelegate(Some(ProtocolObject::from_ref(&*window_delegate)));
-    let input_responder = install_input_responder(mtm, &window, &content_view);
+    let responders = install_input_responders(mtm, &window, &content_view);
     let accesskit = AccessKitState::new(&content_view);
 
     let presenter = WgpuPresenter::new(
@@ -454,7 +462,7 @@ where
         display_link,
         display_link_started: false,
         window_delegate,
-        input_responder,
+        responders,
         metal_layer,
         content_view,
         window,

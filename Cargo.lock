@@ -2739,6 +2739,7 @@ version = "0.0.1"
 dependencies = [
  "accesskit",
  "accesskit_macos",
+ "dpi",
  "frameclock",
  "frameclock_apple",
  "objc2 0.6.4",
@@ -2752,6 +2753,7 @@ dependencies = [
  "overstory_presenter_wgpu",
  "ui-events",
  "ui-events-appkit",
+ "ui-text-input",
  "web-time",
  "wgpu",
 ]
