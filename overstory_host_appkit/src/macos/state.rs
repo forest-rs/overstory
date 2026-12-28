@@ -181,6 +181,17 @@ impl WindowState {
         result.handled
     }
 
+    pub(super) fn dispatch_edit_command(
+        &mut self,
+        command: ui_events::edit::EditCommandEvent,
+    ) -> bool {
+        let now = self.current_time().ticks();
+        let result = self.host.ui_mut_at(now).dispatch_edit_command(command);
+        self.finish_input_dispatch(result.into());
+        self.sync_cursor();
+        result.handled
+    }
+
     pub(super) fn dispatch_text_input(&mut self, events: &[TextInputEvent]) -> bool {
         let now = self.current_time().ticks();
         let result = self.host.dispatch_text_input_at(events, now);

@@ -12,7 +12,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use overstory::{ElementId, TextInputDocumentSnapshot};
 use ui_events::edit::EditCommandEvent;
 use ui_events::keyboard::KeyboardEvent;
-use ui_events::text::{TextInputAction, TextInputEvent, TextRangeEncoding, TextTargetRange};
+use ui_events::text::{TextInputEvent, TextRangeEncoding, TextTargetRange};
 use ui_events_appkit::{AppKitTextInputResponderHost, EventDisposition};
 use ui_text_input::{
     CompositionSnapshot, TextGeometryProvider, TextHitTestProvider, TextInputHost, TextInputRect,
@@ -143,25 +143,12 @@ impl AppKitTextInputResponderHost for TextHost {
     }
 
     fn handle_edit_command_event(&self, command: EditCommandEvent) -> EventDisposition {
-        let event = match command {
-            EditCommandEvent::CancelOperation
-                if self.query(|doc| doc.composing_range).is_some() =>
-            {
-                TextInputEvent::CompositionEnd
-            }
-            EditCommandEvent::DeleteBackward
-            | EditCommandEvent::DeleteBackwardByDecomposingPreviousCharacter => {
-                TextInputEvent::DeleteBackward
-            }
-            EditCommandEvent::DeleteForward => TextInputEvent::DeleteForward,
-            EditCommandEvent::InsertNewline
-            | EditCommandEvent::InsertLineBreak
-            | EditCommandEvent::InsertParagraphSeparator => {
-                TextInputEvent::action(TextInputAction::Newline)
-            }
-            _ => return EventDisposition::Unhandled,
+        let Some(editor) = self.editor.get() else {
+            return EventDisposition::Unhandled;
         };
-        self.edit(&[event])
+        dispatch_input(|state| {
+            state.host.ui().focused() == Some(editor) && state.dispatch_edit_command(command)
+        })
     }
 
     fn text_input_rect_to_screen_rect(&self, rect: TextInputRect) -> NSRect {
