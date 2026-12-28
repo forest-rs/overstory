@@ -16,7 +16,7 @@ use overstory_host::{FrameViewport, HostDispatchResult, UiHost};
 use overstory_presenter_wgpu::{WgpuPresentResult, WgpuPresenter, WgpuPresenterDescriptor};
 use ui_events_winit::{WindowEventReducer, WindowEventTranslation};
 use web_time::Instant;
-use winit::dpi::PhysicalSize;
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalSize};
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::Window;
@@ -109,6 +109,7 @@ impl WindowState {
                 self.finish_dispatch(result);
                 self.sync_accessibility();
                 self.sync_cursor();
+                self.sync_text_input();
             }
             AccessKitWindowEvent::AccessibilityDeactivated => {}
         }
@@ -164,10 +165,12 @@ impl WindowState {
                 let result = self.host.dispatch_key_at(&key, now);
                 self.finish_dispatch(result);
             }
-            WindowEventTranslation::Text(_) => {
-                // Overstory does not yet expose a host-level text input dispatch path.
+            WindowEventTranslation::Text(text_events) => {
+                let result = self.host.dispatch_text_input_at(&text_events, now);
+                self.finish_dispatch(result);
             }
         }
+        self.sync_text_input();
     }
 
     fn finish_dispatch(&mut self, result: HostDispatchResult) {
@@ -178,6 +181,7 @@ impl WindowState {
 
     fn resize(&mut self, size: PhysicalSize<u32>) {
         self.presenter.resize(size.width, size.height);
+        self.sync_text_input();
     }
 
     fn size(&self) -> (u32, u32) {
@@ -188,6 +192,19 @@ impl WindowState {
         if let Some(next) = self.host.cursor_update() {
             self.window.set_cursor(next);
         }
+    }
+
+    fn sync_text_input(&mut self) {
+        let Some(status) = self.host.text_input_status_update() else {
+            return;
+        };
+        if let Some(area) = status.cursor_area {
+            self.window.set_ime_cursor_area(
+                LogicalPosition::new(area.x0, area.y0),
+                LogicalSize::new(area.width(), area.height()),
+            );
+        }
+        self.window.set_ime_allowed(status.active);
     }
 
     fn sync_accessibility(&mut self) {
@@ -238,6 +255,7 @@ impl WindowState {
             }
         };
         self.sync_accessibility();
+        self.sync_text_input();
         let WgpuPresentResult::Presented(timings) = present else {
             self.host.discard_prepared_frame();
             return Ok(());
@@ -289,10 +307,7 @@ where
     let window_attributes = Window::default_attributes()
         .with_title(options.title())
         .with_visible(false)
-        .with_inner_size(winit::dpi::LogicalSize::new(
-            f64::from(width),
-            f64::from(height),
-        ));
+        .with_inner_size(LogicalSize::new(f64::from(width), f64::from(height)));
     let window = Arc::new(event_loop.create_window(window_attributes)?);
     let accesskit = AccessKitAdapter::with_event_loop_proxy(event_loop, &window, accesskit_proxy);
 
@@ -313,6 +328,7 @@ where
         },
     )?;
     let host = UiHost::new(build_ui());
+    window.set_ime_allowed(false);
     window.set_visible(true);
 
     Ok(WindowState {
@@ -327,6 +343,39 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_ime_commit_replaces_preedit_once() {
+        use overstory::{TextInput, controls::text_input::text_input_text};
+        use winit::event::Ime;
+
+        let mut ui = Ui::new();
+        let input = ui.append(ui.root(), TextInput::new());
+        ui.set_focus(Some(input));
+        let mut host = UiHost::new(ui);
+        let mut reducer = WindowEventReducer::default();
+
+        let preedit = WindowEvent::Ime(Ime::Preedit("ni".into(), Some((2, 2))));
+        let Some(WindowEventTranslation::Text(events)) = reducer.reduce(1.0, &preedit, 1) else {
+            panic!("expected preedit");
+        };
+        assert!(host.dispatch_text_input_at(&events, 1).handled);
+        assert_eq!(text_input_text(host.ui(), input).as_deref(), Some(""));
+        assert_eq!(host.text_input_document_snapshot().unwrap().text, "ni");
+
+        let commit = WindowEvent::Ime(Ime::Commit("你".into()));
+        let Some(WindowEventTranslation::Text(events)) = reducer.reduce(1.0, &commit, 2) else {
+            panic!("expected commit");
+        };
+        let result = host.dispatch_text_input_at(&events, 2);
+        assert!(result.handled && result.needs_redraw);
+        assert_eq!(result.frame_demand, FrameDemand::INPUT);
+        assert_eq!(text_input_text(host.ui(), input).as_deref(), Some("你"));
+        assert_eq!(
+            host.text_input_document_snapshot().unwrap().composing_range,
+            None
+        );
+    }
 
     #[test]
     fn refresh_interval_from_millihertz_rounds_to_nanosecond_ticks() {

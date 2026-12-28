@@ -13,11 +13,12 @@ use frameclock::{
 };
 use imaging::record::Scene;
 use overstory::{
-    CursorIcon, TimerInstant, Ui,
+    CursorIcon, TextInputDocumentSnapshot, TextInputStatus, TimerInstant, Ui,
     diagnostics::{UiFrameTimings, UiRendererTimings},
 };
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::pointer::PointerEvent;
+use ui_events::text::TextInputEvent;
 use web_time::Instant;
 
 use crate::{FrameDiagnostics, FrameTimings, FrameViewport, HostDispatchResult};
@@ -77,6 +78,7 @@ pub struct UiHost {
     active_frame: Option<ActiveFrame>,
     last_frame_timing: Option<FrameTimingSummary>,
     cursor_icon: CursorIcon,
+    text_input_status: TextInputStatus,
     last_frame_diagnostics: FrameDiagnostics,
 }
 
@@ -121,6 +123,7 @@ impl UiHost {
             active_frame: None,
             last_frame_timing: None,
             cursor_icon: CursorIcon::Default,
+            text_input_status: TextInputStatus::INACTIVE,
             last_frame_diagnostics: FrameDiagnostics::default(),
         }
     }
@@ -325,6 +328,28 @@ impl UiHost {
         result
     }
 
+    /// Dispatches the edits translated from one native event at host time `now`.
+    ///
+    /// A commit can end a composition and insert text together. Apply the
+    /// edits in order and combine their frame demand before returning to the
+    /// platform. If an edit moves focus, do not send the rest to another editor.
+    pub fn dispatch_text_input_at(
+        &mut self,
+        events: &[TextInputEvent],
+        now: TimerInstant,
+    ) -> HostDispatchResult {
+        self.advance_ui_time(now);
+        let mut result = HostDispatchResult::default();
+        for event in events {
+            result.include(self.ui.dispatch_text_input_event(event).into());
+            if result.focus_changed {
+                break;
+            }
+        }
+        self.include_active_presentation_motion(&mut result);
+        result
+    }
+
     /// Returns a cursor icon when the UI's current cursor intent differs from
     /// the last value observed through this host.
     pub fn cursor_update(&mut self) -> Option<CursorIcon> {
@@ -334,6 +359,26 @@ impl UiHost {
         }
         self.cursor_icon = next;
         Some(next)
+    }
+
+    /// Returns text input state when the hosted UI's native IME intent changed.
+    ///
+    /// Platform hosts should call this after event dispatch and frame
+    /// preparation. Focus and edit operations can start or stop native text
+    /// input, while layout can move the caret rectangle.
+    pub fn text_input_status_update(&mut self) -> Option<TextInputStatus> {
+        let next = self.ui.text_input_status();
+        if self.text_input_status == next {
+            return None;
+        }
+        self.text_input_status = next;
+        Some(next)
+    }
+
+    /// Returns a snapshot of the focused editable text input, if one is active.
+    #[must_use]
+    pub fn text_input_document_snapshot(&self) -> Option<TextInputDocumentSnapshot<'_>> {
+        self.ui.text_input_document_snapshot()
     }
 
     /// Builds a full AccessKit tree update for the hosted UI.
@@ -657,7 +702,8 @@ mod tests {
         PresentationTarget, PresentationValue,
     };
     use overstory::{
-        Button, ChoiceOption, ElementId, Layout, SegmentedControl, ToggleSwitch,
+        Button, ChoiceOption, ElementId, Layout, SegmentedControl, TextInput, TextInputStatus,
+        ToggleSwitch,
         controls::segmented::{segmented_item, selected_segmented_index},
     };
     use ui_events::keyboard::{Code, Key, NamedKey};
@@ -704,6 +750,54 @@ mod tests {
         host.ui_mut_at(2_000_000_000);
         let _ = host.prepare_frame(test_viewport());
         assert_eq!(host.pending_frame_demand(), FrameDemand::NONE);
+    }
+
+    #[test]
+    fn translated_edits_use_the_input_clock_and_request_one_frame() {
+        let mut ui = Ui::new();
+        let input = ui.append(ui.root(), TextInput::new());
+        ui.set_focus(Some(input));
+        let mut host = UiHost::new(ui);
+        let result = host.dispatch_text_input_at(
+            &[
+                TextInputEvent::composition("ni"),
+                TextInputEvent::CompositionEnd,
+                TextInputEvent::insert("你"),
+            ],
+            123_456,
+        );
+        assert_eq!(host.ui().now(), 123_456);
+        assert!(result.handled && result.needs_redraw);
+        assert_eq!(result.frame_demand, FrameDemand::INPUT);
+        let snapshot = host.text_input_document_snapshot().unwrap();
+        assert_eq!(snapshot.text, "你");
+        assert_eq!(snapshot.composing_range, None);
+    }
+
+    #[test]
+    fn text_input_status_update_reports_focus_lifecycle() {
+        let mut ui = Ui::new();
+        let root = ui.root();
+        ui.set_layout(root, Layout::column(0.0).logical_size(120.0, 40.0));
+        let input = ui.append(root, TextInput::new().text("edit"));
+        ui.compute_layout(Size::new(120.0, 40.0));
+
+        let mut host = UiHost::new(ui);
+        assert_eq!(host.text_input_status_update(), None);
+
+        host.ui_mut().set_focus(Some(input));
+
+        let start = host.text_input_status_update().unwrap();
+        assert!(start.is_active());
+        assert!(start.cursor_area.is_some());
+        assert_eq!(host.text_input_status_update(), None);
+
+        host.ui_mut().set_focus(None);
+
+        assert_eq!(
+            host.text_input_status_update(),
+            Some(TextInputStatus::INACTIVE)
+        );
     }
 
     #[test]
