@@ -25,6 +25,7 @@ mod focus;
 mod keyboard;
 mod pointer;
 mod registration;
+mod text_input;
 
 pub(in crate::ui) use pointer::PointerRouteData;
 pub use registration::RoutedEvents;

@@ -74,11 +74,11 @@ fn replace_text_input_text(
         let Some(widget) = widget.downcast_mut::<TextInputWidget>() else {
             return;
         };
-        if widget.edit.text() == text {
+        if widget.edit.committed_text() == text {
             return;
         }
         widget.replace_text(ui, input, text, source);
-        widget.edit_session_start = String::from(widget.edit.text());
+        widget.edit_session_start = widget.edit.committed_text();
         widget.refresh_parts(ui, input);
         changed = true;
     });

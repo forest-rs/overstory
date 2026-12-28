@@ -71,6 +71,8 @@ pub enum TextInputSubmitAction {
 pub enum TextInputTextChangeSource {
     /// Text changed through keyboard editing.
     Keyboard,
+    /// Text changed through a platform text input or IME event.
+    TextInput,
     /// Text changed through an accessibility action.
     Accessibility,
     /// Text changed through [`crate::controls::text_input::set_text_input_text`].

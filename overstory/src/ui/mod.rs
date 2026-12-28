@@ -79,6 +79,7 @@ mod semantic_callbacks;
 mod state;
 mod style;
 mod style_vocabulary;
+mod text_input_status;
 mod timeline;
 mod timers;
 mod tooltips;
@@ -87,6 +88,7 @@ mod tree;
 mod visual;
 
 pub use events::RoutedEvents;
+pub use text_input_status::{TextInputDocumentSnapshot, TextInputStatus};
 pub use tree::ChildUi;
 
 use transition_planner::{MotionPolicy, PresentationTransitionPlan};

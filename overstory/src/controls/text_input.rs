@@ -39,3 +39,4 @@ pub use ids::{
 };
 
 pub(crate) use template::default_text_input_template;
+pub(crate) use widget::TextInputWidget;
