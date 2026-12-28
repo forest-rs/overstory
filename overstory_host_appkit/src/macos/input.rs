@@ -15,21 +15,22 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSEvent, NSWindow};
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::pointer::PointerEvent;
-use ui_events_appkit::{AppKitInputResponder, AppKitInputResponderHost};
+use ui_events_appkit::{AppKitInputResponder, AppKitInputResponderHost, EventDisposition};
 
-use super::state::with_window_state_cell;
+use super::state::{WindowState, with_window_state_cell};
 use super::time::AppleTimeMap;
 use super::window::ContentView;
 
 pub(crate) struct InputHost;
 
 impl AppKitInputResponderHost for InputHost {
-    fn handle_keyboard_event(&self, event: KeyboardEvent) {
-        dispatch_keyboard_event(&event);
+    fn handle_keyboard_event(&self, event: KeyboardEvent) -> EventDisposition {
+        dispatch_input(|state| state.dispatch_keyboard_event(&event))
     }
 
-    fn handle_pointer_event(&self, event: PointerEvent) {
-        normalize_and_dispatch_appkit_pointer_event(event);
+    fn handle_pointer_event(&self, event: PointerEvent) -> EventDisposition {
+        let event = normalize_appkit_pointer_event_time(event);
+        dispatch_input(|state| state.dispatch_pointer_event(&event))
     }
 
     fn pointer_position(&self, event: &NSEvent) -> (f64, f64) {
@@ -61,29 +62,14 @@ pub(crate) fn install_input_responder(
     input_responder
 }
 
-fn dispatch_keyboard_event(event: &KeyboardEvent) {
+fn dispatch_input(dispatch: impl FnOnce(&mut WindowState) -> bool) -> EventDisposition {
     with_window_state_cell(|cell| {
-        let mut state = cell.borrow_mut();
-        let Some(state) = state.as_mut() else {
-            return;
-        };
-        state.dispatch_keyboard_event(event);
-    });
-}
-
-fn dispatch_pointer_event(event: &PointerEvent) {
-    with_window_state_cell(|cell| {
-        let mut state = cell.borrow_mut();
-        let Some(state) = state.as_mut() else {
-            return;
-        };
-        state.dispatch_pointer_event(event);
-    });
-}
-
-fn normalize_and_dispatch_appkit_pointer_event(event: PointerEvent) {
-    let event = normalize_appkit_pointer_event_time(event);
-    dispatch_pointer_event(&event);
+        if cell.borrow_mut().as_mut().is_some_and(dispatch) {
+            EventDisposition::Handled
+        } else {
+            EventDisposition::Unhandled
+        }
+    })
 }
 
 fn current_scale_factor() -> f64 {
@@ -124,4 +110,17 @@ fn normalize_appkit_pointer_event_time(mut event: PointerEvent) -> PointerEvent 
 
 fn current_time_map() -> Option<AppleTimeMap> {
     with_window_state_cell(|cell| cell.borrow().as_ref().map(|state| state.time_map()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_host_leaves_input_for_the_next_responder() {
+        assert_eq!(
+            dispatch_input(|_| panic!("no host installed")),
+            EventDisposition::Unhandled
+        );
+    }
 }

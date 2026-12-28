@@ -157,18 +157,20 @@ pub(crate) struct WindowState {
 }
 
 impl WindowState {
-    pub(crate) fn dispatch_keyboard_event(&mut self, event: &KeyboardEvent) {
+    pub(crate) fn dispatch_keyboard_event(&mut self, event: &KeyboardEvent) -> bool {
         let now = self.current_time().ticks();
         let result = self.host.dispatch_key_at(event, now);
         self.finish_input_dispatch(result);
         self.sync_cursor();
+        result.handled
     }
 
-    pub(crate) fn dispatch_pointer_event(&mut self, event: &PointerEvent) {
+    pub(crate) fn dispatch_pointer_event(&mut self, event: &PointerEvent) -> bool {
         let now = self.current_time().ticks();
         let result = self.host.dispatch_pointer_event_at(event, now);
         self.finish_input_dispatch(result);
         self.sync_cursor();
+        result.handled
     }
 
     pub(crate) fn pointer_position(&self, event: &NSEvent) -> (f64, f64) {
