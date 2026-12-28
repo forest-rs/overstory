@@ -1520,3 +1520,67 @@ fn unchanged_arrangement_skips_bounds_writes_but_resize_reaches_descendants() {
         Rect::new(0.0, 0.0, 300.0, 120.0)
     );
 }
+
+#[test]
+fn arrangement_updates_unmarked_siblings_and_same_size_hidden_subtrees() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::row(0.0).logical_size(200.0, 60.0));
+    let first = ui.insert_child(root);
+    let parent = ui.insert_child(root);
+    let leaf = ui.insert_child(parent);
+    for id in [first, parent, leaf] {
+        ui.set_layout(id, Layout::new().logical_size(40.0, 40.0));
+    }
+    let viewport = Size::new(200.0, 60.0);
+    ui.compute_layout(viewport);
+    let point = Point::new(50.0, 10.0);
+    assert_eq!(ui.hit_test(point), Some(leaf));
+    ui.set_layout(first, Layout::new().logical_size(80.0, 40.0));
+    ui.compute_layout(viewport);
+    assert_eq!(ui.hit_test(point), Some(first));
+    let moved = Point::new(90.0, 10.0);
+    assert_eq!(ui.hit_test(moved), Some(leaf));
+    let layer = ui.composition.layer_for(leaf).unwrap();
+    ui.set_visibility(parent, crate::Visibility::Hidden);
+    ui.compute_layout(viewport);
+    assert_ne!(ui.hit_test(moved), Some(leaf));
+    assert!(ui.composition_layers().effective_hidden(layer));
+    ui.set_visibility(parent, crate::Visibility::Visible);
+    ui.compute_layout(viewport);
+    assert_eq!(ui.hit_test(moved), Some(leaf));
+    assert!(!ui.composition_layers().effective_hidden(layer));
+}
+
+#[test]
+fn arrangement_rechecks_picking_only_in_the_dirty_branch_when_bounds_match() {
+    use alloc::rc::Rc;
+    use core::cell::Cell;
+
+    #[derive(Debug)]
+    struct PickProbe(Rc<Cell<bool>>);
+
+    impl Widget for PickProbe {
+        fn is_hit_test_visible(&self, _element: &Element) -> bool {
+            self.0.set(true);
+            true
+        }
+    }
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let checked = Rc::new(Cell::new(false));
+    let leaf = ui.append_widget(root, Box::new(PickProbe(Rc::clone(&checked))));
+    let sibling = ui.insert_child(root);
+    let viewport = Size::new(100.0, 100.0);
+    ui.compute_layout(viewport);
+    assert!(checked.replace(false));
+
+    ui.mark_channels(sibling, ARRANGE.into());
+    ui.compute_layout(viewport);
+    assert!(!checked.get());
+
+    ui.mark_channels(leaf, ARRANGE.into());
+    ui.compute_layout(viewport);
+    assert!(checked.get());
+}

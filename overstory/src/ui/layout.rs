@@ -500,20 +500,23 @@ impl Ui {
     }
 
     fn write_arranged_bounds(&mut self) {
-        let dirty: Vec<ElementId> = self.invalidation.drain_sorted(ARRANGE).collect();
+        let mut dirty: Vec<ElementId> = self.invalidation.drain_sorted(ARRANGE).collect();
         if dirty.is_empty() {
             return;
         }
-        // Walk the tree and write absolute logical bounds for every element.
-        // Physical pixels remain a host/backend projection so layout, hit
-        // testing, composition, and accessibility share one coordinate space.
-        //
-        // This currently rewrites from the root even for an arrange-only
-        // subtree change. That keeps scrollbars, scrolled content, overlays,
-        // hit testing, and composition in sync without re-entering Taffy; once
-        // the pipeline has subtree arrangement roots, this is the obvious
-        // place to narrow the walk.
-        self.write_bounds_recursive(self.root(), Point::ZERO, Vec2::ZERO, true, true);
+        // Invalidation drains in dependency order, not element order.
+        dirty.sort_unstable();
+        // A dirty branch needs all derived state, even if layout gives it
+        // the same rectangle (visibility, picking, scrolling, motion). Still
+        // inspect every sibling: flex and grid can move unmarked nodes.
+        self.write_bounds_recursive(
+            self.root(),
+            Point::ZERO,
+            Vec2::ZERO,
+            true,
+            true,
+            Some(&dirty),
+        );
     }
 
     pub(in crate::ui) fn arrange_overlay_at(&mut self, id: ElementId, origin: Point) {
@@ -544,6 +547,7 @@ impl Ui {
             translation,
             parent_visible,
             parent_hit_test_visible,
+            None,
         );
     }
 
@@ -554,6 +558,8 @@ impl Ui {
         parent_child_offset: Vec2,
         parent_visible: bool,
         parent_hit_test_visible: bool,
+        // None forces a refresh of this entire subtree.
+        dirty: Option<&[ElementId]>,
     ) {
         let Some(taffy_node) = self.layout.node_for(id) else {
             return;
@@ -576,12 +582,20 @@ impl Ui {
         let bounds_prop = self.properties.bounds;
         // Compare the arranged slot itself. A matching cascade or animation
         // value must not prevent layout from establishing the local target.
-        if self.get(id).and_then(|element| {
+        let bounds_changed = self.get(id).and_then(|element| {
             element
                 .property_store()
                 .get_local_at_source(bounds_prop, LocalValueSource::Local)
-        }) != Some(&rect)
+        }) != Some(&rect);
+        let dirty = dirty.filter(|ids| !bounds_changed && ids.binary_search(&id).is_err());
+        if dirty.is_some()
+            && self
+                .get(id)
+                .is_some_and(|element| element.children().is_empty())
         {
+            return;
+        }
+        if bounds_changed {
             self.set_local(id, bounds_prop, rect);
             self.frame_stats.bounds_written += 1;
         }
@@ -669,6 +683,7 @@ impl Ui {
                 child_offset,
                 visible,
                 subtree_hit_test_visible,
+                dirty,
             );
         }
     }
