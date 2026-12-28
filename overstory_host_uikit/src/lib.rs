@@ -12,9 +12,6 @@
 
 extern crate alloc;
 
-#[cfg(any(target_os = "ios", target_os = "tvos", test))]
-mod batch;
-
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod uikit;
 

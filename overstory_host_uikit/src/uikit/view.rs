@@ -23,7 +23,6 @@ use ui_events_uikit::{UIKitInputResponder, pointer_scroll_from_uipan};
 
 use super::input::{current_host_time_ns, dispatch_pointer_event};
 use super::state::{resize_view, start_display_link};
-use crate::batch::unhandled;
 
 pub(crate) struct ContentViewIvars {
     input_responder: Retained<UIKitInputResponder>,
@@ -54,6 +53,8 @@ define_class! {
                 let _ = self.becomeFirstResponder();
                 resize_view();
                 start_display_link();
+            } else {
+                self.ivars().input_responder.clear_pointer_state();
             }
         }
 
@@ -67,11 +68,7 @@ define_class! {
 
         #[unsafe(method(touchesBegan:withEvent:))]
         fn touches_began(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
-            let remaining = unhandled(touches.iter(), |touch| {
-                self.ivars().input_responder.handle_touch(touch, event).is_handled()
-            });
-            if !remaining.is_empty() {
-                let remaining = NSSet::from_retained_slice(&remaining);
+            if let Some(remaining) = self.ivars().input_responder.handle_touch_set(touches, event) {
                 // SAFETY: call the overridden UIView method with the original event.
                 unsafe { msg_send![super(self), touchesBegan: &*remaining, withEvent: event] }
             }
@@ -79,11 +76,7 @@ define_class! {
 
         #[unsafe(method(touchesMoved:withEvent:))]
         fn touches_moved(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
-            let remaining = unhandled(touches.iter(), |touch| {
-                self.ivars().input_responder.handle_touch(touch, event).is_handled()
-            });
-            if !remaining.is_empty() {
-                let remaining = NSSet::from_retained_slice(&remaining);
+            if let Some(remaining) = self.ivars().input_responder.handle_touch_set(touches, event) {
                 // SAFETY: call the overridden UIView method with the original event.
                 unsafe { msg_send![super(self), touchesMoved: &*remaining, withEvent: event] }
             }
@@ -91,11 +84,7 @@ define_class! {
 
         #[unsafe(method(touchesEnded:withEvent:))]
         fn touches_ended(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
-            let remaining = unhandled(touches.iter(), |touch| {
-                self.ivars().input_responder.handle_touch(touch, event).is_handled()
-            });
-            if !remaining.is_empty() {
-                let remaining = NSSet::from_retained_slice(&remaining);
+            if let Some(remaining) = self.ivars().input_responder.handle_touch_set(touches, event) {
                 // SAFETY: call the overridden UIView method with the original event.
                 unsafe { msg_send![super(self), touchesEnded: &*remaining, withEvent: event] }
             }
@@ -103,11 +92,7 @@ define_class! {
 
         #[unsafe(method(touchesCancelled:withEvent:))]
         fn touches_cancelled(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
-            let remaining = unhandled(touches.iter(), |touch| {
-                self.ivars().input_responder.handle_touch(touch, event).is_handled()
-            });
-            if !remaining.is_empty() {
-                let remaining = NSSet::from_retained_slice(&remaining);
+            if let Some(remaining) = self.ivars().input_responder.handle_touch_set(touches, event) {
                 // SAFETY: call the overridden UIView method with the original event.
                 unsafe { msg_send![super(self), touchesCancelled: &*remaining, withEvent: event] }
             }
@@ -120,11 +105,7 @@ define_class! {
 
         #[unsafe(method(pressesBegan:withEvent:))]
         fn presses_began(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
-            let remaining = unhandled(presses.iter(), |press| {
-                self.ivars().input_responder.handle_press(press, MainThreadMarker::from(self)).is_handled()
-            });
-            if !remaining.is_empty() {
-                let remaining = NSSet::from_retained_slice(&remaining);
+            if let Some(remaining) = self.ivars().input_responder.handle_press_set(presses) {
                 // SAFETY: call the overridden UIView method with the original event.
                 unsafe { msg_send![super(self), pressesBegan: &*remaining, withEvent: event] }
             }
@@ -132,11 +113,7 @@ define_class! {
 
         #[unsafe(method(pressesChanged:withEvent:))]
         fn presses_changed(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
-            let remaining = unhandled(presses.iter(), |press| {
-                self.ivars().input_responder.handle_press(press, MainThreadMarker::from(self)).is_handled()
-            });
-            if !remaining.is_empty() {
-                let remaining = NSSet::from_retained_slice(&remaining);
+            if let Some(remaining) = self.ivars().input_responder.handle_press_set(presses) {
                 // SAFETY: call the overridden UIView method with the original event.
                 unsafe { msg_send![super(self), pressesChanged: &*remaining, withEvent: event] }
             }
@@ -144,11 +121,7 @@ define_class! {
 
         #[unsafe(method(pressesEnded:withEvent:))]
         fn presses_ended(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
-            let remaining = unhandled(presses.iter(), |press| {
-                self.ivars().input_responder.handle_press(press, MainThreadMarker::from(self)).is_handled()
-            });
-            if !remaining.is_empty() {
-                let remaining = NSSet::from_retained_slice(&remaining);
+            if let Some(remaining) = self.ivars().input_responder.handle_press_set(presses) {
                 // SAFETY: call the overridden UIView method with the original event.
                 unsafe { msg_send![super(self), pressesEnded: &*remaining, withEvent: event] }
             }
@@ -156,11 +129,7 @@ define_class! {
 
         #[unsafe(method(pressesCancelled:withEvent:))]
         fn presses_cancelled(&self, presses: &NSSet<UIPress>, event: Option<&UIPressesEvent>) {
-            let remaining = unhandled(presses.iter(), |press| {
-                self.ivars().input_responder.handle_press(press, MainThreadMarker::from(self)).is_handled()
-            });
-            if !remaining.is_empty() {
-                let remaining = NSSet::from_retained_slice(&remaining);
+            if let Some(remaining) = self.ivars().input_responder.handle_press_set(presses) {
                 // SAFETY: call the overridden UIView method with the original event.
                 unsafe { msg_send![super(self), pressesCancelled: &*remaining, withEvent: event] }
             }
