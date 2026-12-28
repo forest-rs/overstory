@@ -41,6 +41,7 @@ pub(super) struct TextInputEditState {
     // Parley stores preedit in the raw buffer. Keep only the displaced text
     // so cancelling can restore it and a following commit can replace it.
     displaced: String,
+    original_selection: (usize, usize),
     style: TextStyle,
     layout: TextLayout,
     width: f32,
@@ -54,6 +55,7 @@ impl TextInputEditState {
         Self {
             editor,
             displaced: String::new(),
+            original_selection: (0, 0),
             style,
             layout: TextLayout::default(),
             width: 0.0,
@@ -105,7 +107,7 @@ impl TextInputEditState {
     pub(super) fn clear_composition(&mut self, ui: &Ui) {
         if self.editor.is_composing() {
             ui.with_plain_editor(&mut self.editor, |driver| {
-                cancel_preedit(driver, &mut self.displaced);
+                cancel_preedit(driver, &mut self.displaced, self.original_selection);
             });
         }
     }
@@ -250,6 +252,7 @@ impl TextInputEditState {
             return TextInputEditOutcome::ignored();
         }
         let displaced = &mut self.displaced;
+        let original_selection = &mut self.original_selection;
         ui.with_plain_editor(&mut self.editor, |driver| match event {
             TextInputEvent::Insert(insert) => {
                 if !editable_text(&insert.text) {
@@ -285,15 +288,22 @@ impl TextInputEditState {
                 TextInputEditOutcome::changed()
             }
             TextInputEvent::DeleteSurrounding(delete) => {
-                match delete_surrounding(driver, *delete) {
+                match delete_surrounding(driver, *delete, original_selection, displaced.len()) {
                     DeleteSurroundingOutcome::Changed => TextInputEditOutcome::changed(),
                     DeleteSurroundingOutcome::Handled => TextInputEditOutcome::handled(),
                     DeleteSurroundingOutcome::Ignored => TextInputEditOutcome::ignored(),
                 }
             }
-            TextInputEvent::SetSelection(range) => {
-                if let Some(range) = range.to_range_in(driver.editor.raw_text())
-                    && select_exact(driver, range)
+            TextInputEvent::SetSelection(target) => {
+                // Only selection endpoints are directional. Replacement and
+                // composition ranges must still be valid ordered slices.
+                let mut ordered = *target;
+                let reversed = ordered.range.start > ordered.range.end;
+                if reversed {
+                    core::mem::swap(&mut ordered.range.start, &mut ordered.range.end);
+                }
+                if let Some(range) = ordered.to_range_in(driver.editor.raw_text())
+                    && select_directional(driver, range, reversed)
                 {
                     TextInputEditOutcome::handled()
                 } else {
@@ -311,6 +321,7 @@ impl TextInputEditState {
                         TextInputEditOutcome::ignored()
                     };
                 }
+                *original_selection = selection_ends(driver);
                 displaced.clear();
                 displaced.push_str(&driver.editor.raw_text()[range.clone()]);
                 driver.set_compose_byte_range(range.start, range.end);
@@ -329,6 +340,7 @@ impl TextInputEditState {
                     }
                     None => None,
                 };
+                let previous = selection_ends(driver);
                 if let Some(range) = state.replacement_range {
                     let Some(range) = range.to_range_in(driver.editor.raw_text()) else {
                         return TextInputEditOutcome::ignored();
@@ -342,9 +354,10 @@ impl TextInputEditState {
                     }
                 }
                 if state.text.is_empty() {
-                    cancel_preedit(driver, displaced);
+                    cancel_preedit(driver, displaced, *original_selection);
                 } else {
                     if !driver.editor.is_composing() {
+                        *original_selection = previous;
                         let range = driver.editor.raw_selection().text_range();
                         displaced.clear();
                         displaced.push_str(&driver.editor.raw_text()[range]);
@@ -354,7 +367,7 @@ impl TextInputEditState {
                 TextInputEditOutcome::handled()
             }
             TextInputEvent::CompositionEnd => {
-                cancel_preedit(driver, displaced);
+                cancel_preedit(driver, displaced, *original_selection);
                 TextInputEditOutcome::handled()
             }
             TextInputEvent::Action(_) => TextInputEditOutcome::ignored(),
@@ -460,8 +473,25 @@ fn text_input_text_width(ui: &Ui, input: ElementId) -> f64 {
 // can snap to another cluster or the end when there are no fonts. Never let
 // that redirect an explicit native replacement to unrelated text.
 fn select_exact(driver: &mut PlainEditorDriver<'_, Brush>, range: core::ops::Range<usize>) -> bool {
+    select_directional(driver, range, false)
+}
+
+fn selection_ends(driver: &PlainEditorDriver<'_, Brush>) -> (usize, usize) {
+    let selection = driver.editor.raw_selection();
+    (selection.anchor().index(), selection.focus().index())
+}
+
+fn select_directional(
+    driver: &mut PlainEditorDriver<'_, Brush>,
+    range: core::ops::Range<usize>,
+    reversed: bool,
+) -> bool {
     let previous = *driver.editor.raw_selection();
-    driver.select_byte_range(range.start, range.end);
+    if reversed {
+        driver.select_byte_range(range.end, range.start);
+    } else {
+        driver.select_byte_range(range.start, range.end);
+    }
     if driver.editor.raw_selection().text_range() == range {
         return true;
     }
@@ -473,7 +503,11 @@ fn editable_text(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|ch| !ch.is_control() || ch == ' ')
 }
 
-fn cancel_preedit(driver: &mut PlainEditorDriver<'_, Brush>, displaced: &mut String) {
+fn cancel_preedit(
+    driver: &mut PlainEditorDriver<'_, Brush>,
+    displaced: &mut String,
+    original: (usize, usize),
+) {
     let Some(range) = driver.editor.raw_compose().clone() else {
         return;
     };
@@ -483,9 +517,9 @@ fn cancel_preedit(driver: &mut PlainEditorDriver<'_, Brush>, displaced: &mut Str
         driver.finish_compose();
         driver.select_byte_range(range.start, range.end);
         driver.insert_or_replace_selection(displaced);
-        driver.select_byte_range(range.start, range.start + displaced.len());
         displaced.clear();
     }
+    driver.select_byte_range(original.0, original.1);
 }
 
 enum DeleteSurroundingOutcome {
@@ -494,31 +528,81 @@ enum DeleteSurroundingOutcome {
     Ignored,
 }
 
+// Walk only the requested context, starting at the selection. Both sides
+// must end at scalar boundaries before either side can be edited.
+fn context_bytes(
+    chars: impl Iterator<Item = char>,
+    units: u32,
+    encoding: TextRangeEncoding,
+) -> Option<usize> {
+    let mut left = usize::try_from(units).ok()?;
+    let mut bytes = 0;
+    for ch in chars {
+        if left == 0 {
+            break;
+        }
+        left = left.checked_sub(match encoding {
+            TextRangeEncoding::Utf8Bytes => ch.len_utf8(),
+            TextRangeEncoding::Utf16CodeUnits => ch.len_utf16(),
+            TextRangeEncoding::UnicodeCodePoints => 1,
+        })?;
+        bytes += ch.len_utf8();
+    }
+    (left == 0).then_some(bytes)
+}
+
 fn delete_surrounding(
     driver: &mut PlainEditorDriver<'_, Brush>,
     delete: TextDeleteSurroundingEvent,
+    original: &mut (usize, usize),
+    displaced_len: usize,
 ) -> DeleteSurroundingOutcome {
-    if delete.encoding != TextRangeEncoding::Utf8Bytes {
+    let marked = driver.editor.raw_compose().clone();
+    let selection = driver.editor.raw_selection().text_range();
+    let range = marked.as_ref().unwrap_or(&selection);
+    if marked.is_some()
+        && (selection.start < range.start
+            || selection.end > range.end
+            || original.0.min(original.1) != range.start
+            || original.0.max(original.1) != range.start + displaced_len)
+    {
+        // The committed selection doesn't map to this provisional range.
         return DeleteSurroundingOutcome::Ignored;
     }
-    let mut changed = false;
-    if let Some(before) = NonZeroUsize::new(
-        usize::try_from(delete.before_length).expect("delete before length exceeds usize"),
-    ) {
-        driver.delete_bytes_before_selection(before);
-        changed = true;
+    let text = driver.editor.raw_text();
+    let Some(before) = context_bytes(
+        text[..range.start].chars().rev(),
+        delete.before_length,
+        delete.encoding,
+    ) else {
+        return DeleteSurroundingOutcome::Ignored;
+    };
+    let Some(after) = context_bytes(
+        text[range.end..].chars(),
+        delete.after_length,
+        delete.encoding,
+    ) else {
+        return DeleteSurroundingOutcome::Ignored;
+    };
+    if before == 0 && after == 0 {
+        return DeleteSurroundingOutcome::Handled;
     }
-    if let Some(after) = NonZeroUsize::new(
-        usize::try_from(delete.after_length).expect("delete after length exceeds usize"),
-    ) {
-        driver.delete_bytes_after_selection(after);
-        changed = true;
+    let (anchor, active) = selection_ends(driver);
+    if marked.is_some() && !select_exact(driver, range.clone()) {
+        return DeleteSurroundingOutcome::Ignored;
     }
-    if changed {
-        DeleteSurroundingOutcome::Changed
-    } else {
-        DeleteSurroundingOutcome::Handled
+    if let Some(len) = NonZeroUsize::new(after) {
+        driver.delete_bytes_after_selection(len);
     }
+    if let Some(len) = NonZeroUsize::new(before) {
+        driver.delete_bytes_before_selection(len);
+    }
+    if marked.is_some() {
+        original.0 -= before;
+        original.1 -= before;
+        driver.select_byte_range(anchor - before, active - before);
+    }
+    DeleteSurroundingOutcome::Changed
 }
 
 pub(super) fn move_editor_to_point(

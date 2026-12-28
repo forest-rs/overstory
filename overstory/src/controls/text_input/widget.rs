@@ -515,6 +515,8 @@ impl TextInputWidget {
         TextInputDocumentSnapshot {
             text: self.edit.text(),
             selection: self.edit.editor.raw_selection().text_range(),
+            selection_reversed: self.edit.editor.raw_selection().anchor().index()
+                > self.edit.editor.raw_selection().focus().index(),
             composing_range: self.edit.editor.raw_compose().clone(),
             cursor_area,
         }

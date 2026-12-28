@@ -189,10 +189,10 @@ impl AppKitTextInputResponderHost for TextHost {
 }
 
 fn accept_marked_text(doc: TextInputDocumentSnapshot<'_>) -> Option<[TextInputEvent; 2]> {
-    let marked = doc.text.get(doc.composing_range?)?;
+    let marked = doc.text.get(doc.composing_range.clone()?)?;
     Some([
         TextInputEvent::insert(marked),
-        TextInputEvent::SetSelection(utf8(doc.selection)?),
+        TextInputEvent::SetSelection(selection_range(&doc)?),
     ])
 }
 
@@ -203,8 +203,16 @@ fn utf8(range: Range<usize>) -> Option<TextTargetRange> {
     ))
 }
 
+fn selection_range(doc: &TextInputDocumentSnapshot<'_>) -> Option<TextTargetRange> {
+    let mut selection = utf8(doc.selection.clone())?;
+    if doc.selection_reversed {
+        core::mem::swap(&mut selection.range.start, &mut selection.range.end);
+    }
+    Some(selection)
+}
+
 fn snapshot(doc: TextInputDocumentSnapshot<'_>) -> Option<TextInputSnapshot> {
-    let selection = utf8(doc.selection)?.range;
+    let selection = selection_range(&doc)?.range;
     let mut snapshot = TextInputSnapshot::new()
         .with_document_range(utf8(0..doc.text.len())?)
         .with_selection(TextSelection::utf8_bytes(selection.start, selection.end));
@@ -362,6 +370,30 @@ mod tests {
         assert_eq!(doc.selection, 1..4);
         assert!(doc.composing_range.is_none());
         assert_eq!(text_input_text(host.ui(), input).as_deref(), Some("a音c"));
+    }
+
+    #[test]
+    fn unmark_preserves_the_active_end_of_a_backward_selection() {
+        let mut ui = Ui::new();
+        let input = ui.append(ui.root(), TextInput::new().text("abc"));
+        ui.set_focus(Some(input));
+        let mut host = UiHost::new(ui);
+        let selection = TextInputEvent::SetSelection(TextTargetRange::utf16_code_units(5, 3));
+        assert!(
+            host.dispatch_text_input_at(&[TextInputEvent::composition("🌱"), selection], 1)
+                .handled
+        );
+        let before = host.text_input_document_snapshot().unwrap();
+        let edits = accept_marked_text(before).unwrap();
+        assert!(host.dispatch_text_input_at(&edits, 2).handled);
+        let doc = Document(host.text_input_document_snapshot().unwrap());
+        assert_eq!(doc.0.text, "abc🌱");
+        assert_eq!(
+            doc.text_input_snapshot().selection(),
+            Some(TextSelection::utf8_bytes(7, 3))
+        );
+        assert_eq!(selected_range_from_host(&doc), NSRange::new(3, 2));
+        assert!(!has_marked_text_from_host(&doc));
     }
 
     #[test]

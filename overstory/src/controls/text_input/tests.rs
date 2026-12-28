@@ -235,7 +235,7 @@ fn text_input_surrounding_byte_delete_keeps_selection_centered() {
 }
 
 #[test]
-fn text_input_surrounding_delete_rejects_unimplemented_offset_units() {
+fn text_input_surrounding_delete_rejects_out_of_bounds_context() {
     let mut ui = Ui::new();
     let root = ui.root();
     let input = ui.append(root, TextInput::new().text("a🙂bc"));
@@ -1172,6 +1172,12 @@ fn cancelled_preedit_restores_the_replaced_selection_before_commit() {
     let mut ui = Ui::new();
     let input = ui.append(ui.root(), TextInput::new().text("a🙂b"));
     ui.set_focus(Some(input));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::SetSelection(
+            TextTargetRange::utf16_code_units(1, 3)
+        ))
+        .handled
+    );
     let preedit = TextInputEvent::CompositionUpdate(
         CompositionState::new("ni").with_replacement_range(TextTargetRange::utf16_code_units(1, 3)),
     );
@@ -1301,4 +1307,116 @@ fn unresolved_replacement_does_not_append_to_the_end_of_an_unshaped_document() {
         assert_eq!(doc.text, "🌲ab");
         assert!(doc.composing_range.is_none());
     }
+}
+
+#[test]
+fn cancellation_restores_a_backward_selection_including_its_active_end() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("x🌲yz"));
+    ui.set_focus(Some(input));
+    let select = TextInputEvent::SetSelection(TextTargetRange::utf16_code_units(3, 1));
+    assert!(ui.dispatch_text_input_event(&select).handled);
+    for event in [
+        TextInputEvent::composition("ni"),
+        TextInputEvent::composition("に"),
+        TextInputEvent::CompositionEnd,
+    ] {
+        assert!(ui.dispatch_text_input_event(&event).handled);
+    }
+    let update = ui.accesskit_tree_update();
+    let selection = accesskit_node_for(&update, input).text_selection().unwrap();
+    assert_eq!(
+        (
+            selection.anchor.character_index,
+            selection.focus.character_index
+        ),
+        (2, 1)
+    );
+    let doc = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(doc.text, "x🌲yz");
+    assert_eq!(doc.selection, 1..5);
+}
+
+#[test]
+fn surrounding_delete_is_atomic_for_unicode_boundaries() {
+    for (delete, valid) in [
+        (TextDeleteSurroundingEvent::utf8_bytes(4, 1), false),
+        (TextDeleteSurroundingEvent::utf16_code_units(2, 1), false),
+        (TextDeleteSurroundingEvent::utf16_code_units(2, 2), true),
+        (TextDeleteSurroundingEvent::unicode_code_points(1, 1), true),
+    ] {
+        let mut ui = Ui::new();
+        let input = ui.append(ui.root(), TextInput::new().text("a🌲z🌱b"));
+        ui.set_focus(Some(input));
+        assert!(
+            ui.dispatch_text_input_event(&TextInputEvent::SetSelection(
+                TextTargetRange::utf8_bytes(5, 6)
+            ))
+            .handled
+        );
+        assert_eq!(
+            ui.dispatch_text_input_event(&TextInputEvent::DeleteSurrounding(delete))
+                .handled,
+            valid
+        );
+        let doc = ui.text_input_document_snapshot().unwrap();
+        assert_eq!(doc.text, if valid { "azb" } else { "a🌲z🌱b" });
+        assert_eq!(doc.selection, if valid { 1..2 } else { 5..6 });
+    }
+}
+
+#[test]
+fn surrounding_delete_preserves_preedit_and_updates_rollback() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("a🌲z🌱b"));
+    ui.set_focus(Some(input));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::SetSelection(TextTargetRange::utf8_bytes(
+            5, 6
+        )))
+        .handled
+    );
+    let mark = CompositionState::new("ni").with_selection(TextRange::new(1, 1));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(mark))
+            .handled
+    );
+    let delete = TextDeleteSurroundingEvent::utf16_code_units(2, 2);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::DeleteSurrounding(delete))
+            .handled
+    );
+    let doc = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(doc.text, "anib");
+    assert_eq!(doc.selection, 2..2);
+    assert_eq!(doc.composing_range, Some(1..3));
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("azb"));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionEnd)
+            .handled
+    );
+    let doc = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(doc.text, "azb");
+    assert_eq!(doc.selection, 1..2);
+}
+
+#[test]
+fn explicit_preedit_target_does_not_replace_the_original_caret_on_cancel() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("a🌱b"));
+    ui.set_focus(Some(input));
+    let before = ui.text_input_document_snapshot().unwrap().selection;
+    let update =
+        CompositionState::new("ni").with_replacement_range(TextTargetRange::utf16_code_units(1, 3));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(update))
+            .handled
+    );
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionEnd)
+            .handled
+    );
+    let doc = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(doc.text, "a🌱b");
+    assert_eq!(doc.selection, before);
 }
