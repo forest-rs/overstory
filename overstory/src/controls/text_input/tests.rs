@@ -1237,3 +1237,51 @@ fn clearing_a_marked_document_range_preserves_the_original_text() {
     assert_eq!(text_part_text(&ui, input).as_deref(), Some("prefix"));
     assert_eq!(text_input_text(&ui, input).as_deref(), Some("prefix"));
 }
+
+#[test]
+fn accesskit_selection_and_value_follow_visible_preedit_without_committing_it() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("abc"));
+    ui.set_focus(Some(input));
+    let preedit = CompositionState::new("🌱え")
+        .with_selection(TextRange::new(4, 7))
+        .with_replacement_range(TextTargetRange::utf8_bytes(1, 2));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(preedit))
+            .handled
+    );
+    let update = ui.accesskit_tree_update();
+    let owner = accesskit_node_for(&update, input);
+    let run = accesskit_node_for_id(&update, text_input_text_run_node_id(input));
+    assert_eq!(run.value(), Some("a🌱えc"));
+    assert_eq!(owner.value(), run.value());
+    let selection = owner.text_selection().unwrap();
+    assert_eq!(selection.anchor.character_index, 2);
+    assert_eq!(selection.focus.character_index, 3);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("abc"));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionEnd)
+            .handled
+    );
+    let update = ui.accesskit_tree_update();
+    assert_eq!(accesskit_node_for(&update, input).value(), Some("abc"));
+}
+
+#[test]
+fn replacing_preedit_from_accesskit_leaves_no_stale_marked_range() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("abc"));
+    ui.set_focus(Some(input));
+    let preedit = CompositionState::new("🌱え")
+        .with_selection(TextRange::new(0, 7))
+        .with_replacement_range(TextTargetRange::utf8_bytes(1, 2));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(preedit))
+            .handled
+    );
+    assert!(ui.handle_accesskit_action(&text_action(input, Action::ReplaceSelectedText, "X")));
+    let doc = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(doc.text, "aXc");
+    assert_eq!(doc.composing_range, None);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("aXc"));
+}

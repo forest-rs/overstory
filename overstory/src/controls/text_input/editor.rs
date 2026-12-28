@@ -93,6 +93,15 @@ impl TextInputEditState {
         changed
     }
 
+    // External edits address the visible text run. Preserve its selection and
+    // retire the mark before applying the edit, without an intermediate commit.
+    pub(super) fn finish_composition(&mut self, ui: &Ui) {
+        if self.editor.is_composing() {
+            ui.with_plain_editor(&mut self.editor, |driver| driver.finish_compose());
+            self.displaced.clear();
+        }
+    }
+
     pub(super) fn clear_composition(&mut self, ui: &Ui) {
         if self.editor.is_composing() {
             ui.with_plain_editor(&mut self.editor, |driver| {

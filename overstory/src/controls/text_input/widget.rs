@@ -86,7 +86,9 @@ impl Widget for TextInputWidget {
         let input = element.id();
         let text_run = text_input_text_run_node_id(input);
         node.clear_label();
-        node.set_value(self.edit.committed_text());
+        // The value, child run and selection must describe the same document.
+        // Preedit is visible to assistive technology without committing it.
+        node.set_value(String::from(self.edit.text()));
         node.set_text_selection(accesskit_selection_for_byte_range(
             self.edit.text(),
             text_run,
@@ -354,6 +356,7 @@ impl Widget for TextInputWidget {
                     return false;
                 };
                 let previous_text = self.edit.committed_text();
+                self.edit.finish_composition(ctx);
                 ctx.with_plain_editor(&mut self.edit.editor, |driver| {
                     driver.insert_or_replace_selection(value);
                 });
@@ -372,6 +375,7 @@ impl Widget for TextInputWidget {
                     return false;
                 };
                 let previous_text = self.edit.committed_text();
+                self.edit.finish_composition(ctx);
                 ctx.with_plain_editor(&mut self.edit.editor, |driver| {
                     driver.editor.set_text(value);
                     driver.move_to_text_end();
