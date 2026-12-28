@@ -83,8 +83,8 @@ impl TextInputEditState {
         }
         if self.layout != layout {
             self.layout = layout;
-            self.editor
-                .set_alignment(parley_alignment(layout.align, layout.base_direction));
+            self.editor.set_base_direction(layout.base_direction);
+            self.editor.set_alignment(parley_alignment(layout.align));
             changed = true;
         }
         if self.width != width {

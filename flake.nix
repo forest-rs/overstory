@@ -20,7 +20,7 @@
       };
 
       # Latest stable toolchain (the workspace needs edition 2024 /
-      # rust-version 1.92, which any recent stable satisfies).
+      # rust-version 1.96, which any recent stable satisfies).
       rust = pkgs.rust-bin.stable.latest.default;
 
       # Linked at build time via pkg-config (parley -> fontique ->

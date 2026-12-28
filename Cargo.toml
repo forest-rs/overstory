@@ -33,7 +33,7 @@ version = "0.0.1"
 edition = "2024"
 # Keep in sync with the relevant README.md files and with the MSRV in the
 # `Unreleased` section of CHANGELOG.md.
-rust-version = "1.92"
+rust-version = "1.96"
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/forest-rs/overstory"
 
@@ -142,7 +142,7 @@ taffy = { default-features = false, features = [
 ], version = "0.10" }
 
 # Text shaping and layout.
-parley = { default-features = false, features = ["libm"], version = "0.9" }
+parley = { default-features = false, features = ["libm"], version = "0.14" }
 
 # Host runtime for the demo binary.
 accesskit_winit = { version = "0.32.2" }

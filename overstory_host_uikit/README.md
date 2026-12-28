@@ -68,7 +68,7 @@ then set the returned controller as the window's root view controller. The
 
 ## Minimum Supported Rust Version (MSRV)
 
-This crate has been verified to compile with **Rust 1.92** and later.
+This crate has been verified to compile with **Rust 1.96** and later.
 
 ## License
 

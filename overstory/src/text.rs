@@ -341,6 +341,7 @@ impl TextEngine {
         let mut builder =
             self.layout_context
                 .ranged_builder(&mut self.font_context, text, 1.0, true);
+        builder.set_base_direction(text_layout.base_direction);
         builder.push_default(style.font_family.clone());
         builder.push_default(StyleProperty::FontSize(style.font_size));
         builder.push_default(StyleProperty::FontWidth(style.font_width));
@@ -363,16 +364,12 @@ impl TextEngine {
         builder.push_default(StyleProperty::TextWrapMode(style.text_wrap_mode));
         builder.push_default(StyleProperty::Brush(Brush::default()));
         let mut layout = builder.build(text);
-        layout.break_all_lines(max_advance);
-        // Parley 0.9 infers paragraph bidi level from content. Keep the
-        // explicit presentation direction in the cache policy and resolve
-        // logical alignment here; a future text backend can consume the same
-        // intent to force the paragraph base direction without changing UI
-        // authoring.
-        layout.align(
-            parley_alignment(text_layout.align, text_layout.base_direction),
+        // Parley applies alignment as each line is broken.
+        layout.set_alignment(
+            parley_alignment(text_layout.align),
             AlignmentOptions::default(),
         );
+        layout.break_all_lines(max_advance);
         layout
     }
 
@@ -386,17 +383,11 @@ impl TextEngine {
     }
 }
 
-pub(crate) const fn parley_alignment(align: TextAlign, base_direction: BaseDirection) -> Alignment {
-    match (align, base_direction) {
-        (TextAlign::Center, _) => Alignment::Center,
-        (TextAlign::Start, BaseDirection::Auto) => Alignment::Start,
-        (TextAlign::End, BaseDirection::Auto) => Alignment::End,
-        (TextAlign::Start, BaseDirection::Ltr) | (TextAlign::End, BaseDirection::Rtl) => {
-            Alignment::Left
-        }
-        (TextAlign::End, BaseDirection::Ltr) | (TextAlign::Start, BaseDirection::Rtl) => {
-            Alignment::Right
-        }
+pub(crate) const fn parley_alignment(align: TextAlign) -> Alignment {
+    match align {
+        TextAlign::Start => Alignment::Start,
+        TextAlign::End => Alignment::End,
+        TextAlign::Center => Alignment::Center,
     }
 }
 
@@ -623,11 +614,10 @@ impl TextLayoutPolicyKey {
     // Only left-aligned lines keep their offsets when the container changes
     // width. Parley resolves automatic direction from the shaped paragraph.
     fn is_left_aligned(self, layout: &Layout<Brush>) -> bool {
-        match parley_alignment(self.align, self.base_direction) {
-            Alignment::Left => true,
-            Alignment::Start => !layout.is_rtl(),
-            Alignment::End => layout.is_rtl(),
-            _ => false,
+        match self.align {
+            TextAlign::Start => !layout.is_rtl(),
+            TextAlign::End => layout.is_rtl(),
+            TextAlign::Center => false,
         }
     }
 }
@@ -692,18 +682,23 @@ pub(crate) fn render_text<S>(
 ) where
     S: PaintSink + ?Sized,
 {
+    // Imaging consumes raw F2Dot14 bits. Keep common variable fonts inline
+    // and reuse any spill storage across the whole layout.
+    let mut coords = smallvec::SmallVec::<[i16; 8]>::new();
     for line in layout.lines() {
         for item in line.items() {
             let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
                 continue;
             };
             let run = glyph_run.run();
+            coords.clear();
+            coords.extend(run.normalized_coords().iter().map(|coord| coord.to_bits()));
             painter
                 .glyphs(run.font(), brush)
                 .transform(transform)
                 .font_size(run.font_size())
                 .pixel_snap(GlyphPixelSnap::Hinted)
-                .normalized_coords(run.normalized_coords())
+                .normalized_coords(&coords)
                 .fill_glyphs(glyph_run.positioned_glyphs().map(|g| Glyph {
                     id: g.id,
                     x: g.x,
@@ -771,6 +766,26 @@ mod tests {
             let narrow_offset = narrow.lines().next().unwrap().metrics().offset;
             assert!(wide_offset > narrow_offset);
             assert_eq!(engine.layout_cache_len(), 3);
+        }
+    }
+
+    #[test]
+    fn explicit_direction_overrides_the_first_strong_character() {
+        let mut engine = TextEngine::from_resources(&TextResources::empty());
+        for (text, base_direction, rtl) in [
+            ("Label", BaseDirection::Rtl, true),
+            ("العربية", BaseDirection::Ltr, false),
+        ] {
+            let layout = engine.shape(
+                text,
+                &TextStyle::default(),
+                TextLayout {
+                    base_direction,
+                    ..TextLayout::default()
+                },
+                Some(180.0),
+            );
+            assert_eq!(layout.is_rtl(), rtl);
         }
     }
 

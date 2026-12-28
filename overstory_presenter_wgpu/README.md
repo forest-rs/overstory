@@ -91,7 +91,7 @@ cargo test -p overstory_presenter_wgpu --features gpu-profiling --lib -- --inclu
 
 ## Minimum Supported Rust Version (MSRV)
 
-This crate has been verified to compile with **Rust 1.92** and later.
+This crate has been verified to compile with **Rust 1.96** and later.
 
 ## License
 
