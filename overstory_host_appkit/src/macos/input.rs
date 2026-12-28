@@ -8,16 +8,21 @@
     reason = "AppKit responder chain wiring uses Objective-C FFI"
 )]
 
-use alloc::boxed::Box;
+use alloc::{boxed::Box, rc::Rc};
+use core::cell::Cell;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSEvent, NSWindow};
+use overstory::ElementId;
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::pointer::PointerEvent;
-use ui_events_appkit::{AppKitInputResponder, AppKitInputResponderHost, EventDisposition};
+use ui_events_appkit::{
+    AppKitInputResponder, AppKitInputResponderHost, AppKitTextInputResponder, EventDisposition,
+};
 
 use super::state::{WindowState, with_window_state_cell};
+use super::text_input::{TextHost, TextState, sync_text_input};
 use super::time::AppleTimeMap;
 use super::window::ContentView;
 
@@ -46,30 +51,52 @@ impl AppKitInputResponderHost for InputHost {
     }
 }
 
-pub(crate) fn install_input_responder(
+pub(super) struct InputResponders {
+    pub(super) input: Retained<AppKitInputResponder>,
+    pub(super) text: Retained<AppKitTextInputResponder>,
+    pub(super) editor: Rc<Cell<Option<ElementId>>>,
+    pub(super) last: Option<TextState>,
+}
+
+pub(super) fn install_input_responders(
     mtm: MainThreadMarker,
     window: &NSWindow,
     content_view: &ContentView,
-) -> Retained<AppKitInputResponder> {
+) -> InputResponders {
     let input_responder = AppKitInputResponder::new(mtm, Box::new(InputHost));
+    let editor = Rc::new(Cell::new(None));
+    let text = AppKitTextInputResponder::new(mtm, Box::new(TextHost::new(mtm, editor.clone())));
+    // SAFETY: both responders live with the view. They are alternative
+    // keyboard entry points, so neither can forward a key to the other.
     unsafe {
         let following_responder = content_view.nextResponder();
         input_responder.set_following_responder(following_responder.as_deref());
+        text.set_following_responder(following_responder.as_deref());
         content_view.setNextResponder(Some(input_responder.as_ref()));
     }
     window.setAcceptsMouseMovedEvents(true);
     let _ = window.makeFirstResponder(Some(input_responder.as_ref()));
-    input_responder
+    InputResponders {
+        input: input_responder,
+        text,
+        editor,
+        last: None,
+    }
 }
 
-fn dispatch_input(dispatch: impl FnOnce(&mut WindowState) -> bool) -> EventDisposition {
-    with_window_state_cell(|cell| {
-        if cell.borrow_mut().as_mut().is_some_and(dispatch) {
-            EventDisposition::Handled
-        } else {
-            EventDisposition::Unhandled
-        }
-    })
+pub(super) fn dispatch_input(dispatch: impl FnOnce(&mut WindowState) -> bool) -> EventDisposition {
+    let handled = with_window_state_cell(|cell| {
+        let Ok(mut state) = cell.try_borrow_mut() else {
+            return false;
+        };
+        state.as_mut().is_some_and(dispatch)
+    });
+    sync_text_input();
+    if handled {
+        EventDisposition::Handled
+    } else {
+        EventDisposition::Unhandled
+    }
 }
 
 fn current_scale_factor() -> f64 {

@@ -19,12 +19,14 @@ overstory = { features = ["std"], workspace = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 accesskit.workspace = true
 accesskit_macos.workspace = true
+dpi.workspace = true
 frameclock.workspace = true
 frameclock_apple.workspace = true
 overstory_host.workspace = true
 overstory_presenter_wgpu.workspace = true
 ui-events.workspace = true
 ui-events-appkit.workspace = true
+ui-text-input.workspace = true
 web-time.workspace = true
 wgpu.workspace = true
 
@@ -48,6 +50,7 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = [
     "objc2",
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
+    "NSGeometry",
     "NSNotification",
     "NSObject",
     "NSString",
@@ -58,6 +61,9 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = [
     "objc2-core-foundation",
     "objc2-core-graphics",
 ] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+overstory = { features = ["system-fonts"], workspace = true }
 
 [lints]
 workspace = true

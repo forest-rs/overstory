@@ -16,6 +16,7 @@ mod accessibility;
 mod cursor;
 mod input;
 mod state;
+mod text_input;
 mod time;
 mod window;
 

@@ -116,11 +116,13 @@ imaging_wgpu = { default-features = false, version = "0.0.4" }
 
 # Input event normalization.
 cursor-icon = { default-features = false, features = ["alloc"], version = "1.2.0" }
+dpi = { default-features = false, version = "0.1.2" }
 ui-events = { default-features = false, features = ["kurbo"], git = "https://github.com/forest-rs/ui-events.git", rev = "fefcb54f001b07bfb6db68ce1f8bc74099ae65c5" }
 ui-events-appkit = { git = "https://github.com/forest-rs/ui-events.git", rev = "fefcb54f001b07bfb6db68ce1f8bc74099ae65c5" }
 ui-events-uikit = { git = "https://github.com/forest-rs/ui-events.git", rev = "fefcb54f001b07bfb6db68ce1f8bc74099ae65c5" }
 ui-events-wayland = { features = ["xkb"], git = "https://github.com/forest-rs/ui-events.git", rev = "fefcb54f001b07bfb6db68ce1f8bc74099ae65c5" }
 ui-events-winit = { git = "https://github.com/forest-rs/ui-events.git", rev = "fefcb54f001b07bfb6db68ce1f8bc74099ae65c5" }
+ui-text-input = { git = "https://github.com/forest-rs/ui-events.git", rev = "fefcb54f001b07bfb6db68ce1f8bc74099ae65c5" }
 usvg = { default-features = false, version = "0.47.0" }
 web-time = { version = "1.1.0" }
 
