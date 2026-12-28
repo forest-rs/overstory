@@ -805,3 +805,54 @@ fn template_text_slot_drives_editor_typography_without_a_selection_slot() {
     assert_eq!(paint(&mut ui), 23.0);
     assert_eq!(ui.text_layout_cache_stats(), cache);
 }
+
+#[test]
+fn mixed_direction_selection_preserves_gaps_on_one_retained_surface() {
+    use crate::{TextInput, controls::text_input::SLOT_TEXT_INPUT_SELECTION};
+    use kurbo::Shape;
+    use ui_events::text::{TextInputEvent, TextTargetRange};
+
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("abc אבג xyz"));
+    let part = ui.slot(input, SLOT_TEXT_INPUT_SELECTION).unwrap();
+    ui.set_local(
+        part,
+        ui.properties().surface.background,
+        Some(Brush::Solid(Color::from_rgb8(10, 80, 150))),
+    );
+    assert!(ui.set_focus(Some(input)));
+    let size = Size::new(320.0, 80.0);
+    ui.compute_layout(size);
+    let select = |ui: &mut Ui, end| {
+        assert!(
+            ui.dispatch_text_input_event(&TextInputEvent::set_selection(
+                TextTargetRange::utf8_bytes(0, end)
+            ))
+            .handled
+        );
+        ui.compute_layout(size);
+        ui.refresh_presentation_surfaces();
+        recorded_draws(ui, part)
+            .filter_map(|draw| match draw {
+                imaging::record::Draw::Fill { shape, .. } => {
+                    Some(shape.to_path(0.1).bounding_box())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // The first Hebrew letter is visually last. Extending the selection
+    // fills the gap from the right without moving either outside edge.
+    let first = select(&mut ui, 6);
+    assert_eq!(first.len(), 2, "{first:?}");
+    assert!(first[0].x1 < first[1].x0);
+    let surface = ui.composition.surface_for(part).unwrap();
+    let second = select(&mut ui, 8);
+    assert_eq!(second.len(), 2);
+    assert!(second[0].x1 < second[1].x0 && second[1].x0 < first[1].x0);
+    assert_eq!(second[1].x1, first[1].x1);
+    assert_eq!(select(&mut ui, 10).len(), 1);
+    assert_eq!(ui.composition.surface_for(part), Some(surface));
+    assert!(select(&mut ui, 0).is_empty());
+}

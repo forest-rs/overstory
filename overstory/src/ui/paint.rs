@@ -320,6 +320,15 @@ fn relief_overlay(highlight: bool) -> Brush {
 impl PaintContext<'_> {
     /// Paints the element's resolved backgrounds and borders in local coordinates.
     pub fn paint_surface(&self, element: &Element, painter: &mut imaging::Painter<'_>) {
+        self.paint_surface_fragments(element, painter, core::slice::from_ref(&self.bounds));
+    }
+
+    pub(crate) fn paint_surface_fragments(
+        &self,
+        element: &Element,
+        painter: &mut imaging::Painter<'_>,
+        fragments: &[Rect],
+    ) {
         let surface = self.properties.surface.resolve_surface(
             &ResolveCx::new(self.registry, self.theme, self.expressions, self.lookup),
             element,
@@ -328,12 +337,14 @@ impl PaintContext<'_> {
                 self.lookup.match_state(element.id()),
             )),
         );
-        let geometry = surface.decoration_geometry(self.bounds);
-        for layer in &surface.backgrounds {
-            let transform = bounds_fitted_brush_transform(&layer.brush, self.bounds);
-            fill_contour(geometry.border_edge, &layer.brush, transform, painter);
+        for &bounds in fragments {
+            let geometry = surface.decoration_geometry(bounds);
+            for layer in &surface.backgrounds {
+                let transform = bounds_fitted_brush_transform(&layer.brush, bounds);
+                fill_contour(geometry.border_edge, &layer.brush, transform, painter);
+            }
+            lower_surface_border(&surface, geometry, painter);
         }
-        lower_surface_border(&surface, geometry, painter);
     }
 }
 
