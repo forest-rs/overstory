@@ -88,12 +88,14 @@ impl Widget for TextInputWidget {
         // The value, child run and selection must describe the same document.
         // Preedit is visible to assistive technology without committing it.
         node.set_value(String::from(self.edit.text()));
-        node.set_text_selection(accesskit_selection_for_byte_range(
-            self.edit.text(),
-            text_run,
-            self.edit.editor.raw_selection().anchor().index(),
-            self.edit.editor.raw_selection().focus().index(),
-        ));
+        if self.edit.editor.is_cursor_visible() {
+            node.set_text_selection(accesskit_selection_for_byte_range(
+                self.edit.text(),
+                text_run,
+                self.edit.editor.raw_selection().anchor().index(),
+                self.edit.editor.raw_selection().focus().index(),
+            ));
+        }
         if let Some(placeholder) = self.placeholder.as_deref() {
             node.set_placeholder(placeholder);
         }

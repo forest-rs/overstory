@@ -1530,3 +1530,42 @@ fn automatic_direction_and_accessible_bounds_follow_the_editor() {
         }
     }
 }
+
+#[test]
+fn preedit_without_a_cursor_keeps_the_ime_anchor_but_hides_the_caret() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("before"));
+    assert!(ui.set_focus(Some(input)));
+    let size = Size::new(360.0, 80.0);
+    ui.compute_layout(size);
+    let original = ui.text_input_status().cursor_area.unwrap();
+    let mark = CompositionState::new("ni");
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(mark.clone()))
+            .handled
+    );
+    ui.compute_layout(size);
+    let doc = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(doc.composing_range, Some(6..8));
+    let anchor = doc.cursor_area.unwrap();
+    assert_eq!(anchor.width(), 0.0);
+    assert!(anchor.height() > 0.0);
+    assert_eq!(anchor.x0, original.x0);
+    let tree = ui.accesskit_tree_update();
+    let node = accesskit_node_for(&tree, input);
+    assert_eq!(node.value(), Some("beforeni"));
+    assert!(node.text_selection().is_none());
+
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+            mark.with_selection(TextRange::new(2, 2))
+        ))
+        .handled
+    );
+    ui.compute_layout(size);
+    let visible = ui.text_input_status().cursor_area.unwrap();
+    assert!(visible.width() > 0.0 && visible.x0 > original.x0);
+    let tree = ui.accesskit_tree_update();
+    let selection = accesskit_node_for(&tree, input).text_selection().unwrap();
+    assert_eq!(selection.focus.character_index, 8);
+}
