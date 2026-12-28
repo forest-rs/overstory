@@ -4,7 +4,7 @@
 use alloc::{rc::Rc, string::String, vec::Vec};
 use core::cell::{Cell, RefCell};
 
-use super::widget::text_input_text_run_node_id;
+use super::widget::{TextInputWidget, text_input_text_run_node_id};
 use super::*;
 use crate::accessibility::accesskit_node_id;
 use crate::element::ElementId;
@@ -20,6 +20,10 @@ use accesskit::{
 use cursor_icon::CursorIcon;
 use kurbo::{Point, Size};
 use ui_events::keyboard::{Code, Key, KeyboardEvent, NamedKey};
+use ui_events::text::{
+    CompositionState, TextDeleteSurroundingEvent, TextInputAction, TextInputEvent, TextRange,
+    TextTargetRange,
+};
 use understory_property::DependencyObjectExt;
 
 #[test]
@@ -48,6 +52,263 @@ fn text_input_edits_content_from_keyboard() {
             .map(String::as_str),
         Some("")
     );
+}
+
+#[test]
+fn text_input_edits_content_from_text_input_event() {
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let seen = changes.clone();
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(
+        root,
+        TextInput::new().on_text_changed(move |_ui, event| {
+            seen.borrow_mut().push(event);
+        }),
+    );
+    ui.set_focus(Some(input));
+
+    let result = ui.dispatch_text_input_event(&TextInputEvent::insert("é🙂"));
+
+    assert!(result.handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("é🙂"));
+    assert_eq!(
+        changes.borrow().as_slice(),
+        [TextInputTextChangedEvent {
+            input,
+            previous_text: String::new(),
+            text: String::from("é🙂"),
+            source: TextInputTextChangeSource::TextInput,
+        }]
+    );
+}
+
+#[test]
+fn text_input_composition_update_redraws_without_committing_content() {
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let seen = changes.clone();
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(
+        root,
+        TextInput::new().on_text_changed(move |_ui, event| {
+            seen.borrow_mut().push(event);
+        }),
+    );
+    ui.set_focus(Some(input));
+
+    let result = ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+        CompositionState::new("ni").with_selection(TextRange::new(2, 2)),
+    ));
+
+    assert!(result.handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some(""));
+    assert!(changes.borrow().is_empty());
+    let text_part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
+    assert_eq!(
+        ui.get(text_part)
+            .and_then(|el| el.get_local_value(ui.properties().text))
+            .map(String::as_str),
+        Some("ni")
+    );
+}
+
+#[test]
+fn text_input_focus_loss_clears_preedit_display() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(root, TextInput::new());
+    ui.set_focus(Some(input));
+
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+            CompositionState::new("ni").with_selection(TextRange::new(2, 2)),
+        ))
+        .handled
+    );
+    assert_eq!(text_part_text(&ui, input).as_deref(), Some("ni"));
+
+    assert!(ui.set_focus(None));
+
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some(""));
+    assert_eq!(text_part_text(&ui, input).as_deref(), Some(""));
+}
+
+#[test]
+fn text_input_composition_end_then_insert_replaces_preedit() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(root, TextInput::new());
+    ui.set_focus(Some(input));
+
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+            CompositionState::new("ni").with_selection(TextRange::new(2, 2)),
+        ))
+        .handled
+    );
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionEnd)
+            .handled
+    );
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("你"))
+            .handled
+    );
+
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("你"));
+}
+
+#[test]
+fn text_input_insert_commits_active_composition_without_composition_end() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(root, TextInput::new());
+    ui.set_focus(Some(input));
+
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+            CompositionState::new("huo").with_selection(TextRange::new(3, 3)),
+        ))
+        .handled
+    );
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("火"))
+            .handled
+    );
+
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("火"));
+    assert_eq!(text_part_text(&ui, input).as_deref(), Some("火"));
+    assert_eq!(text_input_raw_compose_range(&mut ui, input), None);
+    assert_eq!(text_input_raw_selection_range(&mut ui, input), 3..3);
+
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+            CompositionState::new("yan").with_selection(TextRange::new(3, 3)),
+        ))
+        .handled
+    );
+
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("火"));
+    assert_eq!(text_part_text(&ui, input).as_deref(), Some("火yan"));
+    assert_eq!(text_input_raw_compose_range(&mut ui, input), Some(3..6));
+    assert_eq!(text_input_raw_selection_range(&mut ui, input), 6..6);
+}
+
+#[test]
+fn text_input_replace_event_updates_content_from_explicit_byte_range() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(root, TextInput::new().text("crate-host"));
+    ui.set_focus(Some(input));
+
+    let result = ui.dispatch_text_input_event(&TextInputEvent::replace(
+        "view",
+        TextTargetRange::utf8_bytes(6, 10),
+    ));
+
+    assert!(result.handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("crate-view"));
+}
+
+#[test]
+fn text_input_surrounding_byte_delete_keeps_selection_centered() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(root, TextInput::new().text("overstory"));
+    ui.set_focus(Some(input));
+
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::set_selection(TextTargetRange::utf8_bytes(
+            4, 4
+        ),))
+            .handled
+    );
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::delete_surrounding_utf8(2, 3))
+            .handled
+    );
+
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("ovry"));
+}
+
+#[test]
+fn text_input_surrounding_delete_rejects_unimplemented_offset_units() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(root, TextInput::new().text("a🙂bc"));
+    ui.set_focus(Some(input));
+
+    let result = ui.dispatch_text_input_event(&TextInputEvent::DeleteSurrounding(
+        TextDeleteSurroundingEvent::unicode_code_points(1, 1),
+    ));
+
+    assert!(!result.handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("a🙂bc"));
+}
+
+#[test]
+fn text_input_composing_region_tracks_existing_text_without_changing_content() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(root, TextInput::new().text("prefix"));
+    ui.set_focus(Some(input));
+
+    let result = ui.dispatch_text_input_event(&TextInputEvent::SetComposingRegion(
+        TextTargetRange::utf8_bytes(2, 5),
+    ));
+
+    assert!(result.handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("prefix"));
+    assert_eq!(text_part_text(&ui, input).as_deref(), Some("prefix"));
+    assert_eq!(text_input_raw_compose_range(&mut ui, input), Some(2..5));
+}
+
+#[test]
+fn text_input_composition_replacement_range_updates_raw_preedit_only() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(root, TextInput::new().text("garden"));
+    ui.set_focus(Some(input));
+
+    let result = ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+        CompositionState::new("IME")
+            .with_selection(TextRange::new(1, 3))
+            .with_replacement_range(TextTargetRange::utf8_bytes(2, 4)),
+    ));
+
+    assert!(result.handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("garden"));
+    assert_eq!(text_part_text(&ui, input).as_deref(), Some("gaIMEen"));
+    assert_eq!(text_input_raw_compose_range(&mut ui, input), Some(2..5));
+    assert_eq!(text_input_raw_selection_range(&mut ui, input), 3..5);
+}
+
+#[test]
+fn soft_keyboard_return_uses_text_input_submit_path() {
+    let submitted = Rc::new(RefCell::new(Vec::new()));
+    let seen = submitted.clone();
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let input = ui.append(
+        root,
+        TextInput::new()
+            .text("lookup")
+            .on_submit(move |_ui, event| {
+                seen.borrow_mut().push(String::from(event.text()));
+                TextInputSubmitAction::Keep
+            }),
+    );
+    ui.set_focus(Some(input));
+
+    let result = ui.dispatch_text_input_event(&TextInputEvent::action(TextInputAction::Newline));
+
+    assert!(result.handled);
+    assert_eq!(submitted.borrow().as_slice(), ["lookup"]);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("lookup"));
 }
 
 #[test]
@@ -491,6 +752,60 @@ fn text_input_reports_text_cursor_on_hover() {
 }
 
 #[test]
+fn text_input_status_tracks_focused_editable_input() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::flex().logical_size(360.0, 80.0));
+    let input = ui.append(root, TextInput::new().text("edit me"));
+    ui.compute_layout(Size::new(360.0, 80.0));
+
+    assert_eq!(ui.text_input_status(), crate::TextInputStatus::INACTIVE);
+
+    ui.set_focus(Some(input));
+
+    let status = ui.text_input_status();
+    let caret = ui.slot(input, SLOT_TEXT_INPUT_CARET).unwrap();
+    assert!(status.is_active());
+    assert_eq!(status.cursor_area, Some(ui.effective_bounds(caret)));
+
+    ui.set_local(input, ui.properties().is_read_only, true);
+
+    assert_eq!(ui.text_input_status(), crate::TextInputStatus::INACTIVE);
+}
+
+#[test]
+fn text_input_document_snapshot_reports_raw_composition_state() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::flex().logical_size(360.0, 80.0));
+    let input = ui.append(root, TextInput::new().text("abef"));
+    ui.compute_layout(Size::new(360.0, 80.0));
+    ui.set_focus(Some(input));
+
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+            CompositionState::new("cd")
+                .with_selection(TextRange::new(1, 2))
+                .with_replacement_range(TextTargetRange::utf8_bytes(2, 2)),
+        ))
+        .handled
+    );
+
+    let snapshot = ui
+        .text_input_document_snapshot()
+        .expect("focused input should expose a text snapshot");
+    assert_eq!(snapshot.text, "abcdef");
+    assert_eq!(snapshot.composing_range, Some(2..4));
+    assert_eq!(snapshot.selection, 3..4);
+    assert_eq!(&snapshot.text[snapshot.composing_range.unwrap()], "cd");
+    assert!(snapshot.cursor_area.is_some());
+
+    ui.set_local(input, ui.properties().is_read_only, true);
+
+    assert_eq!(ui.text_input_document_snapshot(), None);
+}
+
+#[test]
 fn text_input_collapses_selection_geometry_after_typing() {
     let mut ui = Ui::new();
     let root = ui.root();
@@ -810,6 +1125,35 @@ fn selection_action(input: ElementId, selection: TextSelection) -> ActionRequest
     }
 }
 
+fn text_part_text(ui: &Ui, input: ElementId) -> Option<String> {
+    let text = ui.slot(input, SLOT_TEXT_INPUT_TEXT)?;
+    ui.get(text)
+        .and_then(|el| el.get_local_value(ui.properties().text))
+        .cloned()
+}
+
+fn text_input_raw_compose_range(ui: &mut Ui, input: ElementId) -> Option<core::ops::Range<usize>> {
+    let mut range = None;
+    ui.with_widget_mut(input, |widget, _ui| {
+        let Some(widget) = widget.downcast_mut::<TextInputWidget>() else {
+            return;
+        };
+        range = widget.edit.editor.raw_compose().clone();
+    });
+    range
+}
+
+fn text_input_raw_selection_range(ui: &mut Ui, input: ElementId) -> core::ops::Range<usize> {
+    let mut range = 0..0;
+    ui.with_widget_mut(input, |widget, _ui| {
+        let Some(widget) = widget.downcast_mut::<TextInputWidget>() else {
+            return;
+        };
+        range = widget.edit.editor.raw_selection().text_range();
+    });
+    range
+}
+
 fn accesskit_node_for(update: &TreeUpdate, element: ElementId) -> &Node {
     accesskit_node_for_id(update, accesskit_node_id(element))
 }
@@ -821,4 +1165,75 @@ fn accesskit_node_for_id(update: &TreeUpdate, node_id: NodeId) -> &Node {
         .find(|(id, _)| *id == node_id)
         .map(|(_, node)| node)
         .expect("node should exist")
+}
+
+#[test]
+fn cancelled_preedit_restores_the_replaced_selection_before_commit() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("a🙂b"));
+    ui.set_focus(Some(input));
+    let preedit = TextInputEvent::CompositionUpdate(
+        CompositionState::new("ni").with_replacement_range(TextTargetRange::utf16_code_units(1, 3)),
+    );
+    assert!(ui.dispatch_text_input_event(&preedit).handled);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::composition("nih"))
+            .handled
+    );
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionEnd)
+            .handled
+    );
+    let document = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(document.text, "a🙂b");
+    assert_eq!(document.selection, 1..5);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("你"))
+            .handled
+    );
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("a你b"));
+}
+
+#[test]
+fn malformed_native_ranges_leave_the_editor_untouched() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("a🙂b"));
+    ui.set_focus(Some(input));
+    let selection = ui.text_input_document_snapshot().unwrap().selection;
+    // Model malformed input at the host boundary. The checked builder
+    // rejects these ranges before they reach the editor.
+    let mut split = CompositionState::new("é");
+    split.selection = Some(TextRange::new(1, 1));
+    let mut beyond = CompositionState::new("x");
+    beyond.selection = Some(TextRange::new(0, 7));
+    for event in [
+        TextInputEvent::replace("x", TextTargetRange::utf16_code_units(1, 2)),
+        TextInputEvent::CompositionUpdate(
+            CompositionState::new("x").with_replacement_range(TextTargetRange::utf8_bytes(2, 4)),
+        ),
+        TextInputEvent::CompositionUpdate(split),
+        TextInputEvent::CompositionUpdate(beyond),
+    ] {
+        assert!(!ui.dispatch_text_input_event(&event).handled);
+        let after = ui.text_input_document_snapshot().unwrap();
+        assert_eq!(after.text, "a🙂b");
+        assert_eq!(after.selection, selection);
+        assert_eq!(after.composing_range, None);
+    }
+}
+
+#[test]
+fn clearing_a_marked_document_range_preserves_the_original_text() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("prefix"));
+    ui.set_focus(Some(input));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::SetComposingRegion(
+            TextTargetRange::utf8_bytes(2, 5)
+        ))
+        .handled
+    );
+    ui.set_focus(None);
+    assert_eq!(text_part_text(&ui, input).as_deref(), Some("prefix"));
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("prefix"));
 }

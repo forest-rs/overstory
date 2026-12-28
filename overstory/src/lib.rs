@@ -167,7 +167,8 @@ pub use event_runtime::{
     ClickEvent, DragEvent, FocusChangeReason, FocusEvent, KeyDispatchResult, KeyEvent,
     PointerDispatchResult, PointerEventKind, PointerRoutedEvent, RoutedDispatchResult,
     RoutedDispatchStep, RoutedEventContext, RoutedEventKind, RoutedEventOrigin,
-    RoutedHandlerOptions, RoutedHandlerScope, ScrollEvent,
+    RoutedHandlerOptions, RoutedHandlerScope, ScrollEvent, TextInputDispatchResult,
+    TextInputRoutedEvent,
 };
 pub use generic::present_surface;
 pub use layouts::{Layout, LayoutDirection};
@@ -182,7 +183,7 @@ pub use text::{
     TextResourcesBuilder,
 };
 pub use timer_runtime::TimerEvent;
-pub use ui::{ChildUi, ControlState, RoutedEvents, Ui};
+pub use ui::{ChildUi, ControlState, RoutedEvents, TextInputDocumentSnapshot, TextInputStatus, Ui};
 pub use view::View;
 pub use widget::{
     AppendSpec, ContentSlotSpec, ElementConfig, ElementSpec, ElementSpecExt, RangeSpecExt,

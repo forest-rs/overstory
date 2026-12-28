@@ -68,6 +68,7 @@ use crate::composition::CompositionPolicy;
 use crate::element::{Element, ElementId};
 use crate::event_runtime::{
     ClickEvent, DragEvent, FocusEvent, KeyEvent, PointerRoutedEvent, ScrollEvent,
+    TextInputRoutedEvent,
 };
 use crate::generic::present_surface;
 use crate::layouts::Layout;
@@ -319,6 +320,18 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     /// App handlers run first. If an app handler marks the event handled, this
     /// method is skipped for the remaining ordinary route.
     fn handle_key(&mut self, _ctx: &mut WidgetEventContext<'_>, _event: KeyEvent<'_>) {}
+
+    /// Handles the widget's built-in focused text editing behavior.
+    ///
+    /// Text input events represent committed text, IME composition, deletion,
+    /// selection, and semantic editor actions. Keyboard shortcuts and physical
+    /// key transitions continue to use [`Self::handle_key`].
+    fn handle_text_input(
+        &mut self,
+        _ctx: &mut WidgetEventContext<'_>,
+        _event: TextInputRoutedEvent<'_>,
+    ) {
+    }
 
     /// Handles the widget's built-in click behavior during routed dispatch.
     ///

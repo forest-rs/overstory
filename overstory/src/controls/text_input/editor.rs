@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use alloc::{borrow::Cow, string::String};
+use core::num::NonZeroUsize;
 
 use kurbo::Rect;
-use parley::{FontFeatures, FontVariations, PlainEditor, StyleProperty};
+use parley::{FontFeatures, FontVariations, PlainEditor, PlainEditorDriver, StyleProperty};
 use peniko::{Brush, Color};
+use ui_events::text::{
+    TextDeleteSurroundingEvent, TextInputEvent, TextRangeEncoding, TextTargetRange,
+};
 use understory_presentation::{TextLayout, TextLineHeight, TextStyle};
 
 use crate::controls::text::{text_layout, text_style};
@@ -34,6 +38,9 @@ impl TextInputPointerState {
 
 pub(super) struct TextInputEditState {
     pub(super) editor: PlainEditor<Brush>,
+    // Parley stores preedit in the raw buffer. Keep only the displaced text
+    // so cancelling can restore it and a following commit can replace it.
+    displaced: String,
     style: TextStyle,
     layout: TextLayout,
     width: f32,
@@ -46,6 +53,7 @@ impl TextInputEditState {
         editor.set_text(&text);
         Self {
             editor,
+            displaced: String::new(),
             style,
             layout: TextLayout::default(),
             width: 0.0,
@@ -54,6 +62,14 @@ impl TextInputEditState {
 
     pub(super) fn text(&self) -> &str {
         self.editor.raw_text()
+    }
+
+    pub(super) fn committed_text(&self) -> String {
+        let mut text = String::from(self.text());
+        if let Some(range) = self.editor.raw_compose() {
+            text.replace_range(range.clone(), &self.displaced);
+        }
+        text
     }
 
     fn sync(&mut self, style: &TextStyle, layout: TextLayout, width: f32) -> bool {
@@ -77,6 +93,14 @@ impl TextInputEditState {
         changed
     }
 
+    pub(super) fn clear_composition(&mut self, ui: &Ui) {
+        if self.editor.is_composing() {
+            ui.with_plain_editor(&mut self.editor, |driver| {
+                cancel_preedit(driver, &mut self.displaced);
+            });
+        }
+    }
+
     pub(super) fn edit_from_key(
         &mut self,
         ui: &Ui,
@@ -93,7 +117,7 @@ impl TextInputEditState {
                 TextInputEditOutcome::handled()
             }
             Key::Character(_) if action_mod => TextInputEditOutcome::ignored(),
-            Key::Character(s) if !event.is_composing && editable_character(s) => {
+            Key::Character(s) if !event.is_composing && editable_text(s) => {
                 if read_only {
                     TextInputEditOutcome::handled()
                 } else {
@@ -201,6 +225,130 @@ impl TextInputEditState {
             _ => TextInputEditOutcome::ignored(),
         })
     }
+
+    pub(super) fn edit_from_text_input_event(
+        &mut self,
+        ui: &Ui,
+        event: &TextInputEvent,
+        read_only: bool,
+    ) -> TextInputEditOutcome {
+        if read_only
+            && !matches!(
+                event,
+                TextInputEvent::SetSelection(_) | TextInputEvent::CompositionEnd
+            )
+        {
+            return TextInputEditOutcome::ignored();
+        }
+        let displaced = &mut self.displaced;
+        ui.with_plain_editor(&mut self.editor, |driver| match event {
+            TextInputEvent::Insert(insert) => {
+                if !editable_text(&insert.text) {
+                    return TextInputEditOutcome::handled();
+                }
+                let replacement_range = match insert.replacement_range {
+                    Some(range) => {
+                        let Some(range) = range.to_range_in(driver.editor.raw_text()) else {
+                            return TextInputEditOutcome::ignored();
+                        };
+                        Some(range)
+                    }
+                    None => driver.editor.raw_compose().clone(),
+                };
+                if driver.editor.is_composing() {
+                    driver.finish_compose();
+                    displaced.clear();
+                }
+                if let Some(range) = replacement_range {
+                    driver.select_byte_range(range.start, range.end);
+                }
+                driver.insert_or_replace_selection(&insert.text);
+                TextInputEditOutcome::changed()
+            }
+            TextInputEvent::DeleteBackward => {
+                driver.backdelete();
+                TextInputEditOutcome::changed()
+            }
+            TextInputEvent::DeleteForward => {
+                driver.delete();
+                TextInputEditOutcome::changed()
+            }
+            TextInputEvent::DeleteSurrounding(delete) => {
+                match delete_surrounding(driver, *delete) {
+                    DeleteSurroundingOutcome::Changed => TextInputEditOutcome::changed(),
+                    DeleteSurroundingOutcome::Handled => TextInputEditOutcome::handled(),
+                    DeleteSurroundingOutcome::Ignored => TextInputEditOutcome::ignored(),
+                }
+            }
+            TextInputEvent::SetSelection(range) => {
+                if let Some(range) = range.to_range_in(driver.editor.raw_text()) {
+                    driver.select_byte_range(range.start, range.end);
+                    TextInputEditOutcome::handled()
+                } else {
+                    TextInputEditOutcome::ignored()
+                }
+            }
+            TextInputEvent::SetComposingRegion(range) => {
+                let Some(range) = range.to_range_in(driver.editor.raw_text()) else {
+                    return TextInputEditOutcome::ignored();
+                };
+                if let Some(active) = driver.editor.raw_compose() {
+                    return if *active == range {
+                        TextInputEditOutcome::handled()
+                    } else {
+                        TextInputEditOutcome::ignored()
+                    };
+                }
+                displaced.clear();
+                displaced.push_str(&driver.editor.raw_text()[range.clone()]);
+                driver.set_compose_byte_range(range.start, range.end);
+                TextInputEditOutcome::handled()
+            }
+            TextInputEvent::CompositionUpdate(state) => {
+                let selection = match state.selection {
+                    Some(selection) => {
+                        let Some(range) =
+                            TextTargetRange::utf8_bytes(selection.start, selection.end)
+                                .to_range_in(&state.text)
+                        else {
+                            return TextInputEditOutcome::ignored();
+                        };
+                        Some((range.start, range.end))
+                    }
+                    None => None,
+                };
+                if let Some(range) = state.replacement_range {
+                    let Some(range) = range.to_range_in(driver.editor.raw_text()) else {
+                        return TextInputEditOutcome::ignored();
+                    };
+                    if let Some(active) = driver.editor.raw_compose() {
+                        if *active != range {
+                            return TextInputEditOutcome::ignored();
+                        }
+                    } else if !state.text.is_empty() {
+                        driver.select_byte_range(range.start, range.end);
+                    }
+                }
+                if state.text.is_empty() {
+                    cancel_preedit(driver, displaced);
+                } else {
+                    if !driver.editor.is_composing() {
+                        let range = driver.editor.raw_selection().text_range();
+                        displaced.clear();
+                        displaced.push_str(&driver.editor.raw_text()[range]);
+                    }
+                    driver.set_compose(&state.text, selection);
+                }
+                TextInputEditOutcome::handled()
+            }
+            TextInputEvent::CompositionEnd => {
+                cancel_preedit(driver, displaced);
+                TextInputEditOutcome::handled()
+            }
+            TextInputEvent::Action(_) => TextInputEditOutcome::ignored(),
+            _ => TextInputEditOutcome::ignored(),
+        })
+    }
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -296,8 +444,56 @@ fn text_input_text_width(ui: &Ui, input: ElementId) -> f64 {
     (ui.effective_bounds(input).width() - TEXT_INPUT_PADDING_X * 2.0).max(0.0)
 }
 
-fn editable_character(s: &str) -> bool {
+fn editable_text(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|ch| !ch.is_control() || ch == ' ')
+}
+
+fn cancel_preedit(driver: &mut PlainEditorDriver<'_, Brush>, displaced: &mut String) {
+    let Some(range) = driver.editor.raw_compose().clone() else {
+        return;
+    };
+    if displaced.is_empty() {
+        driver.clear_compose();
+    } else {
+        driver.finish_compose();
+        driver.select_byte_range(range.start, range.end);
+        driver.insert_or_replace_selection(displaced);
+        driver.select_byte_range(range.start, range.start + displaced.len());
+        displaced.clear();
+    }
+}
+
+enum DeleteSurroundingOutcome {
+    Changed,
+    Handled,
+    Ignored,
+}
+
+fn delete_surrounding(
+    driver: &mut PlainEditorDriver<'_, Brush>,
+    delete: TextDeleteSurroundingEvent,
+) -> DeleteSurroundingOutcome {
+    if delete.encoding != TextRangeEncoding::Utf8Bytes {
+        return DeleteSurroundingOutcome::Ignored;
+    }
+    let mut changed = false;
+    if let Some(before) = NonZeroUsize::new(
+        usize::try_from(delete.before_length).expect("delete before length exceeds usize"),
+    ) {
+        driver.delete_bytes_before_selection(before);
+        changed = true;
+    }
+    if let Some(after) = NonZeroUsize::new(
+        usize::try_from(delete.after_length).expect("delete after length exceeds usize"),
+    ) {
+        driver.delete_bytes_after_selection(after);
+        changed = true;
+    }
+    if changed {
+        DeleteSurroundingOutcome::Changed
+    } else {
+        DeleteSurroundingOutcome::Handled
+    }
 }
 
 pub(super) fn move_editor_to_point(

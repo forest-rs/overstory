@@ -10,9 +10,9 @@ use crate::accessibility::apply_accesskit_text_attributes;
 use crate::behavior::{ArrangeContext, ArrangeResult, WidgetEventContext};
 use crate::controls::text::text_style;
 use crate::element::{Element, ElementId};
-use crate::event_runtime::{ClickEvent, DragEvent, FocusEvent, KeyEvent};
+use crate::event_runtime::{ClickEvent, DragEvent, FocusEvent, KeyEvent, TextInputRoutedEvent};
 use crate::template::TemplateContract;
-use crate::ui::Ui;
+use crate::ui::{TextInputDocumentSnapshot, Ui};
 use crate::widget::Widget;
 
 use super::editor::{
@@ -86,7 +86,7 @@ impl Widget for TextInputWidget {
         let input = element.id();
         let text_run = text_input_text_run_node_id(input);
         node.clear_label();
-        node.set_value(String::from(self.edit.text()));
+        node.set_value(self.edit.committed_text());
         node.set_text_selection(accesskit_selection_for_byte_range(
             self.edit.text(),
             text_run,
@@ -153,9 +153,11 @@ impl Widget for TextInputWidget {
     fn handle_focus(&mut self, ctx: &mut WidgetEventContext<'_>, event: FocusEvent<'_>) {
         let input = ctx.id();
         if event.focused == Some(input) {
-            self.edit_session_start = String::from(self.edit.text());
+            self.edit_session_start = self.edit.committed_text();
         }
         if event.previous == Some(input) && event.focused != Some(input) {
+            self.edit.clear_composition(ctx);
+            self.refresh_parts(ctx, input);
             self.commit_edit_session(ctx, input, TextInputEditCommitReason::FocusLost);
         }
     }
@@ -224,6 +226,11 @@ impl Widget for TextInputWidget {
         if !ctx.is_enabled(input) {
             return;
         }
+        // The IME owns editing keys while choosing a candidate, including
+        // Enter and Escape. Only translated text events should edit preedit.
+        if event.key.is_composing || self.edit.editor.is_composing() {
+            return;
+        }
         if matches!(event.key.key, Key::Named(NamedKey::Enter)) {
             self.submit(ctx, input);
             event.mark_handled();
@@ -240,7 +247,7 @@ impl Widget for TextInputWidget {
         let style = text_style(element, ctx);
         let read_only = read_only_from_ctx(ctx);
         sync_text_input_editor(ctx, input, &mut self.edit, &style);
-        let previous_text = String::from(self.edit.text());
+        let previous_text = self.edit.committed_text();
         let edit = self.edit.edit_from_key(ctx, event.key, read_only);
         if edit.handled {
             if edit.changed {
@@ -249,6 +256,63 @@ impl Widget for TextInputWidget {
                     input,
                     previous_text,
                     TextInputTextChangeSource::Keyboard,
+                );
+            }
+            self.refresh_parts(ctx, input);
+            event.mark_handled();
+        }
+    }
+
+    fn handle_text_input(
+        &mut self,
+        ctx: &mut WidgetEventContext<'_>,
+        event: TextInputRoutedEvent<'_>,
+    ) {
+        use ui_events::text::{TextInputAction, TextInputEvent};
+
+        let input = ctx.id();
+        if !event.is_target() {
+            return;
+        }
+        if !ctx.is_enabled(input) {
+            return;
+        }
+        let read_only = read_only_from_ctx(ctx);
+        if matches!(
+            event.text,
+            TextInputEvent::Action(
+                TextInputAction::Done
+                    | TextInputAction::Go
+                    | TextInputAction::Search
+                    | TextInputAction::Send
+                    | TextInputAction::Newline
+            )
+        ) {
+            if read_only || self.edit.editor.is_composing() {
+                return;
+            }
+            self.submit(ctx, input);
+            event.mark_handled();
+            return;
+        }
+        let Some(element) = ctx.element() else {
+            return;
+        };
+        let style = text_style(element, ctx);
+        sync_text_input_editor(ctx, input, &mut self.edit, &style);
+        let edit = self
+            .edit
+            .edit_from_text_input_event(ctx, event.text, read_only);
+        if edit.handled {
+            if edit.changed {
+                // Content remains committed until the edit succeeds. Preedit
+                // and selection changes never need to copy the document.
+                let previous_text = ctx.resolve_value_for(element, ctx.properties().content);
+                self.commit_content_changed(
+                    ctx,
+                    input,
+                    previous_text,
+                    TextInputTextChangeSource::TextInput,
                 );
             }
             self.refresh_parts(ctx, input);
@@ -289,7 +353,7 @@ impl Widget for TextInputWidget {
                 let Some(accesskit::ActionData::Value(value)) = request.data.as_ref() else {
                     return false;
                 };
-                let previous_text = String::from(self.edit.text());
+                let previous_text = self.edit.committed_text();
                 ctx.with_plain_editor(&mut self.edit.editor, |driver| {
                     driver.insert_or_replace_selection(value);
                 });
@@ -307,7 +371,7 @@ impl Widget for TextInputWidget {
                 let Some(accesskit::ActionData::Value(value)) = request.data.as_ref() else {
                     return false;
                 };
-                let previous_text = String::from(self.edit.text());
+                let previous_text = self.edit.committed_text();
                 ctx.with_plain_editor(&mut self.edit.editor, |driver| {
                     driver.editor.set_text(value);
                     driver.move_to_text_end();
@@ -440,14 +504,27 @@ fn text_word_starts(text: &str) -> Vec<u8> {
 }
 
 impl TextInputWidget {
+    pub(crate) fn document_snapshot(
+        &self,
+        cursor_area: Option<kurbo::Rect>,
+    ) -> TextInputDocumentSnapshot<'_> {
+        TextInputDocumentSnapshot {
+            text: self.edit.text(),
+            selection: self.edit.editor.raw_selection().text_range(),
+            composing_range: self.edit.editor.raw_compose().clone(),
+            cursor_area,
+        }
+    }
+
     fn submit(&mut self, ctx: &mut WidgetEventContext<'_>, input: ElementId) {
-        let submit = TextInputSubmitEvent::new(input, self.edit.text());
+        let submit_text = self.edit.committed_text();
+        let submit = TextInputSubmitEvent::new(input, &submit_text);
         self.submit.dispatch(ctx, submit);
     }
 
     fn commit_content(&self, ui: &mut Ui, input: ElementId) {
         let content = ui.properties().content;
-        ui.set_local(input, content, String::from(self.edit.text()));
+        ui.set_local(input, content, self.edit.committed_text());
     }
 
     fn commit_content_changed(
@@ -457,7 +534,7 @@ impl TextInputWidget {
         previous_text: String,
         source: TextInputTextChangeSource,
     ) -> bool {
-        let text = String::from(self.edit.text());
+        let text = self.edit.committed_text();
         if text == previous_text {
             return false;
         }
@@ -477,7 +554,7 @@ impl TextInputWidget {
         text: String,
         source: TextInputTextChangeSource,
     ) -> bool {
-        let previous_text = String::from(self.edit.text());
+        let previous_text = self.edit.committed_text();
         if previous_text == text {
             return false;
         }
@@ -494,11 +571,11 @@ impl TextInputWidget {
         input: ElementId,
         reason: TextInputEditCommitReason,
     ) {
-        if self.edit_session_start == self.edit.text() {
+        if self.edit_session_start == self.edit.committed_text() {
             return;
         }
         let previous_text = self.edit_session_start.clone();
-        let text = String::from(self.edit.text());
+        let text = self.edit.committed_text();
         self.edit_session_start = text.clone();
         self.edit_committed.dispatch(
             ui,
@@ -519,7 +596,7 @@ impl TextInputWidget {
         reason: TextInputEditRejectReason,
     ) {
         let restored_text = self.edit_session_start.clone();
-        let rejected_text = String::from(self.edit.text());
+        let rejected_text = self.edit.committed_text();
         if restored_text == rejected_text {
             return;
         }

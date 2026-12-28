@@ -28,6 +28,7 @@ use ui_events::keyboard::{KeyboardEvent, Modifiers};
 use ui_events::pointer::{
     PointerButton, PointerEvent as RawPointerEvent, PointerInfo, PointerState,
 };
+use ui_events::text::TextInputEvent as RawTextInputEvent;
 use understory_event_state::click::{ClickResult, ClickState};
 use understory_event_state::hover::{HoverEvent, HoverState};
 use understory_responder::types::{Dispatch, Phase};
@@ -208,6 +209,8 @@ pub enum RoutedHandlerScope {
 pub enum RoutedEventKind {
     /// Keyboard input routed from the focused element.
     Key,
+    /// Text editing input routed from the focused element.
+    TextInput,
     /// Pointer button press routed from the hit element.
     PointerDown,
     /// Pointer movement routed from the captured or hit element.
@@ -648,6 +651,60 @@ pub struct KeyDispatchResult {
     /// Whether the key was consumed by framework policy or a key handler.
     pub handled: bool,
     /// Whether a key handler explicitly stopped propagation.
+    pub propagation_stopped: bool,
+    /// Whether dispatch changed the focused element.
+    pub focus_changed: bool,
+    /// Focused element after dispatch, if any.
+    pub focused: Option<ElementId>,
+}
+
+/// Payload delivered to a widget for focused text editing input.
+#[derive(Debug)]
+pub struct TextInputRoutedEvent<'a> {
+    /// Shared routed-event metadata.
+    pub route: RoutedEventContext<'a>,
+    /// The full normalized text input event.
+    pub text: &'a RawTextInputEvent,
+}
+
+impl<'a> core::ops::Deref for TextInputRoutedEvent<'a> {
+    type Target = RoutedEventContext<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.route
+    }
+}
+
+impl TextInputRoutedEvent<'_> {
+    /// Marks this text input event handled.
+    pub fn mark_handled(&self) {
+        self.route.mark_handled();
+    }
+
+    /// Returns whether this text input event has been marked handled.
+    #[must_use]
+    pub fn is_handled(&self) -> bool {
+        self.route.is_handled()
+    }
+
+    /// Stops this text input event's remaining route without marking it handled.
+    pub fn stop_propagation(&self) {
+        self.route.stop_propagation();
+    }
+
+    /// Returns whether this text input event's propagation has been stopped.
+    #[must_use]
+    pub fn is_propagation_stopped(&self) -> bool {
+        self.route.is_propagation_stopped()
+    }
+}
+
+/// Result returned by [`Ui::dispatch_text_input_event`](crate::Ui::dispatch_text_input_event).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextInputDispatchResult {
+    /// Whether the text input event was consumed by framework policy or a widget.
+    pub handled: bool,
+    /// Whether a widget explicitly stopped propagation.
     pub propagation_stopped: bool,
     /// Whether dispatch changed the focused element.
     pub focus_changed: bool,

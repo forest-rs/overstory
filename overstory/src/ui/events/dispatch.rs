@@ -17,7 +17,7 @@ use crate::event_runtime::{
     ClickEvent, ClickHandlers, DragEvent, DragHandlers, FocusChangeReason, FocusEvent,
     FocusHandlers, HandlerFamily, KeyEvent, KeyHandlers, PointerEventKind, PointerHandlers,
     RoutedDispatchResult, RoutedEventContext, RoutedEventKind, RoutedEventOrigin, RoutedEventState,
-    ScrollEvent, ScrollHandlers, ScrollRouteState,
+    ScrollEvent, ScrollHandlers, ScrollRouteState, TextInputRoutedEvent,
 };
 use crate::widget::Widget;
 
@@ -151,6 +151,18 @@ impl Ui {
         self.with_widget_mut(node, |widget, ui| {
             let mut ctx = WidgetEventContext::new(node, ui);
             widget.handle_key(&mut ctx, KeyEvent { route, key: event });
+        });
+    }
+
+    pub(in crate::ui::events) fn dispatch_widget_text_input<'a>(
+        &mut self,
+        route: RoutedEventContext<'a>,
+        event: &'a ui_events::text::TextInputEvent,
+    ) {
+        let node = route.current();
+        self.with_widget_mut(node, |widget, ui| {
+            let mut ctx = WidgetEventContext::new(node, ui);
+            widget.handle_text_input(&mut ctx, TextInputRoutedEvent { route, text: event });
         });
     }
 
