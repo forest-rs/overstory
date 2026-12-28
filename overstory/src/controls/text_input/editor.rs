@@ -6,7 +6,6 @@ use core::num::NonZeroUsize;
 
 use kurbo::Rect;
 use parley::{FontFeatures, FontVariations, PlainEditor, PlainEditorDriver, StyleProperty};
-use peniko::{Brush, Color};
 use ui_events::text::{
     TextDeleteSurroundingEvent, TextInputEvent, TextRangeEncoding, TextTargetRange,
 };
@@ -16,7 +15,7 @@ use crate::controls::text::{text_layout, text_style};
 use crate::element::ElementId;
 use crate::layouts::{LayoutDimension, LayoutPlacement, LayoutSize};
 use crate::pseudos::PSEUDO_PLACEHOLDER_SHOWN;
-use crate::text::{parley_alignment, parley_scalar};
+use crate::text::{BrushIndex, FOREGROUND, parley_alignment, parley_scalar};
 use crate::ui::Ui;
 
 use super::ids::{TEXT_INPUT_HEIGHT, TEXT_INPUT_PADDING_X};
@@ -37,7 +36,7 @@ impl TextInputPointerState {
 }
 
 pub(super) struct TextInputEditState {
-    pub(super) editor: PlainEditor<Brush>,
+    pub(super) editor: PlainEditor<BrushIndex>,
     // Parley stores preedit in the raw buffer. Keep only the displaced text
     // so cancelling can restore it and a following commit can replace it.
     displaced: String,
@@ -472,17 +471,20 @@ fn text_input_text_width(ui: &Ui, input: ElementId) -> f64 {
 // A valid byte offset need not have a cursor in the shaped layout. Parley
 // can snap to another cluster or the end when there are no fonts. Never let
 // that redirect an explicit native replacement to unrelated text.
-fn select_exact(driver: &mut PlainEditorDriver<'_, Brush>, range: core::ops::Range<usize>) -> bool {
+fn select_exact(
+    driver: &mut PlainEditorDriver<'_, BrushIndex>,
+    range: core::ops::Range<usize>,
+) -> bool {
     select_directional(driver, range, false)
 }
 
-fn selection_ends(driver: &PlainEditorDriver<'_, Brush>) -> (usize, usize) {
+fn selection_ends(driver: &PlainEditorDriver<'_, BrushIndex>) -> (usize, usize) {
     let selection = driver.editor.raw_selection();
     (selection.anchor().index(), selection.focus().index())
 }
 
 fn select_directional(
-    driver: &mut PlainEditorDriver<'_, Brush>,
+    driver: &mut PlainEditorDriver<'_, BrushIndex>,
     range: core::ops::Range<usize>,
     reversed: bool,
 ) -> bool {
@@ -504,7 +506,7 @@ fn editable_text(s: &str) -> bool {
 }
 
 fn cancel_preedit(
-    driver: &mut PlainEditorDriver<'_, Brush>,
+    driver: &mut PlainEditorDriver<'_, BrushIndex>,
     displaced: &mut String,
     original: (usize, usize),
 ) {
@@ -552,7 +554,7 @@ fn context_bytes(
 }
 
 fn delete_surrounding(
-    driver: &mut PlainEditorDriver<'_, Brush>,
+    driver: &mut PlainEditorDriver<'_, BrushIndex>,
     delete: TextDeleteSurroundingEvent,
     original: &mut (usize, usize),
     displaced_len: usize,
@@ -610,7 +612,7 @@ pub(super) fn move_editor_to_point(
     input: ElementId,
     position: kurbo::Point,
     style: &TextStyle,
-    editor: &mut PlainEditor<Brush>,
+    editor: &mut PlainEditor<BrushIndex>,
 ) -> usize {
     let (local_x, local_y) = editor_local_point(ui, input, position, style);
     ui.with_plain_editor(editor, |driver| {
@@ -633,7 +635,7 @@ pub(super) fn editor_local_point(
 
 fn caret_layout(
     ui: &Ui,
-    editor: &mut PlainEditor<Brush>,
+    editor: &mut PlainEditor<BrushIndex>,
     style: &TextStyle,
 ) -> (LayoutPlacement, LayoutSize) {
     refresh_editor_layout(ui, editor);
@@ -647,7 +649,7 @@ fn caret_layout(
 
 fn selection_layout(
     ui: &Ui,
-    editor: &mut PlainEditor<Brush>,
+    editor: &mut PlainEditor<BrushIndex>,
     style: &TextStyle,
 ) -> (LayoutPlacement, LayoutSize) {
     refresh_editor_layout(ui, editor);
@@ -666,7 +668,7 @@ fn selection_layout(
     editor_rect_parts(rect, style.font_size)
 }
 
-fn refresh_editor_layout(ui: &Ui, editor: &mut PlainEditor<Brush>) {
+fn refresh_editor_layout(ui: &Ui, editor: &mut PlainEditor<BrushIndex>) {
     ui.with_plain_editor(editor, |driver| driver.refresh_layout());
 }
 
@@ -684,7 +686,7 @@ fn editor_rect_parts(rect: Rect, font_size: f32) -> (LayoutPlacement, LayoutSize
     )
 }
 
-fn apply_editor_style(editor: &mut PlainEditor<Brush>, style: &TextStyle) {
+fn apply_editor_style(editor: &mut PlainEditor<BrushIndex>, style: &TextStyle) {
     let styles = editor.edit_styles();
     styles.insert(StyleProperty::FontFamily(style.font_family.clone()));
     styles.insert(StyleProperty::FontSize(style.font_size));
@@ -702,9 +704,7 @@ fn apply_editor_style(editor: &mut PlainEditor<Brush>, style: &TextStyle) {
     styles.insert(StyleProperty::WordBreak(style.word_break));
     styles.insert(StyleProperty::OverflowWrap(style.overflow_wrap));
     styles.insert(StyleProperty::TextWrapMode(style.text_wrap_mode));
-    styles.insert(StyleProperty::Brush(Brush::Solid(Color::from_rgba8(
-        0, 0, 0, 0xff,
-    ))));
+    styles.insert(StyleProperty::Brush(FOREGROUND));
 }
 
 pub(super) fn initial_text_input_style(font_size: f64) -> TextStyle {

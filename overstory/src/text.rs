@@ -34,6 +34,11 @@ use understory_presentation::{
     TextStyle as PresentationTextStyle,
 };
 
+// Indices are local to a paint call. Plain text has one entry, the
+// current foreground, so cached geometry never owns a paint resource.
+pub(crate) type BrushIndex = u16;
+pub(crate) const FOREGROUND: BrushIndex = 0;
+
 const DEFAULT_LAYOUT_CACHE_CAPACITY: usize = 512;
 const MAX_ADVANCE_COMPATIBILITY_EPSILON: f32 = 0.01;
 
@@ -257,7 +262,7 @@ pub struct TextEngine {
     /// Font discovery + source cache.
     pub font_context: FontContext,
     /// Working context for building text layouts.
-    pub layout_context: LayoutContext<Brush>,
+    pub layout_context: LayoutContext<BrushIndex>,
     layout_cache: TextLayoutCache,
 }
 
@@ -337,7 +342,7 @@ impl TextEngine {
         style: &PresentationTextStyle,
         text_layout: PresentationTextLayout,
         max_advance: Option<f32>,
-    ) -> Layout<Brush> {
+    ) -> Layout<BrushIndex> {
         let mut builder =
             self.layout_context
                 .ranged_builder(&mut self.font_context, text, 1.0, true);
@@ -362,7 +367,7 @@ impl TextEngine {
         builder.push_default(StyleProperty::WordBreak(style.word_break));
         builder.push_default(StyleProperty::OverflowWrap(style.overflow_wrap));
         builder.push_default(StyleProperty::TextWrapMode(style.text_wrap_mode));
-        builder.push_default(StyleProperty::Brush(Brush::default()));
+        builder.push_default(StyleProperty::Brush(FOREGROUND));
         let mut layout = builder.build(text);
         // Parley applies alignment as each line is broken.
         layout.set_alignment(
@@ -375,8 +380,8 @@ impl TextEngine {
 
     pub(crate) fn with_plain_editor<R>(
         &mut self,
-        editor: &mut PlainEditor<Brush>,
-        f: impl FnOnce(&mut PlainEditorDriver<'_, Brush>) -> R,
+        editor: &mut PlainEditor<BrushIndex>,
+        f: impl FnOnce(&mut PlainEditorDriver<'_, BrushIndex>) -> R,
     ) -> R {
         let mut driver = editor.driver(&mut self.font_context, &mut self.layout_context);
         f(&mut driver)
@@ -418,23 +423,26 @@ impl Default for TextEngine {
 /// multiple widgets with the same text and geometry-affecting style.
 #[derive(Clone)]
 pub struct TextLayout {
-    layout: Rc<Layout<Brush>>,
+    layout: Rc<Layout<BrushIndex>>,
 }
 
 impl TextLayout {
-    fn new(layout: Rc<Layout<Brush>>) -> Self {
+    fn new(layout: Rc<Layout<BrushIndex>>) -> Self {
         Self { layout }
     }
 
-    /// Returns the shaped parley layout.
+    /// Returns the shaped Parley layout.
+    ///
+    /// Brush indices refer to paint-time resources. For plain text, index
+    /// zero denotes the foreground supplied by the element being painted.
     #[must_use]
-    pub fn layout(&self) -> &Layout<Brush> {
+    pub fn layout(&self) -> &Layout<BrushIndex> {
         self.layout.as_ref()
     }
 }
 
 impl core::ops::Deref for TextLayout {
-    type Target = Layout<Brush>;
+    type Target = Layout<BrushIndex>;
 
     fn deref(&self) -> &Self::Target {
         self.layout()
@@ -462,7 +470,7 @@ pub struct TextLayoutCacheStats {
 }
 
 struct TextLayoutCache {
-    entries: HashMap<TextLayoutKey, Rc<Layout<Brush>>>,
+    entries: HashMap<TextLayoutKey, Rc<Layout<BrushIndex>>>,
     insertion_order: VecDeque<TextLayoutKey>,
     capacity: usize,
     stats: TextLayoutCacheStats,
@@ -489,7 +497,7 @@ impl TextLayoutCache {
         Some(TextLayout::new(layout))
     }
 
-    fn insert(&mut self, key: TextLayoutKey, layout: Layout<Brush>) -> TextLayout {
+    fn insert(&mut self, key: TextLayoutKey, layout: Layout<BrushIndex>) -> TextLayout {
         self.stats.misses += 1;
         let layout = Rc::new(layout);
         if self.capacity == 0 {
@@ -580,7 +588,7 @@ impl Equivalent<TextLayoutKey> for TextLayoutLookupKey<'_> {
 }
 
 impl TextLayoutLookupKey<'_> {
-    fn is_satisfied_by(&self, key: &TextLayoutKey, layout: &Layout<Brush>) -> bool {
+    fn is_satisfied_by(&self, key: &TextLayoutKey, layout: &Layout<BrushIndex>) -> bool {
         self.text == key.text.as_ref()
             && self.style == key.style
             && self.policy == key.policy
@@ -613,7 +621,7 @@ impl TextLayoutPolicyKey {
 
     // Only left-aligned lines keep their offsets when the container changes
     // width. Parley resolves automatic direction from the shaped paragraph.
-    fn is_left_aligned(self, layout: &Layout<Brush>) -> bool {
+    fn is_left_aligned(self, layout: &Layout<BrushIndex>) -> bool {
         match self.align {
             TextAlign::Start => !layout.is_rtl(),
             TextAlign::End => layout.is_rtl(),
@@ -677,8 +685,8 @@ fn parley_max_advance(wrap_width: Option<f64>) -> Option<f32> {
 pub(crate) fn render_text<S>(
     painter: &mut Painter<'_, S>,
     transform: Affine,
-    layout: &Layout<Brush>,
-    brush: &Brush,
+    layout: &Layout<BrushIndex>,
+    brushes: &[Brush],
 ) where
     S: PaintSink + ?Sized,
 {
@@ -694,7 +702,7 @@ pub(crate) fn render_text<S>(
             coords.clear();
             coords.extend(run.normalized_coords().iter().map(|coord| coord.to_bits()));
             painter
-                .glyphs(run.font(), brush)
+                .glyphs(run.font(), &brushes[usize::from(glyph_run.style().brush)])
                 .transform(transform)
                 .font_size(run.font_size())
                 .pixel_snap(GlyphPixelSnap::Hinted)
@@ -718,6 +726,48 @@ mod tests {
         let error = TextResources::builder().register_font(b"not a font").err();
 
         assert_eq!(error, Some(FontRegistrationError::InvalidData));
+    }
+
+    #[cfg(feature = "system-fonts")]
+    #[test]
+    fn glyph_runs_resolve_their_own_paint_time_brush_index() {
+        use imaging::{
+            Painter,
+            record::{Command, Draw, Scene},
+        };
+        use kurbo::Affine;
+        use parley::StyleProperty;
+        use peniko::{Brush, Color};
+
+        let mut engine = TextEngine::new();
+        let mut builder =
+            engine
+                .layout_context
+                .ranged_builder(&mut engine.font_context, "AB", 1.0, true);
+        builder.push(StyleProperty::Brush(1), 0..1);
+        let mut layout = builder.build("AB");
+        layout.break_all_lines(None);
+        let brushes = [
+            Brush::Solid(Color::from_rgb8(255, 0, 0)),
+            Brush::Solid(Color::from_rgb8(0, 0, 255)),
+        ];
+        let mut scene = Scene::new();
+        super::render_text(
+            &mut Painter::new(&mut scene),
+            Affine::IDENTITY,
+            &layout,
+            &brushes,
+        );
+        let painted = scene.commands().iter().filter_map(|command| {
+            if let Command::Draw(id) = command
+                && let Draw::GlyphRun(run) = scene.draw_op(*id)
+            {
+                return Some(&run.brush);
+            }
+            None
+        });
+        let brushes = brushes.map(imaging::Brush::from);
+        assert!(painted.eq([&brushes[1], &brushes[0]]));
     }
 
     #[test]

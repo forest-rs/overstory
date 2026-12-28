@@ -20,7 +20,7 @@ use crate::behavior::PresentContext;
 use crate::channels::{COMPOSE, GEOMETRY, PAINT};
 use crate::element::ElementId;
 use crate::lookup::UiResolveLookup;
-use crate::text::TextEngine;
+use crate::text::{BrushIndex, TextEngine};
 
 use super::Ui;
 
@@ -372,7 +372,7 @@ fn lower_presentation(
                         &mut painter,
                         Affine::translate((origin.x, origin.y)),
                         &layout,
-                        fg,
+                        core::slice::from_ref(fg),
                     );
                 }
             }
@@ -388,8 +388,8 @@ fn lower_presentation(
 impl Ui {
     pub(crate) fn with_plain_editor<R>(
         &self,
-        editor: &mut parley::PlainEditor<Brush>,
-        f: impl FnOnce(&mut parley::PlainEditorDriver<'_, Brush>) -> R,
+        editor: &mut parley::PlainEditor<BrushIndex>,
+        f: impl FnOnce(&mut parley::PlainEditorDriver<'_, BrushIndex>) -> R,
     ) -> R {
         self.text.borrow_mut().with_plain_editor(editor, f)
     }
