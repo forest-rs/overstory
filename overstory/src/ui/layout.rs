@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use kurbo::{Point, Rect, RoundedRect, Size, Vec2};
 use understory_box_tree::NodeId;
 use understory_presentation::{BorderStyle, Edges};
+use understory_property::{DependencyObject, LocalValueSource};
 
 use crate::behavior::{KnownDimensions, MeasureConstraints};
 use crate::channels::{ARRANGE, LAYOUT};
@@ -573,8 +574,17 @@ impl Ui {
             origin.y + f64::from(layout.size.height),
         );
         let bounds_prop = self.properties.bounds;
-        self.set_local(id, bounds_prop, rect);
-        self.frame_stats.bounds_written += 1;
+        // Compare the arranged slot itself. A matching cascade or animation
+        // value must not prevent layout from establishing the local target.
+        if self.get(id).and_then(|element| {
+            element
+                .property_store()
+                .get_local_at_source(bounds_prop, LocalValueSource::Local)
+        }) != Some(&rect)
+        {
+            self.set_local(id, bounds_prop, rect);
+            self.frame_stats.bounds_written += 1;
+        }
         let visible = parent_visible && self.visibility(id) == Some(Visibility::Visible);
         let child_offset = self
             .get(id)
@@ -643,12 +653,16 @@ impl Ui {
         self.composition.set_opacity(id, opacity);
         self.composition.set_hidden(id, !visible);
 
-        let children: Vec<ElementId> = self
-            .get(id)
-            .map(|el| el.children().to_vec())
-            .unwrap_or_default();
+        // Arrangement writes geometry only. Widget hooks that can edit
+        // the child list run in a separate pass.
         let child_origin = origin + child_offset;
-        for child in children {
+        let count = self.get(id).map_or(0, |el| el.children().len());
+        for index in 0..count {
+            let child = self
+                .elements
+                .get(id)
+                .expect("live layout parent")
+                .children()[index];
             self.write_bounds_recursive(
                 child,
                 child_origin,

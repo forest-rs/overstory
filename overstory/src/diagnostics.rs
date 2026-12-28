@@ -221,7 +221,8 @@ pub struct UiFrameStats {
     pub layout_style_updates: usize,
     /// Widget measure callbacks invoked by the layout engine.
     pub measured_widgets: usize,
-    /// Element bounds written back after layout.
+    /// Writes to local bounds during arrangement. An element whose local
+    /// rectangle is unchanged contributes zero, even when visited.
     pub bounds_written: usize,
     /// Elements visited for element-realization hooks after arrange.
     pub element_realize_visits: usize,
