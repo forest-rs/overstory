@@ -12,8 +12,9 @@ use peniko::{Brush, Color, Fill};
 use understory_box_tree::NodeId;
 use understory_layer_tree::layer::SurfaceId;
 use understory_presentation::{
-    BorderSide, BorderSideGeometry, BorderStyle, BoxContour, BoxDecorationGeometry, PathPaintOrder,
-    PathPrimitive, PresentationStore, Primitive, Side, SurfacePrimitive, TextPrimitive,
+    BaseDirection, BorderSide, BorderSideGeometry, BorderStyle, BoxContour, BoxDecorationGeometry,
+    PathPaintOrder, PathPrimitive, PresentationStore, Primitive, Side, SurfacePrimitive, TextAlign,
+    TextPrimitive, TextWrapMode,
 };
 
 use crate::behavior::PresentContext;
@@ -24,8 +25,21 @@ use crate::text::{BrushIndex, TextEngine};
 
 use super::Ui;
 
-fn plain_text_wraps(plain: &understory_presentation::PlainTextPrimitive) -> bool {
-    plain.style.text_wrap_mode != understory_presentation::TextStyle::default().text_wrap_mode
+fn text_paint_width(
+    plain: &understory_presentation::PlainTextPrimitive,
+    width: f64,
+) -> Option<f64> {
+    // Reuse the natural measurement for ordinary left-aligned labels. Even
+    // unwrapped text needs the box width for centering or right alignment.
+    // Auto can resolve to RTL, including when the application is LTR.
+    match (
+        plain.style.text_wrap_mode,
+        plain.layout.align,
+        plain.layout.base_direction,
+    ) {
+        (TextWrapMode::NoWrap, TextAlign::Start, BaseDirection::Ltr) => None,
+        _ => Some(width),
+    }
 }
 
 fn lower_path<S: imaging::PaintSink + ?Sized>(
@@ -361,11 +375,7 @@ fn lower_presentation(
                         plain.content.as_str(),
                         &plain.style,
                         plain.layout,
-                        if plain_text_wraps(plain) {
-                            Some(bounds.width())
-                        } else {
-                            None
-                        },
+                        text_paint_width(plain, bounds.width()),
                     );
                     let origin = bounds.origin();
                     crate::text::render_text(

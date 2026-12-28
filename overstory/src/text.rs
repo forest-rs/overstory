@@ -308,7 +308,7 @@ impl TextEngine {
         text_layout: PresentationTextLayout,
         wrap_width: Option<f64>,
     ) -> TextLayout {
-        let max_advance = parley_max_advance(wrap_width);
+        let max_advance = parley_max_advance(wrap_width, style.text_wrap_mode);
         let policy = TextLayoutPolicyKey::new(text_layout);
         let lookup = TextLayoutLookupKey::new(text, style, policy, max_advance);
         if let Some(layout) = self.layout_cache.get(&lookup) {
@@ -667,12 +667,17 @@ impl ScalarKey {
 /// through `f64` bounds before painting. A text run measured at its natural
 /// width can otherwise be re-shaped against a maximum advance that is a hair
 /// smaller than Parley's own line width and wrap spuriously.
-fn parley_max_advance(wrap_width: Option<f64>) -> Option<f32> {
+fn parley_max_advance(wrap_width: Option<f64>, mode: parley::TextWrapMode) -> Option<f32> {
     const WRAP_WIDTH_TOLERANCE: f32 = 0.5;
 
     let width = wrap_width?;
     if width.is_finite() && width > 0.0 {
-        Some(parley_scalar(width) + WRAP_WIDTH_TOLERANCE)
+        let width = parley_scalar(width);
+        Some(match mode {
+            parley::TextWrapMode::Wrap => width + WRAP_WIDTH_TOLERANCE,
+            // Match the exact width used by PlainEditor for caret geometry.
+            parley::TextWrapMode::NoWrap => width,
+        })
     } else {
         None
     }
