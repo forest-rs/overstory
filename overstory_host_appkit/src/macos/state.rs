@@ -37,7 +37,7 @@ use ui_events::text::TextInputEvent;
 
 use super::accessibility::AccessKitState;
 use super::cursor::set_cursor;
-use super::input::{InputResponders, install_input_responders};
+use super::input::install_input_responders;
 use super::text_input::sync_text_input;
 use super::time::AppleTimeMap;
 use super::window::{
@@ -148,7 +148,7 @@ pub(crate) struct WindowState {
         reason = "kept alive so NSWindow delegate callbacks remain installed"
     )]
     window_delegate: Retained<WindowDelegate>,
-    pub(super) responders: InputResponders,
+    pub(super) last_text_state: Option<super::text_input::TextState>,
     metal_layer: Retained<CAMetalLayer>,
     pub(super) content_view: Retained<ContentView>,
     pub(super) window: Retained<NSWindow>,
@@ -437,9 +437,9 @@ where
         ))?
     };
 
-    let window_delegate = WindowDelegate::new(mtm);
+    let window_delegate = WindowDelegate::new(mtm, &content_view);
     window.setDelegate(Some(ProtocolObject::from_ref(&*window_delegate)));
-    let responders = install_input_responders(mtm, &window, &content_view);
+    install_input_responders(&window, &content_view);
     let accesskit = AccessKitState::new(&content_view);
 
     let presenter = WgpuPresenter::new(
@@ -462,7 +462,7 @@ where
         display_link,
         display_link_started: false,
         window_delegate,
-        responders,
+        last_text_state: None,
         metal_layer,
         content_view,
         window,

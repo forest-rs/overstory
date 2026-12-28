@@ -5,15 +5,13 @@
 //! UTF-8 buffer. Convert native ranges only against the current document.
 
 use alloc::{rc::Rc, string::String};
-use core::{cell::Cell, ops::Range, ptr};
+use core::{cell::Cell, ops::Range};
 
 use dpi::{PhysicalPosition, PhysicalSize};
-use objc2::{MainThreadMarker, rc::Retained};
-use objc2_app_kit::{NSApplication, NSEvent};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use overstory::{ElementId, TextInputDocumentSnapshot};
 use ui_events::edit::EditCommandEvent;
-use ui_events::keyboard::{KeyState, KeyboardEvent};
+use ui_events::keyboard::KeyboardEvent;
 use ui_events::text::{TextInputAction, TextInputEvent, TextRangeEncoding, TextTargetRange};
 use ui_events_appkit::{AppKitTextInputResponderHost, EventDisposition};
 use ui_text_input::{
@@ -53,12 +51,12 @@ pub(super) fn sync_text_input() {
             })
         });
         let target = next.as_ref().and(state.host.ui().focused());
-        let responders = &mut state.responders;
+        let responders = state.content_view.responders();
         let old = responders.editor.get();
-        if target == old && next == responders.last {
+        if target == old && next == state.last_text_state {
             return None;
         }
-        responders.last = next;
+        state.last_text_state = next;
         Some((
             state.window.clone(),
             responders.input.clone(),
@@ -95,38 +93,21 @@ pub(super) fn sync_text_input() {
 }
 
 pub(super) struct TextHost {
-    mtm: MainThreadMarker,
     editor: Rc<Cell<Option<ElementId>>>,
-    // An edit can arrive independently of a key press. Only suppress the
-    // keyboard fallback for the very same native event, never the next key.
-    edited_event: Cell<Option<Retained<NSEvent>>>,
 }
 
 impl TextHost {
-    pub(super) fn new(mtm: MainThreadMarker, editor: Rc<Cell<Option<ElementId>>>) -> Self {
-        Self {
-            mtm,
-            editor,
-            edited_event: Cell::new(None),
-        }
-    }
-
-    fn current_event(&self) -> Option<Retained<NSEvent>> {
-        NSApplication::sharedApplication(self.mtm).currentEvent()
+    pub(super) fn new(editor: Rc<Cell<Option<ElementId>>>) -> Self {
+        Self { editor }
     }
 
     fn edit(&self, events: &[TextInputEvent]) -> EventDisposition {
         let Some(editor) = self.editor.get() else {
             return EventDisposition::Unhandled;
         };
-        let current = self.current_event();
-        let disposition = dispatch_input(|state| {
+        dispatch_input(|state| {
             state.host.ui().focused() == Some(editor) && state.dispatch_text_input(events)
-        });
-        if disposition.is_handled() {
-            self.edited_event.set(current);
-        }
-        disposition
+        })
     }
 
     fn query<T>(&self, read: impl FnOnce(TextInputDocumentSnapshot<'_>) -> Option<T>) -> Option<T> {
@@ -146,14 +127,6 @@ fn with_state<T>(read: impl FnOnce(&WindowState) -> Option<T>) -> Option<T> {
 
 impl AppKitTextInputResponderHost for TextHost {
     fn handle_keyboard_event(&self, event: KeyboardEvent) -> EventDisposition {
-        if event.state == KeyState::Down
-            && let Some(edited) = self.edited_event.take()
-            && self
-                .current_event()
-                .is_some_and(|current| ptr::eq(&*current, &*edited))
-        {
-            return EventDisposition::Handled;
-        }
         dispatch_input(|state| state.dispatch_keyboard_event(&event))
     }
 
