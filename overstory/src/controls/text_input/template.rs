@@ -17,11 +17,6 @@ pub(crate) fn default_text_input_template() -> crate::template::ControlTemplate 
 }
 
 fn text_input_template_spec() -> TemplateSpec {
-    // TODO(text): Editable text is still rendered through a `TextWidget`
-    // template part, while `PlainEditor` owns editing, caret, and selection
-    // geometry. That can shape the same text twice after edits. Keep this
-    // conservative until editor-backed rendering can flow through the
-    // presentation model, likely as a keyed prepared-text primitive/store.
     TemplateSpec::from_nodes([
         TemplateNode::surface_slot(SLOT_TEXT_INPUT_SELECTION)
             .with_layout(text_input_selection_layout()),

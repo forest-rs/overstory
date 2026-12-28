@@ -12,8 +12,7 @@
 //!   cache policy, style-key construction, and presentation lowering.
 //! - Let repeated labels share shaped layouts across controls when text, style,
 //!   and compatible width inputs match.
-//! - Add prepared editable-text rendering so `TextInput` and future `TextArea`
-//!   can use `PlainEditor` layout state without bypassing presentation.
+//! - Keep prepared editable text in its editor, outside the label cache.
 //! - Grow toward richer text through spans, locale, bidi, font fallback,
 //!   wrapping, overflow, and accessibility without making simple labels slow.
 //! - Keep font discovery host-explicit where possible so no-std and browser
@@ -685,8 +684,7 @@ fn parley_max_advance(wrap_width: Option<f64>, mode: parley::TextWrapMode) -> Op
 
 /// Emits a built parley `Layout` as glyph runs through `painter`.
 ///
-/// Underlines and strikethroughs are omitted for now; they'll come back when
-/// richer text styling lands.
+/// Parley supplies run-local underlines for marked text during composition.
 pub(crate) fn render_text<S>(
     painter: &mut Painter<'_, S>,
     transform: Affine,
@@ -704,10 +702,28 @@ pub(crate) fn render_text<S>(
                 continue;
             };
             let run = glyph_run.run();
+            let style = glyph_run.style();
+            if let Some(underline) = &style.underline {
+                let metrics = run.font_metrics();
+                let width = underline.size.unwrap_or(metrics.underline_size);
+                let offset = underline.offset.unwrap_or(metrics.underline_offset);
+                let top = glyph_run.baseline() - offset;
+                let x = f64::from(glyph_run.offset());
+                let y = f64::from(top + width * 0.5);
+                let line = kurbo::Line::new((x, y), (x + f64::from(glyph_run.advance()), y));
+                painter
+                    .stroke(
+                        line,
+                        &kurbo::Stroke::new(f64::from(width)),
+                        &brushes[usize::from(underline.brush)],
+                    )
+                    .transform(transform)
+                    .draw();
+            }
             coords.clear();
             coords.extend(run.normalized_coords().iter().map(|coord| coord.to_bits()));
             painter
-                .glyphs(run.font(), &brushes[usize::from(glyph_run.style().brush)])
+                .glyphs(run.font(), &brushes[usize::from(style.brush)])
                 .transform(transform)
                 .font_size(run.font_size())
                 .pixel_snap(GlyphPixelSnap::Hinted)

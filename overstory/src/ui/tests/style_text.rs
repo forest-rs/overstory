@@ -713,3 +713,95 @@ fn text_style_resolution_carries_font_feature_settings() {
     assert_eq!(style.font_variations.as_ref(), variations.as_ref());
     assert_eq!(style.font_features.as_ref(), features.as_ref());
 }
+
+#[test]
+fn editing_and_repainting_use_the_prepared_editor_layout() {
+    use crate::{LayoutDirection, TextInput, controls::text_input::SLOT_TEXT_INPUT_TEXT};
+    use imaging::record::Draw;
+    use ui_events::text::{CompositionState, TextInputEvent, TextRange};
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("abc"));
+    assert!(ui.set_focus(Some(input)));
+    let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
+    let cache = ui.text_layout_cache_stats();
+    let paint = |ui: &mut Ui| {
+        ui.compute_layout(Size::new(320.0, 80.0));
+        ui.refresh_presentation_surfaces();
+        let scene = ui
+            .composition
+            .surface(ui.composition.surface_for(part).unwrap())
+            .unwrap();
+        let mut glyphs = 0;
+        let mut strokes = 0;
+        for command in scene.commands() {
+            if let Command::Draw(id) = command {
+                match scene.draw_op(*id) {
+                    Draw::GlyphRun(run) => glyphs += run.glyphs.len(),
+                    Draw::Stroke { .. } => strokes += 1,
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(
+            ui.text_layout_cache_stats(),
+            cache,
+            "editable text entered the label cache"
+        );
+        (glyphs, strokes)
+    };
+    assert_eq!(paint(&mut ui), (3, 0));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(
+            CompositionState::new("ni").with_selection(TextRange::new(2, 2)),
+        ))
+        .handled
+    );
+    assert_eq!(paint(&mut ui), (5, 1));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("ni"))
+            .handled
+    );
+    assert_eq!(
+        paint(&mut ui),
+        (5, 0),
+        "accepting unchanged marked text removes its underline"
+    );
+    ui.set_layout_direction(input, LayoutDirection::Rtl);
+    assert_eq!(paint(&mut ui), (5, 0));
+}
+
+#[test]
+fn template_text_slot_drives_editor_typography_without_a_selection_slot() {
+    use crate::{
+        TextInput,
+        controls::text_input::{SLOT_TEXT_INPUT_CARET, SLOT_TEXT_INPUT_TEXT, set_text_input_text},
+        template::{TemplateNode, TemplateSpec},
+    };
+    let mut ui = Ui::new();
+    let template = TemplateSpec::from_nodes([
+        TemplateNode::text_slot(SLOT_TEXT_INPUT_TEXT),
+        TemplateNode::surface_slot(SLOT_TEXT_INPUT_CARET),
+    ]);
+    let input = ui.append(
+        ui.root(),
+        TextInput::new().placeholder("Search").template(template),
+    );
+    let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
+    let paint = |ui: &mut Ui| {
+        ui.compute_layout(Size::new(320.0, 80.0));
+        ui.refresh_presentation_surfaces();
+        recorded_draws(ui, part)
+            .find_map(|draw| match draw {
+                imaging::record::Draw::GlyphRun(run) => Some(run.font_size),
+                _ => None,
+            })
+            .expect("expected visible text")
+    };
+    paint(&mut ui);
+    assert!(set_text_input_text(&mut ui, input, "Input"));
+    let cache = ui.text_layout_cache_stats();
+    paint(&mut ui);
+    ui.set_local(part, ui.properties().font_size, 23.0);
+    assert_eq!(paint(&mut ui), 23.0);
+    assert_eq!(ui.text_layout_cache_stats(), cache);
+}

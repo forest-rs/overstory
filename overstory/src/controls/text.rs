@@ -110,7 +110,17 @@ impl Widget for TextWidget {
 
     fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut imaging::Painter<'_>) {
         let rendered_text: String = ctx.get_value(element, ctx.properties.text);
-        paint_plain_text(element, ctx, painter, &rendered_text);
+        if let Some(layout) = super::text_input::prepared_layout(element, ctx, &rendered_text) {
+            let brush = ctx.get_value(element, ctx.properties.foreground);
+            crate::text::render_text(
+                painter,
+                kurbo::Affine::IDENTITY,
+                layout,
+                core::slice::from_ref(&brush),
+            );
+        } else {
+            paint_plain_text(element, ctx, painter, &rendered_text);
+        }
     }
 
     fn measure(
@@ -120,6 +130,12 @@ impl Widget for TextWidget {
         constraints: MeasureConstraints,
     ) -> Option<Size> {
         let text: String = ctx.get_value(element, ctx.properties.text);
+        if let Some(layout) = super::text_input::prepared_layout(element, ctx, &text) {
+            return Some(Size::new(
+                f64::from(layout.width()),
+                f64::from(layout.height()),
+            ));
+        }
         Some(measure_plain_text(element, ctx, constraints, &text))
     }
 }
