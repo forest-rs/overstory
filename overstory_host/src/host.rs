@@ -1242,6 +1242,81 @@ mod tests {
     }
 
     #[test]
+    fn pen_samples_reach_handlers_and_widgets_without_flattening() {
+        use alloc::boxed::Box;
+        use overstory::{
+            PointerEventKind, PointerRoutedEvent, RoutedEventKind, Widget, WidgetEventContext,
+        };
+        use ui_events::pointer::{PersistentDeviceId, PointerUpdate};
+
+        #[derive(Debug)]
+        struct Canvas(Rc<RefCell<Option<PointerUpdate>>>);
+        impl Widget for Canvas {
+            fn handle_pointer(
+                &mut self,
+                _: &mut WidgetEventContext<'_>,
+                event: PointerRoutedEvent<'_>,
+            ) {
+                if event.kind == RoutedEventKind::PointerMove && event.phase().is_target() {
+                    let Some(PointerEvent::Move(update)) = event.raw else {
+                        panic!()
+                    };
+                    *self.0.borrow_mut() = Some(update.clone());
+                }
+            }
+        }
+
+        let mut ui = Ui::new();
+        let widget = Rc::new(RefCell::new(None));
+        let handler = Rc::new(RefCell::new(None));
+        let canvas = ui.append_widget(ui.root(), Box::new(Canvas(widget.clone())));
+        ui.set_layout(canvas, Layout::new().logical_size(40., 40.));
+        ui.compute_layout(Size::new(100., 100.));
+        let seen = handler.clone();
+        ui.events(canvas)
+            .pointer(PointerEventKind::Move, move |_, event| {
+                if event.phase().is_target() {
+                    assert_eq!(event.position, Some(Point::new(30., 20.)));
+                    let Some(PointerEvent::Move(update)) = event.raw else {
+                        panic!()
+                    };
+                    assert_eq!(event.state, Some(&update.current));
+                    assert_eq!(event.pointer, update.pointer);
+                    *seen.borrow_mut() = Some(update.clone());
+                }
+            });
+
+        let sample = |time, x, pressure| {
+            let mut state = pointer_state(Point::new(x, 40.), time, true);
+            state.scale_factor = 2.;
+            state.pressure = pressure;
+            state.orientation.altitude = 0.4;
+            state.orientation.azimuth = 1.2;
+            state.tangential_pressure = -0.25;
+            state.buttons.insert(PointerButton::PenEraser);
+            state
+        };
+        let event = PointerEvent::Move(PointerUpdate {
+            pointer: PointerInfo {
+                pointer_id: PointerId::new(37),
+                persistent_device_id: PersistentDeviceId::new(83),
+                pointer_type: PointerType::Pen,
+            },
+            current: sample(120, 60., 0.6),
+            coalesced: alloc::vec![sample(100, 50., 0.2), sample(110, 55., 0.4)],
+            predicted: alloc::vec![sample(130, 65., 0.8)],
+        });
+        let mut host = UiHost::new(ui);
+        host.dispatch_pointer_event_at(&event, 125);
+        let PointerEvent::Move(event) = event else {
+            unreachable!()
+        };
+        assert_eq!(handler.borrow().as_ref(), Some(&event));
+        assert_eq!(widget.borrow().as_ref(), Some(&event));
+        assert_eq!(host.ui().now(), 125);
+    }
+
+    #[test]
     fn pointer_and_untimestamped_dispatch_share_a_non_regressing_clock() {
         let mut host = UiHost::new(Ui::new());
         let key = KeyboardEvent::key_down(Key::Named(NamedKey::Enter), Code::Enter);
