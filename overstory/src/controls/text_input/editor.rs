@@ -655,11 +655,12 @@ fn caret_layout(
     editor: &PlainEditor<BrushIndex>,
     style: &TextStyle,
 ) -> (LayoutPlacement, LayoutSize) {
-    let font_size = f64::from(style.font_size);
-    let rect = editor
-        .cursor_geometry(1.5)
-        .map(rect_from_bounding_box)
-        .unwrap_or_else(|| Rect::new(0.0, 0.0, 1.5, font_size * 1.25));
+    // A preedit can explicitly hide the caret. Keep the insertion point
+    // available to the native IME, but give the caret no paintable width.
+    let width = if editor.is_cursor_visible() { 1.5 } else { 0.0 };
+    let rect = editor.try_layout().map_or(Rect::ZERO, |layout| {
+        rect_from_bounding_box(editor.raw_selection().focus().geometry(layout, width))
+    });
     editor_rect_parts(rect, style.font_size)
 }
 
