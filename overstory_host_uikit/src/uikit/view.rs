@@ -13,13 +13,12 @@ use core::cell::{Cell, RefCell};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::NSSet;
+use objc2_foundation::{NSArray, NSNumber, NSSet};
 use objc2_quartz_core::{CALayer, CAMetalLayer};
 use objc2_ui_kit::{
     UIEvent, UIGestureRecognizerState, UIPanGestureRecognizer, UIPress, UIPressesEvent, UITouch,
-    UIView, UIWindow,
+    UITouchType, UIView, UIWindow,
 };
-use ui_events::pointer::{PointerEvent, PointerId, PointerInfo, PointerType};
 use ui_events_uikit::{UIKitInputResponder, pointer_scroll_from_uipan};
 
 use super::input::{current_host_time_ns, dispatch_pointer_event};
@@ -200,6 +199,13 @@ impl ContentView {
         };
         pan.setMinimumNumberOfTouches(2);
         pan.setMaximumNumberOfTouches(2);
+        // A pan owns fingers, never Pencil contacts. UIKit delivers exactly
+        // the participating touches through touchesCancelled:withEvent: with
+        // their original identities. Do not synthesize a primary cancellation.
+        pan.setAllowedTouchTypes(&NSArray::from_retained_slice(&[
+            NSNumber::new_isize(UITouchType::Direct.0),
+            NSNumber::new_isize(UITouchType::Indirect.0),
+        ]));
         pan.setCancelsTouchesInView(true);
         pan.setDelaysTouchesBegan(false);
         pan.setDelaysTouchesEnded(false);
@@ -212,7 +218,6 @@ impl ContentView {
             UIGestureRecognizerState::Began => {
                 let translation = recognizer.translationInView(None);
                 self.ivars().scroll_pan_last_translation.set(translation);
-                dispatch_pointer_event(&PointerEvent::Cancel(touch_pointer_info()));
             }
             UIGestureRecognizerState::Changed => {
                 self.dispatch_scroll_pan_delta(recognizer);
@@ -243,14 +248,6 @@ impl ContentView {
             self.ivars().scroll_pan_last_translation.set(translation);
             dispatch_pointer_event(&event);
         }
-    }
-}
-
-fn touch_pointer_info() -> PointerInfo {
-    PointerInfo {
-        pointer_id: Some(PointerId::PRIMARY),
-        persistent_device_id: None,
-        pointer_type: PointerType::Touch,
     }
 }
 
