@@ -55,6 +55,7 @@ define_class! {
                 start_display_link();
             } else {
                 self.ivars().input_responder.clear_pointer_state();
+                super::state::cancel_active_pointers(self);
             }
         }
 

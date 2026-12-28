@@ -137,6 +137,7 @@ fn clear_input_state(responders: &InputResponders) {
     responders.input.clear_keyboard_state();
     responders.input.clear_pointer_state();
     responders.text.clear_keyboard_state();
+    super::state::cancel_active_pointers(responders);
 }
 
 impl WindowDelegate {

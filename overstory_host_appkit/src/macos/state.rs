@@ -93,6 +93,22 @@ pub(crate) fn request_initial_frame_and_retain_window() -> Retained<NSWindow> {
     })
 }
 
+pub(super) fn cancel_active_pointers(source: &super::input::InputResponders) {
+    with_window_state_cell(|cell| {
+        let Ok(mut state) = cell.try_borrow_mut() else {
+            return;
+        };
+        let Some(state) = state.as_mut() else { return };
+        if !ptr::eq(source, state.content_view.responders()) {
+            return;
+        }
+        let now = state.current_time().ticks();
+        if state.host.ui_mut_at(now).cancel_active_pointers() {
+            state.request_frame(FrameDemand::INPUT);
+        }
+    });
+}
+
 pub(crate) fn start_display_link() {
     with_window_state_cell(|cell| {
         let mut state = cell.borrow_mut();

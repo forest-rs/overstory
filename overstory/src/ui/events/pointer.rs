@@ -163,16 +163,23 @@ impl Ui {
             ),
             _ => return None,
         };
+        // Primary IDs are per pointer type. Proximity can supply a persistent
+        // device ID later in the same stream, so it is metadata, not a key.
+        let same_contact = |p: PointerInfo| {
+            p.pointer_type == data.pointer.pointer_type && p.pointer_id == data.pointer.pointer_id
+        };
         let contacts = &mut self.events.other_contacts;
-        let target = if let Some(index) = contacts.iter().position(|(p, _)| *p == data.pointer) {
+        let target = if let Some(index) = contacts.iter().position(|(p, _)| same_contact(*p)) {
+            contacts[index].0 = data.pointer;
             let target = contacts[index].1;
             if matches!(event, PointerEvent::Up(_) | PointerEvent::Cancel(_)) {
                 contacts.swap_remove(index);
             }
             target
         } else {
-            let (owner, _) = self.events.primary_contact?;
-            if owner == data.pointer {
+            let (owner, _) = self.events.primary_contact.as_mut()?;
+            if same_contact(*owner) {
+                *owner = data.pointer;
                 return None;
             }
             let Some(hit) = data
@@ -194,6 +201,27 @@ impl Ui {
         result.include_routed(self.dispatch_routed_pointer_event(kind, target, data));
         self.events.routing_other_contact = previous;
         Some(result)
+    }
+
+    /// Cancel contacts still down when a host loses its input stream.
+    ///
+    /// Call this on focus loss or detachment if the platform may omit final
+    /// events. Contacts already released or cancelled are skipped. Returns
+    /// whether there were any active contacts.
+    pub fn cancel_active_pointers(&mut self) -> bool {
+        // Snapshot before routing. A callback may change the tree or start a
+        // new contact, which does not belong to the lost stream.
+        let contacts: alloc::vec::Vec<_> = self
+            .events
+            .other_contacts
+            .iter()
+            .chain(self.events.primary_contact.iter())
+            .map(|&(pointer, _)| pointer)
+            .collect();
+        for &pointer in &contacts {
+            self.dispatch_pointer_event(&PointerEvent::Cancel(pointer));
+        }
+        !contacts.is_empty()
     }
 
     /// Dispatches a normalized pointer event.

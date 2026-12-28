@@ -1274,10 +1274,11 @@ fn cancelling_two_fingers_keeps_the_pen_stroke_captured() {
         unreachable!()
     };
     pen.pointer.pointer_type = PointerType::Pen;
-    pen.pointer.pointer_id = PointerId::new(20);
+    // UIKit assigns the primary ID independently to pen and finger.
+    pen.pointer.pointer_id = Some(PointerId::PRIMARY);
     ui.dispatch_pointer_event(&PointerEvent::Down(pen.clone()));
     assert_eq!(ui.pointer_capture(), Some(canvas));
-    let fingers = [21, 22].map(|id| {
+    let fingers = [1, 22].map(|id| {
         let PointerEvent::Down(mut touch) = touch_down(Point::new(90., 90.), id) else {
             unreachable!()
         };
@@ -1296,6 +1297,8 @@ fn cancelling_two_fingers_keeps_the_pen_stroke_captured() {
         *cancelled.borrow(),
         [(root, fingers[0]), (root, fingers[1])]
     );
+    // Device metadata may become available after proximity is established.
+    pen.pointer.persistent_device_id = ui_events::pointer::PersistentDeviceId::new(311);
     ui.dispatch_pointer_event(&PointerEvent::Cancel(pen.pointer));
     assert_eq!(ui.pointer_capture(), None);
     assert_eq!(cancelled.borrow()[2], (canvas, pen.pointer));
@@ -1330,4 +1333,84 @@ fn a_second_contact_still_has_a_cancel_route_after_the_first_ends() {
         ui.dispatch_pointer_event(&PointerEvent::Cancel(info));
     }
     assert_eq!(*cancelled.borrow(), [first, second]);
+}
+
+#[test]
+fn sided_modifier_releases_reach_the_focused_control_independently() {
+    use alloc::rc::Rc;
+    use core::cell::RefCell;
+    use ui_events::keyboard::{Code, KeyState, KeyboardEvent, Location, Modifiers, NamedKey};
+
+    let mut ui = Ui::new();
+    let target = ui.insert_child(ui.root());
+    ui.set_focusable(target, true);
+    ui.set_focus(Some(target));
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let observed = seen.clone();
+    ui.events(target).key(move |_, event| {
+        if event.is_target() {
+            observed.borrow_mut().push(event.key.clone());
+        }
+    });
+    let events = [
+        (Code::ShiftLeft, Location::Left, KeyState::Down, true),
+        (Code::ShiftRight, Location::Right, KeyState::Down, true),
+        (Code::ShiftLeft, Location::Left, KeyState::Up, true),
+        (Code::ShiftRight, Location::Right, KeyState::Up, false),
+    ]
+    .map(|(code, location, state, shift)| {
+        let mut event = KeyboardEvent::key_down(NamedKey::Shift, code);
+        event.location = location;
+        event.state = state;
+        event.modifiers.set(Modifiers::SHIFT, shift);
+        event
+    });
+    for event in &events {
+        let _ = ui.dispatch_key(event);
+    }
+    assert_eq!(*seen.borrow(), events);
+}
+
+#[test]
+fn stream_loss_only_cancels_contacts_still_down() {
+    use alloc::rc::Rc;
+    use core::cell::RefCell;
+    use ui_events::pointer::{PointerButton, PointerEvent, PointerId, PointerType};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::new().logical_size(100., 100.));
+    ui.compute_layout(Size::new(100., 100.));
+    let cancelled = Rc::new(RefCell::new(Vec::new()));
+    let seen = cancelled.clone();
+    ui.events(root)
+        .pointer(PointerEventKind::Cancel, move |_, event| {
+            seen.borrow_mut().push(event.pointer);
+        });
+    let pos = Point::new(5., 5.);
+    let PointerEvent::Down(mut eraser) = pointer_down(pos, 1) else {
+        unreachable!()
+    };
+    eraser.pointer.pointer_type = PointerType::Pen;
+    eraser.button = Some(PointerButton::PenEraser);
+    eraser.state.buttons.remove(PointerButton::Primary);
+    eraser.state.buttons.insert(PointerButton::PenEraser);
+    let pen = eraser.pointer;
+    ui.dispatch_pointer_event(&PointerEvent::Down(eraser));
+    assert!(ui.capture_pointer(root));
+    let [a, b] = [1, 3].map(|id| {
+        let PointerEvent::Down(mut touch) = touch_down(pos, id) else {
+            unreachable!()
+        };
+        touch.pointer.pointer_id = PointerId::new(id);
+        let info = touch.pointer;
+        ui.dispatch_pointer_event(&PointerEvent::Down(touch));
+        info
+    });
+    ui.dispatch_pointer_event(&PointerEvent::Cancel(a));
+    assert!(ui.cancel_active_pointers());
+    assert!(!ui.cancel_active_pointers());
+    ui.dispatch_pointer_event(&PointerEvent::Cancel(b));
+    assert_eq!(*cancelled.borrow(), [a, b, pen]);
+    assert_eq!(ui.pointer_capture(), None);
 }
