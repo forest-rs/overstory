@@ -232,9 +232,7 @@ pub struct UiFrameStats {
     pub painted_elements: usize,
     /// Elements drained from the `GEOMETRY` channel.
     pub geometry_elements: usize,
-    /// Presentation nodes drained from the presentation dirty set.
-    pub presentation_dirty_nodes: usize,
-    /// Composition surfaces rebuilt from presentation primitives.
+    /// Owned scenes recorded during paint.
     pub rebuilt_surfaces: usize,
     /// Composition surfaces rewritten during the most recent paint call.
     pub composition_surface_updates: usize,

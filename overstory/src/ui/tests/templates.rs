@@ -63,17 +63,11 @@ fn template_overrides_replace_visuals_not_control_behavior() {
     assert_eq!(ui.get(outer).unwrap().parent(), Some(button));
     assert_eq!(ui.get(inner).unwrap().parent(), Some(outer));
     assert_eq!(ui.get(content).unwrap().parent(), Some(inner));
-    assert_eq!(
-        presented_button_label_text(&mut ui, button).as_deref(),
-        Some("Run")
-    );
+    assert_button_text(&mut ui, button, "Run");
     let structured_label = ui.append(content, Text::new("Retained"));
     assert_eq!(ui.get(structured_label).unwrap().parent(), Some(content));
-    assert_eq!(presented_element_text(&mut ui, content), None);
-    assert_eq!(
-        presented_element_text(&mut ui, structured_label).as_deref(),
-        Some("Retained")
-    );
+    assert_painted_text(&mut ui, content, "");
+    assert_painted_text(&mut ui, structured_label, "Retained");
 
     let toggle = ui.append(root, ToggleSwitch::new().template(&TOGGLE_TEMPLATE));
     ui.synthesize_click(toggle, Point::ZERO);
@@ -108,10 +102,7 @@ fn template_overrides_replace_visuals_not_control_behavior() {
     assert!(ui.slot(checkbox, SLOT_CHECK_BOX_BOX).is_some());
     assert!(ui.slot(checkbox, SLOT_CHECK_BOX_MARK).is_some());
     let checkbox_label = ui.slot(checkbox, SLOT_CHECK_BOX_LABEL).unwrap();
-    assert_eq!(
-        presented_element_text(&mut ui, checkbox_label).as_deref(),
-        Some("Confirm")
-    );
+    assert_painted_text(&mut ui, checkbox_label, "Confirm");
     ui.synthesize_click(checkbox, Point::ZERO);
     assert_eq!(
         ui.get(checkbox)
@@ -156,10 +147,7 @@ fn owned_template_specs_work_through_control_builders() {
             .is_some()
     );
     assert_eq!(ui.get(content).unwrap().parent(), Some(frame));
-    assert_eq!(
-        presented_element_text(&mut ui, content).as_deref(),
-        Some("Owned")
-    );
+    assert_painted_text(&mut ui, content, "Owned");
 }
 
 #[test]
@@ -203,10 +191,7 @@ fn style_can_supply_initial_control_template() {
 
     assert_eq!(ui.get(frame).unwrap().parent(), Some(button));
     assert_eq!(ui.get(content).unwrap().parent(), Some(frame));
-    assert_eq!(
-        presented_element_text(&mut ui, content).as_deref(),
-        Some("Styled")
-    );
+    assert_painted_text(&mut ui, content, "Styled");
 }
 
 #[test]
@@ -405,10 +390,7 @@ fn changing_control_template_replaces_parts_and_preserves_slot_content() {
     assert_eq!(ui.get(new_frame).unwrap().parent(), Some(button));
     assert_eq!(ui.get(content).unwrap().parent(), Some(new_frame));
     assert_eq!(ui.get(authored).unwrap().parent(), Some(content));
-    assert_eq!(
-        presented_element_text(&mut ui, authored).as_deref(),
-        Some("Retained child")
-    );
+    assert_painted_text(&mut ui, authored, "Retained child");
 }
 
 #[test]
@@ -450,10 +432,7 @@ fn clearing_control_template_reexpands_default_template() {
     assert_eq!(ui.part(button, LOCAL_FRAME), None);
     assert_eq!(ui.get(content).unwrap().parent(), Some(button));
     assert_eq!(ui.get(authored).unwrap().parent(), Some(content));
-    assert_eq!(
-        presented_element_text(&mut ui, authored).as_deref(),
-        Some("Retained child")
-    );
+    assert_painted_text(&mut ui, authored, "Retained child");
 }
 
 #[test]
@@ -502,10 +481,7 @@ fn binding_to_control_template_reexpands_template() {
     assert_eq!(ui.get(frame).unwrap().parent(), Some(button));
     assert_eq!(ui.get(content).unwrap().parent(), Some(frame));
     assert_eq!(ui.get(authored).unwrap().parent(), Some(content));
-    assert_eq!(
-        presented_element_text(&mut ui, authored).as_deref(),
-        Some("Retained child")
-    );
+    assert_painted_text(&mut ui, authored, "Retained child");
 }
 
 #[test]
@@ -1086,19 +1062,12 @@ fn owner_pseudo_selector_can_style_template_descendant() {
     ui.set_cascade(cascade);
     ui.add_pseudo(button, PSEUDO_PRESSED);
 
+    ui.compute_layout(Size::new(400.0, 120.0));
     let mut output = Scene::new();
     ui.paint(&mut output);
 
-    let label_node = ui.box_for(label).expect("label should have a box node");
-    let foreground = ui
-        .presentation
-        .presentation(label_node)
-        .expect("label should have presentation")
-        .plain_text()
-        .expect("label should present text")
-        .foreground
-        .clone();
-    assert_eq!(foreground, Some(red));
+    let foreground = recorded_text_brush(&ui, label);
+    assert_eq!(foreground, Some(&imaging::Brush::from(red)));
 }
 
 #[test]

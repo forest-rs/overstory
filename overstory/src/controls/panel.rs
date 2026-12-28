@@ -114,7 +114,7 @@ impl ElementSpec for Panel {
 
 /// Per-element widget for `Panel`. Stateless — selector identity
 /// is the only thing it provides. Panels resolve their surface
-/// via the standard `present_surface` default in `Widget::present`.
+/// via the default `Widget::paint` implementation.
 #[derive(Debug, Default)]
 pub(crate) struct PanelWidget;
 

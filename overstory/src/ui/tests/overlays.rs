@@ -96,39 +96,19 @@ fn default_cascade_styles_tooltip_surface_and_label() {
     let mut output = Scene::new();
     ui.paint(&mut output);
 
-    let tooltip_node = ui
-        .box_for(active.element)
-        .expect("tooltip should have a box node");
-    let surface = ui
-        .presentation
-        .presentation(tooltip_node)
-        .expect("tooltip should have presentation")
-        .surface()
-        .expect("tooltip should present a surface");
     assert!(
-        !surface.backgrounds.is_empty(),
-        "default cascade should give tooltips an opaque background"
+        recorded_draws(&ui, active.element).count() >= 2,
+        "expected background and border"
     );
-    assert!(
-        !surface.border.is_empty(),
-        "default cascade should give tooltips a border"
-    );
-
     let label = ui
         .slot(active.element, SLOT_TOOLTIP_CONTENT)
         .expect("tooltip should create a content label");
-    let label_node = ui.box_for(label).expect("label should have a box node");
-    let foreground = ui
-        .presentation
-        .presentation(label_node)
-        .expect("label should have presentation")
-        .plain_text()
-        .expect("label should present text")
-        .foreground
-        .clone();
+    let foreground = recorded_text_brush(&ui, label);
     assert_eq!(
         foreground,
-        Some(Brush::Solid(Color::from_rgba8(0xf4, 0xf4, 0xf7, 0xff))),
+        Some(&imaging::Brush::Solid(Color::from_rgba8(
+            0xf4, 0xf4, 0xf7, 0xff
+        ))),
         "tooltip label should inherit the styled tooltip foreground"
     );
 }
@@ -474,20 +454,11 @@ fn menu_popup_surface_owns_chrome_bounds_indicators_and_input() {
 
     let mut output = Scene::new();
     ui.paint(&mut output);
-    let popup_surface = ui
-        .presentation
-        .presentation(ui.box_for(popup).expect("popup should own a box"))
-        .and_then(|presentation| presentation.surface())
-        .expect("popup host should have a surface record");
-    assert!(popup_surface.backgrounds.is_empty());
-    assert!(popup_surface.border.is_empty());
-    let menu_surface = ui
-        .presentation
-        .presentation(ui.box_for(menu).expect("menu should own a box"))
-        .and_then(|presentation| presentation.surface())
-        .expect("menu should have a surface record");
-    assert!(!menu_surface.backgrounds.is_empty());
-    assert!(!menu_surface.border.is_empty());
+    assert_eq!(recorded_draws(&ui, popup).count(), 0);
+    assert!(
+        recorded_draws(&ui, menu).count() >= 2,
+        "expected background and border"
+    );
 }
 
 #[test]

@@ -1,48 +1,30 @@
 // Copyright 2026 the Overstory Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! Presentation collection and lowering into an imaging scene.
+//! Record paint-dirty elements directly into retained Imaging scenes.
 
 use alloc::vec::Vec;
-use core::cell::RefCell;
-
 use imaging::record::Scene;
 use kurbo::{Affine, BezPath, Cap, Point, Rect, Stroke};
 use peniko::{Brush, Color, Fill};
-use understory_box_tree::NodeId;
 use understory_layer_tree::layer::SurfaceId;
 use understory_presentation::{
-    BaseDirection, BorderSide, BorderSideGeometry, BorderStyle, BoxContour, BoxDecorationGeometry,
-    PathPaintOrder, PathPrimitive, PresentationStore, Primitive, Side, SurfacePrimitive, TextAlign,
-    TextPrimitive, TextWrapMode,
+    BorderSide, BorderSideGeometry, BorderStyle, BoxContour, BoxDecorationGeometry, PathPaintOrder,
+    PathPrimitive, Side, SurfacePrimitive,
 };
 
-use crate::behavior::PresentContext;
+use understory_presentation_properties::StyleMatch;
+use understory_style::ResolveCx;
+
+use crate::behavior::PaintContext;
 use crate::channels::{COMPOSE, GEOMETRY, PAINT};
-use crate::element::ElementId;
-use crate::lookup::UiResolveLookup;
-use crate::text::{BrushIndex, TextEngine};
+use crate::element::{Element, ElementId};
+use crate::lookup::ElementResolveLookup;
+use crate::text::BrushIndex;
 
 use super::Ui;
 
-fn text_paint_width(
-    plain: &understory_presentation::PlainTextPrimitive,
-    width: f64,
-) -> Option<f64> {
-    // Reuse the natural measurement for ordinary left-aligned labels. Even
-    // unwrapped text needs the box width for centering or right alignment.
-    // Auto can resolve to RTL, including when the application is LTR.
-    match (
-        plain.style.text_wrap_mode,
-        plain.layout.align,
-        plain.layout.base_direction,
-    ) {
-        (TextWrapMode::NoWrap, TextAlign::Start, BaseDirection::Ltr) => None,
-        _ => Some(width),
-    }
-}
-
-fn lower_path<S: imaging::PaintSink + ?Sized>(
+pub(crate) fn lower_path<S: imaging::PaintSink + ?Sized>(
     path: &PathPrimitive,
     painter: &mut imaging::Painter<'_, S>,
 ) {
@@ -335,63 +317,23 @@ fn relief_overlay(highlight: bool) -> Brush {
     }
 }
 
-/// Lowers a node's resolved presentation primitives into `output`,
-/// positioned at `bounds`. Stand-in for a future `imaging`-side
-/// renderer that consumes `understory_presentation` directly.
-fn lower_presentation(
-    primitives: &[Primitive<u64>],
-    bounds: Rect,
-    output: &mut Scene,
-    text: &RefCell<TextEngine>,
-) {
-    use imaging::Painter;
-
-    let mut painter = Painter::new(output);
-    for primitive in primitives {
-        match primitive {
-            Primitive::Surface(surface) => {
-                let geometry = surface.decoration_geometry(bounds);
-                for layer in &surface.backgrounds {
-                    let brush_transform = bounds_fitted_brush_transform(&layer.brush, bounds);
-                    fill_contour(
-                        geometry.border_edge,
-                        &layer.brush,
-                        brush_transform,
-                        &mut painter,
-                    );
-                }
-                lower_surface_border(surface, geometry, &mut painter);
-                // Shadow lowering — TODO when controls need it.
-            }
-            Primitive::Text(boxed) => {
-                if let TextPrimitive::Plain(plain) = boxed.as_ref() {
-                    if plain.content.is_empty() {
-                        continue;
-                    }
-                    let Some(fg) = plain.foreground.as_ref() else {
-                        continue;
-                    };
-                    let layout = text.borrow_mut().shape(
-                        plain.content.as_str(),
-                        &plain.style,
-                        plain.layout,
-                        text_paint_width(plain, bounds.width()),
-                    );
-                    let origin = bounds.origin();
-                    crate::text::render_text(
-                        &mut painter,
-                        Affine::translate((origin.x, origin.y)),
-                        &layout,
-                        core::slice::from_ref(fg),
-                    );
-                }
-            }
-            Primitive::Path(path) => {
-                lower_path(path, &mut painter);
-            }
-            // Image / future primitives land when controls need them.
-            _ => {}
+impl PaintContext<'_> {
+    /// Paints the element's resolved backgrounds and borders in local coordinates.
+    pub fn paint_surface(&self, element: &Element, painter: &mut imaging::Painter<'_>) {
+        let surface = self.properties.surface.resolve_surface(
+            &ResolveCx::new(self.registry, self.theme, self.expressions, self.lookup),
+            element,
+            Some(StyleMatch::new(
+                self.cascade,
+                self.lookup.match_state(element.id()),
+            )),
+        );
+        let geometry = surface.decoration_geometry(self.bounds);
+        for layer in &surface.backgrounds {
+            let transform = bounds_fitted_brush_transform(&layer.brush, self.bounds);
+            fill_contour(geometry.border_edge, &layer.brush, transform, painter);
         }
+        lower_surface_border(&surface, geometry, painter);
     }
 }
 
@@ -404,31 +346,13 @@ impl Ui {
         self.text.borrow_mut().with_plain_editor(editor, f)
     }
 
-    /// Runs the present pass, rebuilds composition surface contents, and
-    /// composites the layer tree into `output`.
-    ///
-    /// Steps:
-    ///
-    /// 1. Flush any pending STYLE work (it may dirty PAINT).
-    /// 2. Drain GEOMETRY work so shape-only invalidations do not stay
-    ///    live after the downstream paint work has refreshed.
-    /// 3. For every PAINT-dirty element, call its behavior's `present`
-    ///    so it resolves properties through the cascade and writes
-    ///    primitives into [`PresentationStore`].
-    /// 4. Drain the presentation store's dirty set (callers can hook
-    ///    in here later for damage-driven re-lowering).
-    /// 5. Rebuild each PAINT-dirty element's composition surface in
-    ///    layer-local coordinates, lowering only the element's own
-    ///    presentation primitives.
-    /// 6. Clear COMPOSE.
-    /// 7. Traverse the layer tree, appending attached scene
-    ///    surfaces into `output` through layer transforms and clips.
+    /// Refreshes dirty surfaces and composes the retained layers into `output`.
     pub fn paint(&mut self, output: &mut Scene) {
         self.refresh_presentation_surfaces();
         self.render_composition(output);
     }
 
-    /// Runs the present pass and rebuilds owned composition surface contents
+    /// Records dirty widgets into their owned composition surfaces
     /// without composing the layer tree into an output scene.
     ///
     /// Call [`Self::render_composition`] next to draw the retained scenes, or
@@ -448,30 +372,33 @@ impl Ui {
         self.frame_stats.geometry_elements += geometry_dirty;
         let dirty: Vec<ElementId> = self.invalidation.drain_sorted(PAINT).collect();
         self.frame_stats.painted_elements += dirty.len();
-        for &id in &dirty {
-            self.present_element(id);
-        }
-        // We don't yet drive incremental re-lowering off this, but
-        // draining keeps the dirty set bounded.
-        let dirty_presentation: Vec<NodeId> = self.presentation.drain_dirty();
-        self.frame_stats.presentation_dirty_nodes += dirty_presentation.len();
-
         self.composition.clear_surface_updates();
-        // Each dirty element occurs once and owns at most one scene, so
-        // surface updates need no separate deduplication pass.
         for id in dirty {
+            let lookup = ElementResolveLookup::new(&self.elements, &self.style);
             let attached = self.composition.record_surface(id, |size, scene| {
                 if size.width <= 0.0 || size.height <= 0.0 {
                     return;
                 }
-                let Some(node) = self.geometry.box_for(id) else {
+                let Some(element) = lookup.element(id) else {
                     return;
                 };
-                let Some(presentation) = self.presentation.presentation(node) else {
-                    return;
+                let ctx = PaintContext {
+                    registry: &self.registry,
+                    properties: &self.properties,
+                    theme: self.style.theme(),
+                    expressions: self.style.expressions(),
+                    cascade: self.style.cascade(),
+                    match_state: lookup.match_state(id),
+                    lookup,
+                    text: &self.text,
+                    bounds: Rect::from_origin_size((0.0, 0.0), size),
                 };
-                let bounds = Rect::from_origin_size((0.0, 0.0), size);
-                lower_presentation(presentation.primitives(), bounds, scene, &self.text);
+                let mut painter = imaging::Painter::new(scene as &mut dyn imaging::PaintSink);
+                if let Some(widget) = element.widget() {
+                    widget.paint(element, &ctx, &mut painter);
+                } else {
+                    ctx.paint_surface(element, &mut painter);
+                }
             });
             if attached {
                 self.record_element_tree_update(id);
@@ -508,49 +435,5 @@ impl Ui {
         surface_scene: impl FnMut(SurfaceId) -> Option<&'a Scene>,
     ) {
         self.composition.render_into_with(output, surface_scene);
-    }
-
-    /// Runs `behavior.present` for one element, updating its
-    /// presentation node in the store. If the element or its behavior
-    /// is gone we drop silently; the presentation entry is removed in
-    /// `remove_subtree` separately.
-    fn present_element(&mut self, id: ElementId) {
-        // Take the presentation store out first so we can later hold
-        // both a `&Ui` borrow (for `UiResolveLookup`) and a
-        // `&mut PresentationStore` simultaneously. Always put it back
-        // before returning.
-        let mut presentation = self.presentation.take_presentation();
-        self.present_element_inner(id, &mut presentation);
-        self.presentation.restore_presentation(presentation);
-    }
-
-    fn present_element_inner(
-        &self,
-        id: ElementId,
-        presentation: &mut PresentationStore<NodeId, ElementId>,
-    ) {
-        let Some(element) = self.get(id) else {
-            return;
-        };
-        let Some(node) = self.box_for(id) else {
-            return;
-        };
-        let match_state = self.style.match_state(id);
-        let ctx = PresentContext {
-            registry: &self.registry,
-            properties: &self.properties,
-            theme: self.style.theme(),
-            expressions: self.style.expressions(),
-            cascade: self.style.cascade(),
-            match_state,
-            lookup: UiResolveLookup::new(self),
-        };
-        if let Some(widget) = element.widget() {
-            widget.present(element, &ctx, presentation, node);
-        } else {
-            // Anonymous container: still render its surface from the
-            // cascade so panels with `Surface.Background` rules paint.
-            crate::generic::present_surface(element, &ctx, presentation, node);
-        }
     }
 }

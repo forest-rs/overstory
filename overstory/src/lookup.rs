@@ -62,20 +62,6 @@ impl<'a> UiResolveLookup<'a> {
     pub fn new(ui: &'a Ui) -> Self {
         Self { ui }
     }
-
-    /// Returns a live element by id.
-    #[must_use]
-    #[inline]
-    pub(crate) fn element(&self, id: ElementId) -> Option<&'a Element> {
-        self.ui.get(id)
-    }
-
-    /// Returns the style match state for `id`.
-    #[must_use]
-    #[inline]
-    pub(crate) fn match_state(&self, id: ElementId) -> MatchState {
-        self.ui.match_state(id)
-    }
 }
 
 impl<'a> ResolveParentLookup<'a, ElementId> for UiResolveLookup<'a> {

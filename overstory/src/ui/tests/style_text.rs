@@ -167,19 +167,12 @@ fn styled_button_foreground_reaches_template_label() {
         "label should inherit the button's styled foreground"
     );
 
+    ui.compute_layout(Size::new(400.0, 120.0));
     let mut output = Scene::new();
     ui.paint(&mut output);
 
-    let label_node = ui.box_for(label).expect("label should have a box node");
-    let foreground = ui
-        .presentation
-        .presentation(label_node)
-        .expect("label should have presentation")
-        .plain_text()
-        .expect("label should present text")
-        .foreground
-        .clone();
-    assert_eq!(foreground, Some(white));
+    let foreground = recorded_text_brush(&ui, label);
+    assert_eq!(foreground, Some(&imaging::Brush::from(white)));
 }
 
 #[test]

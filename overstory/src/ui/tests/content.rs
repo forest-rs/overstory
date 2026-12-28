@@ -15,14 +15,8 @@ fn button_label_content_presenter_reads_owner_content() {
     let b1 = ui.append(root, Button::new("Click me"));
     let b2 = ui.append(root, Button::new("Or me"));
 
-    assert_eq!(
-        presented_button_label_text(&mut ui, b1).as_deref(),
-        Some("Click me")
-    );
-    assert_eq!(
-        presented_button_label_text(&mut ui, b2).as_deref(),
-        Some("Or me")
-    );
+    assert_button_text(&mut ui, b1, "Click me");
+    assert_button_text(&mut ui, b2, "Or me");
 }
 
 #[test]
@@ -36,25 +30,16 @@ fn content_presenter_hosts_retained_children_over_text_fallback() {
         .slot(button, SLOT_BUTTON_CONTENT)
         .expect("button template should expose content slot");
 
-    assert_eq!(
-        presented_element_text(&mut ui, presenter).as_deref(),
-        Some("Fallback")
-    );
+    assert_painted_text(&mut ui, presenter, "Fallback");
 
     let child = ui.append(presenter, Text::new("Child"));
 
     assert_eq!(ui.get(child).unwrap().parent(), Some(presenter));
-    assert_eq!(presented_element_text(&mut ui, presenter), None);
-    assert_eq!(
-        presented_element_text(&mut ui, child).as_deref(),
-        Some("Child")
-    );
+    assert_painted_text(&mut ui, presenter, "");
+    assert_painted_text(&mut ui, child, "Child");
 
     ui.remove(child);
-    assert_eq!(
-        presented_element_text(&mut ui, presenter).as_deref(),
-        Some("Fallback")
-    );
+    assert_painted_text(&mut ui, presenter, "Fallback");
 }
 
 #[test]
@@ -73,11 +58,8 @@ fn button_uses_shared_content_slot_authoring() {
         .expect("button template should expose content slot");
 
     assert_eq!(ui.get(child).unwrap().parent(), Some(presenter));
-    assert_eq!(presented_element_text(&mut ui, presenter), None);
-    assert_eq!(
-        presented_element_text(&mut ui, child).as_deref(),
-        Some("Deploy")
-    );
+    assert_painted_text(&mut ui, presenter, "");
+    assert_painted_text(&mut ui, child, "Deploy");
 }
 
 #[test]
@@ -139,17 +121,11 @@ fn app_bound_button_content_updates_template_label() {
 
     ui.flush_bindings();
 
-    assert_eq!(
-        presented_button_label_text(&mut ui, button).as_deref(),
-        Some("Deploy")
-    );
+    assert_button_text(&mut ui, button, "Deploy");
 
     assert!(activations.set(&mut ui, 2));
     ui.flush_bindings();
-    assert_eq!(
-        presented_button_label_text(&mut ui, button).as_deref(),
-        Some("Clicked 2")
-    );
+    assert_button_text(&mut ui, button, "Clicked 2");
 }
 
 #[test]
@@ -216,16 +192,10 @@ fn bound_label_reaches_the_menu_presenter_and_decorated_text_leaf() {
     let presenter = ui.slot(button, SLOT_MENU_BUTTON_LABEL).unwrap();
     assert_eq!(ui.get(child).unwrap().parent(), Some(presenter));
     ui.flush_bindings();
-    assert_eq!(
-        presented_element_text(&mut ui, child).as_deref(),
-        Some("File")
-    );
+    assert_painted_text(&mut ui, child, "File");
 
     ui.remove(child);
     assert!(label.set(&mut ui, String::from("Edit")));
     ui.flush_bindings();
-    assert_eq!(
-        presented_element_text(&mut ui, presenter).as_deref(),
-        Some("Edit")
-    );
+    assert_painted_text(&mut ui, presenter, "Edit");
 }

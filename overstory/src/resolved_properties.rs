@@ -4,7 +4,7 @@
 use understory_property::Property;
 
 use crate::AccessibilityContext;
-use crate::behavior::{MeasureContext, PresentContext, WidgetEventContext};
+use crate::behavior::{MeasureContext, PaintContext, WidgetEventContext};
 use crate::element::{Element, ElementId};
 use crate::properties::BuiltInProperties;
 use crate::ui::Ui;
@@ -22,20 +22,20 @@ pub(crate) trait ResolvedPropertySource {
         T: Clone + 'static;
 }
 
-impl ResolvedPropertySource for PresentContext<'_> {
+impl ResolvedPropertySource for PaintContext<'_> {
     fn properties(&self) -> &BuiltInProperties {
         self.properties
     }
 
     fn element(&self, id: ElementId) -> Option<&Element> {
-        PresentContext::element(self, id)
+        PaintContext::element(self, id)
     }
 
     fn resolve_value<T>(&self, element: &Element, property: Property<T>) -> T
     where
         T: Clone + 'static,
     {
-        PresentContext::get_value(self, element, property)
+        PaintContext::get_value(self, element, property)
     }
 }
 

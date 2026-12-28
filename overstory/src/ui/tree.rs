@@ -553,9 +553,7 @@ impl Ui {
         self.scrolling.remove_target(id);
         self.focus.remove_target(id);
         self.layout.remove_element(id);
-        for node in self.geometry.remove_element(id) {
-            self.presentation.remove_node(node);
-        }
+        self.geometry.remove_element(id);
         self.composition.remove_element(id);
     }
 
@@ -624,7 +622,6 @@ impl Ui {
             flags.remove(NodeFlags::PICKABLE);
             self.geometry.set_flags(node, flags);
         }
-        self.presentation.insert_node(node, id);
         let policy = self
             .get(id)
             .and_then(|element| element.widget())

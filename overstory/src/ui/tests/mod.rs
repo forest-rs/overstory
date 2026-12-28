@@ -77,21 +77,66 @@ mod style_text;
 mod templates;
 mod tree;
 
-fn presented_element_text(ui: &mut Ui, element: ElementId) -> Option<String> {
-    ui.compute_layout(Size::new(400.0, 120.0));
-    let mut output = Scene::new();
-    ui.paint(&mut output);
-
-    let node = ui.box_for(element)?;
-    ui.presentation
-        .presentation(node)?
-        .plain_text()
-        .map(|text| String::from(text.content.as_str()))
+fn recorded_draws(ui: &Ui, element: ElementId) -> impl Iterator<Item = &imaging::record::Draw> {
+    ui.composition
+        .surface_for(element)
+        .and_then(|id| ui.composition.surface(id))
+        .into_iter()
+        .flat_map(|scene| {
+            scene.commands().iter().filter_map(move |command| {
+                let Command::Draw(id) = command else {
+                    return None;
+                };
+                Some(scene.draw_op(*id))
+            })
+        })
 }
 
-fn presented_button_label_text(ui: &mut Ui, button: ElementId) -> Option<String> {
-    let label = ui.part(button, crate::controls::button::PART_BUTTON_LABEL)?;
-    presented_element_text(ui, label)
+fn recorded_text_brush(ui: &Ui, element: ElementId) -> Option<&imaging::Brush> {
+    recorded_draws(ui, element).find_map(|draw| match draw {
+        imaging::record::Draw::GlyphRun(run) => Some(&run.brush),
+        _ => None,
+    })
+}
+
+fn assert_painted_text(ui: &mut Ui, element: ElementId, expected: &str) {
+    use crate::controls::text::{text_layout, text_style};
+    ui.compute_layout(Size::new(400.0, 120.0));
+    ui.refresh_presentation_surfaces();
+    let actual: Vec<_> = recorded_draws(ui, element)
+        .filter_map(|draw| match draw {
+            imaging::record::Draw::GlyphRun(run) => Some(&run.glyphs),
+            _ => None,
+        })
+        .flatten()
+        .map(|g| g.id)
+        .collect();
+    if expected.is_empty() {
+        assert!(actual.is_empty());
+        return;
+    }
+    let el = ui.get(element).unwrap();
+    let layout =
+        ui.text
+            .borrow_mut()
+            .shape(expected, &text_style(el, ui), text_layout(el, ui), None);
+    let mut glyphs = Vec::new();
+    for line in layout.lines() {
+        for item in line.items() {
+            if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                glyphs.extend(run.glyphs().map(|g| g.id));
+            }
+        }
+    }
+    assert!(!glyphs.is_empty());
+    assert_eq!(actual, glyphs, "expected painted text {expected:?}");
+}
+
+fn assert_button_text(ui: &mut Ui, button: ElementId, expected: &str) {
+    let label = ui
+        .part(button, crate::controls::button::PART_BUTTON_LABEL)
+        .unwrap();
+    assert_painted_text(ui, label, expected);
 }
 
 fn layer_x(ui: &Ui, thumb: ElementId) -> f64 {

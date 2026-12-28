@@ -25,7 +25,7 @@ use crate::element_side_map::ElementSideMap;
 /// recording. Clearing a recording preserves its surface until removal.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CompositionPolicy {
-    /// Record the element's presentation primitives into an Overstory-owned
+    /// Record the element's drawing commands into an Overstory-owned
     /// [`imaging::record::Scene`] keyed by the layer's `SurfaceId`.
     #[default]
     InlineScene,

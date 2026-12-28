@@ -13,8 +13,6 @@
 //! - Add query and invalidation diagnostics for hit testing, overlay placement,
 //!   focus navigation, and virtualized controls.
 
-use alloc::vec::Vec;
-
 use hashbrown::HashMap;
 use kurbo::{Point, Rect, RoundedRect};
 use smallvec::SmallVec;
@@ -69,17 +67,14 @@ impl GeometryRuntime {
         }
     }
 
-    pub(crate) fn remove_element(&mut self, id: ElementId) -> Vec<NodeId> {
+    pub(crate) fn remove_element(&mut self, id: ElementId) {
         let Some(nodes) = self.element_to_nodes.remove(id) else {
-            return Vec::new();
+            return;
         };
-        let mut removed = Vec::with_capacity(nodes.len());
         for node in nodes {
             self.node_to_element.remove(&node);
             self.tree.remove(node);
-            removed.push(node);
         }
-        removed
     }
 
     pub(crate) fn box_for(&self, id: ElementId) -> Option<NodeId> {

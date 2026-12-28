@@ -5,13 +5,13 @@
 //!
 //! `VectorPath` is the small Overstory-side bridge for vector artwork. It
 //! stores a resolved [`PathPrimitive`] and contributes it through the normal
-//! presentation pass so import crates can create ordinary elements instead of
+//! paint pass so import crates can create ordinary elements instead of
 //! bypassing the UI tree.
 //!
 //! Roadmap:
 //! - Keep this as a leaf drawing primitive, not a full SVG renderer.
 //! - Let importer crates create many path elements while Overstory keeps the
-//!   path presentation/lowering path shared and styleable.
+//!   path drawing code shared and styleable.
 //! - Add source metadata, path hit testing, and shape-specific accessibility
 //!   only after repeated importer/control needs make those boundaries clear.
 //!
@@ -24,14 +24,11 @@
 use alloc::boxed::Box;
 
 use kurbo::Affine;
-use understory_box_tree::NodeId;
-use understory_presentation::{
-    PathFill, PathPaintOrder, PathPrimitive, PathStroke, PresentationStore,
-};
+use understory_presentation::{PathFill, PathPaintOrder, PathPrimitive, PathStroke};
 use understory_style::TypeTag;
 
 use crate::accessibility::AccessibilityContext;
-use crate::behavior::PresentContext;
+use crate::behavior::PaintContext;
 use crate::element::{Element, ElementId};
 use crate::ui::Ui;
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
@@ -134,14 +131,13 @@ impl Widget for VectorPathWidget {
         false
     }
 
-    fn present(
+    fn paint(
         &self,
         _element: &Element,
-        _ctx: &PresentContext<'_>,
-        store: &mut PresentationStore<NodeId, ElementId>,
-        node: NodeId,
+        _ctx: &PaintContext<'_>,
+        painter: &mut imaging::Painter<'_>,
     ) {
-        let _ = store.set_path(node, self.primitive.clone());
+        crate::ui::paint::lower_path(&self.primitive, painter);
     }
 }
 

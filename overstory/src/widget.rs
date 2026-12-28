@@ -7,7 +7,7 @@
 //! builder / construction surface) and produces a [`Widget`] instance
 //! that lives on the element. The widget is the toolkit-side runtime
 //! object: it may expose the element's selector identity, runs the
-//! present pass, runs custom measure for leaf-like controls, and
+//! paint pass, runs custom measure for leaf-like controls, and
 //! declares the semantic contract its template must satisfy.
 //!
 //! Application code never instantiates widgets directly. The pattern
@@ -39,8 +39,7 @@
 //!   selector type tags are for styling, not for accessibility lowering.
 //! - Prefer semantic control callbacks, properties, templates, and runtimes
 //!   over adding a public raw-input hook for every new behavior.
-//! - Keep visual output going through presentation primitives rather than
-//!   direct renderer paint callbacks.
+//! - Record only local content. Composition owns ordering and transforms.
 //! - Make the content-control and item-control patterns obvious without forcing
 //!   every custom widget to subclass a large framework base type.
 //! - Add diagnostics around slow hooks and re-entrant mutations before widget
@@ -53,8 +52,6 @@ use accesskit::{ActionRequest, Node, NodeId as AccessNodeId, Role};
 use cursor_icon::CursorIcon;
 use kurbo::{Size, Vec2};
 use smallvec::SmallVec;
-use understory_box_tree::NodeId;
-use understory_presentation::PresentationStore;
 use understory_property::{ErasedValue, Property, PropertyId};
 use understory_style::TypeTag;
 
@@ -62,7 +59,7 @@ use crate::accessibility::AccessibilityContext;
 use crate::activation::ActivationDeniedEvent;
 use crate::behavior::{
     ArrangeContext, ArrangeResult, ElementRealizeContext, ElementRealizeResult, MeasureConstraints,
-    MeasureContext, PresentContext, WidgetEventContext,
+    MeasureContext, PaintContext, WidgetEventContext,
 };
 use crate::composition::CompositionPolicy;
 use crate::element::{Element, ElementId};
@@ -70,7 +67,6 @@ use crate::event_runtime::{
     ClickEvent, DragEvent, FocusEvent, KeyEvent, PointerRoutedEvent, ScrollEvent,
     TextInputRoutedEvent,
 };
-use crate::generic::present_surface;
 use crate::layouts::Layout;
 use crate::properties::BuiltInProperties;
 pub(crate) use crate::spec_ext::ControlTemplateSpec;
@@ -96,15 +92,12 @@ pub const TYPE_ROOT: TypeTag = TypeTag(30);
 /// Per-element behavior + state.
 ///
 /// A `Widget` lives in the element as `Box<dyn Widget>`. The trait
-/// methods are how the toolkit walks the tree: `present` writes
-/// drawing intent, `measure` answers leaf-style sizing, and
+/// methods are how the toolkit walks the tree: `paint` records local
+/// drawing commands, `measure` answers leaf-style sizing, and
 /// `template_contract` describes the slots the resolved template should
 /// expose.
 ///
-/// The default `present` resolves the canonical `Surface.*` longhands through
-/// the cascade and writes a box decoration primitive — most controls' surface
-/// intent is exactly that. Controls with bespoke drawing (e.g. shaped text)
-/// override.
+/// The default paint callback draws the styled box decoration.
 pub trait Widget: Any + core::fmt::Debug + 'static {
     /// Selector identity for cascade matching, if this widget is a
     /// globally addressable control kind.
@@ -157,21 +150,13 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     ) {
     }
 
-    /// Resolves drawing intent into the presentation store.
+    /// Records this element's content into its retained scene.
     ///
-    /// The default implementation runs [`present_surface`], which resolves the
-    /// canonical `Surface.*` longhands through the cascade and writes the
-    /// element's box decoration primitive. This is the expected path for
-    /// controls whose own visual is "a box that fills my bounds"; specialized
-    /// controls should override only when they need a different primitive.
-    fn present(
-        &self,
-        element: &Element,
-        ctx: &PresentContext<'_>,
-        store: &mut PresentationStore<NodeId, ElementId>,
-        node: NodeId,
-    ) {
-        present_surface(element, ctx, store, node);
+    /// The scene starts empty on each repaint. Children paint independently.
+    /// Call [`PaintContext::paint_surface`] to include the styled background
+    /// and border before drawing custom content.
+    fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut imaging::Painter<'_>) {
+        ctx.paint_surface(element, painter);
     }
 
     /// Optional custom measure for leaf-like controls (text, images,
