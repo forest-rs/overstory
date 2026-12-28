@@ -1420,3 +1420,33 @@ fn explicit_preedit_target_does_not_replace_the_original_caret_on_cancel() {
     assert_eq!(doc.text, "a🌱b");
     assert_eq!(doc.selection, before);
 }
+
+#[test]
+fn native_commands_use_editor_selection_and_leave_candidate_navigation_alone() {
+    use ui_events::edit::EditCommandEvent as Command;
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("abc"));
+    ui.set_focus(Some(input));
+    assert!(
+        ui.dispatch_edit_command(Command::MoveLeftAndModifySelection)
+            .handled
+    );
+    let selection = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(selection.selection, 2..3);
+    assert!(selection.selection_reversed);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::composition("ni"))
+            .handled
+    );
+    assert!(!ui.dispatch_edit_command(Command::MoveRight).handled);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().text, "abni");
+    assert!(ui.dispatch_edit_command(Command::CancelOperation).handled);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().text, "abc");
+    assert!(ui.dispatch_edit_command(Command::DeleteBackward).handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("ab"));
+    assert!(ui.dispatch_edit_command(Command::SelectAll).handled);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..2);
+    set_text_input_read_only(&mut ui, input, true);
+    assert!(!ui.dispatch_edit_command(Command::DeleteForward).handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("ab"));
+}

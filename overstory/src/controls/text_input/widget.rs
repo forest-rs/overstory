@@ -508,6 +508,65 @@ fn text_word_starts(text: &str) -> Vec<u8> {
 }
 
 impl TextInputWidget {
+    pub(crate) fn is_composing(&self) -> bool {
+        self.edit.editor.is_composing()
+    }
+
+    pub(crate) fn apply_edit_command(
+        &mut self,
+        ui: &mut Ui,
+        input: ElementId,
+        command: ui_events::edit::EditCommandEvent,
+    ) -> bool {
+        use ui_events::edit::EditCommandEvent as Command;
+        let Some(element) = ui.get(input) else {
+            return false;
+        };
+        let style = text_style(element, ui);
+        sync_text_input_editor(ui, input, &mut self.edit, &style);
+        let previous = matches!(
+            command,
+            Command::DeleteWordBackward | Command::DeleteWordForward
+        )
+        .then(|| self.edit.committed_text());
+        let handled = ui.with_plain_editor(&mut self.edit.editor, |driver| {
+            match command {
+                Command::SelectAll => driver.select_all(),
+                Command::MoveLeft => driver.move_left(),
+                Command::MoveRight => driver.move_right(),
+                Command::MoveLeftAndModifySelection => driver.select_left(),
+                Command::MoveRightAndModifySelection => driver.select_right(),
+                Command::MoveWordLeft => driver.move_word_left(),
+                Command::MoveWordRight => driver.move_word_right(),
+                Command::MoveWordLeftAndModifySelection => driver.select_word_left(),
+                Command::MoveWordRightAndModifySelection => driver.select_word_right(),
+                Command::MoveToBeginningOfLine | Command::MoveToBeginningOfDocument => {
+                    driver.move_to_text_start();
+                }
+                Command::MoveToEndOfLine | Command::MoveToEndOfDocument => {
+                    driver.move_to_text_end();
+                }
+                Command::MoveToBeginningOfLineAndModifySelection
+                | Command::MoveToBeginningOfDocumentAndModifySelection => {
+                    driver.select_to_text_start();
+                }
+                Command::MoveToEndOfLineAndModifySelection
+                | Command::MoveToEndOfDocumentAndModifySelection => driver.select_to_text_end(),
+                Command::DeleteWordBackward => driver.backdelete_word(),
+                Command::DeleteWordForward => driver.delete_word(),
+                _ => return false,
+            }
+            true
+        });
+        if let Some(previous) = previous {
+            self.commit_content_changed(ui, input, previous, TextInputTextChangeSource::TextInput);
+        }
+        if handled {
+            self.refresh_parts(ui, input);
+        }
+        handled
+    }
+
     pub(crate) fn document_snapshot(
         &self,
         cursor_area: Option<kurbo::Rect>,
