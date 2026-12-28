@@ -349,7 +349,7 @@ mod tests {
         use overstory::{TextInput, controls::text_input::text_input_text};
         use winit::event::Ime;
 
-        let mut ui = Ui::new();
+        let mut ui = Ui::with_text_resources(&overstory::TextResources::empty());
         let input = ui.append(ui.root(), TextInput::new());
         ui.set_focus(Some(input));
         let mut host = UiHost::new(ui);
