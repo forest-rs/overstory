@@ -22,7 +22,7 @@ use ui_events_appkit::{
 };
 
 use super::state::{WindowState, with_window_state_cell};
-use super::text_input::{TextHost, TextState, sync_text_input};
+use super::text_input::{TextHost, sync_text_input};
 use super::time::AppleTimeMap;
 use super::window::ContentView;
 
@@ -51,21 +51,31 @@ impl AppKitInputResponderHost for InputHost {
     }
 }
 
-pub(super) struct InputResponders {
+pub(crate) struct InputResponders {
     pub(super) input: Retained<AppKitInputResponder>,
     pub(super) text: Retained<AppKitTextInputResponder>,
     pub(super) editor: Rc<Cell<Option<ElementId>>>,
-    pub(super) last: Option<TextState>,
 }
 
-pub(super) fn install_input_responders(
-    mtm: MainThreadMarker,
-    window: &NSWindow,
-    content_view: &ContentView,
-) -> InputResponders {
-    let input_responder = AppKitInputResponder::new(mtm, Box::new(InputHost));
-    let editor = Rc::new(Cell::new(None));
-    let text = AppKitTextInputResponder::new(mtm, Box::new(TextHost::new(mtm, editor.clone())));
+impl InputResponders {
+    pub(super) fn new(mtm: MainThreadMarker) -> Self {
+        let input_responder = AppKitInputResponder::new(mtm, Box::new(InputHost));
+        let editor = Rc::new(Cell::new(None));
+        let text = AppKitTextInputResponder::new(mtm, Box::new(TextHost::new(editor.clone())));
+        Self {
+            input: input_responder,
+            text,
+            editor,
+        }
+    }
+}
+
+pub(super) fn install_input_responders(window: &NSWindow, content_view: &ContentView) {
+    let InputResponders {
+        input: input_responder,
+        text,
+        ..
+    } = content_view.responders();
     // SAFETY: both responders live with the view. They are alternative
     // keyboard entry points, so neither can forward a key to the other.
     unsafe {
@@ -76,12 +86,6 @@ pub(super) fn install_input_responders(
     }
     window.setAcceptsMouseMovedEvents(true);
     let _ = window.makeFirstResponder(Some(input_responder.as_ref()));
-    InputResponders {
-        input: input_responder,
-        text,
-        editor,
-        last: None,
-    }
 }
 
 pub(super) fn dispatch_input(dispatch: impl FnOnce(&mut WindowState) -> bool) -> EventDisposition {

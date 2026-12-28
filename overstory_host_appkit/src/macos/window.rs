@@ -8,13 +8,16 @@
     reason = "AppKit class definitions require Objective-C FFI"
 )]
 
+use alloc::rc::Rc;
+
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSView, NSWindow, NSWindowDelegate};
 use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol};
 use objc2_quartz_core::{CALayer, CAMetalLayer};
 
+use super::input::InputResponders;
 use super::state::{
     resize_window, shutdown_window_state, start_display_link, update_accessibility_focus,
 };
@@ -56,13 +59,22 @@ define_class! {
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name = "OverstoryAppKitContentView"]
-    #[ivars = ()]
+    #[ivars = Rc<InputResponders>]
     pub(crate) struct ContentView;
 
     impl ContentView {
         #[unsafe(method(acceptsFirstResponder))]
         fn accepts_first_responder(&self) -> bool {
             false
+        }
+
+        #[unsafe(method(viewDidMoveToWindow))]
+        fn view_did_move_to_window(&self) {
+            // SAFETY: forward NSView's parameterless lifecycle notification.
+            let _: () = unsafe { msg_send![super(self), viewDidMoveToWindow] };
+            if self.window().is_none() {
+                clear_input_state(self.ivars());
+            }
         }
 
         #[unsafe(method(isFlipped))]
@@ -73,8 +85,13 @@ define_class! {
 }
 
 impl ContentView {
+    pub(crate) fn responders(&self) -> &InputResponders {
+        self.ivars()
+    }
+
     pub(crate) fn new(mtm: MainThreadMarker, frame: CGRect) -> Retained<Self> {
-        let this = mtm.alloc::<Self>().set_ivars(());
+        let input = Rc::new(InputResponders::new(mtm));
+        let this = mtm.alloc::<Self>().set_ivars(input);
         unsafe { msg_send![super(this), initWithFrame: frame] }
     }
 }
@@ -83,7 +100,7 @@ define_class! {
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "OverstoryAppKitWindowDelegate"]
-    #[ivars = ()]
+    #[ivars = Rc<InputResponders>]
     pub(crate) struct WindowDelegate;
 
     unsafe impl NSObjectProtocol for WindowDelegate {}
@@ -97,6 +114,7 @@ define_class! {
 
         #[unsafe(method(windowDidResignKey:))]
         fn window_did_resign_key(&self, _notification: &NSNotification) {
+            clear_input_state(self.ivars());
             update_accessibility_focus(false);
         }
 
@@ -112,9 +130,18 @@ define_class! {
     }
 }
 
+// Key-up and tablet proximity-exit may go to a different window. Keep the
+// responder available to native callbacks even while WindowState is borrowed
+// or being torn down.
+fn clear_input_state(responders: &InputResponders) {
+    responders.input.clear_keyboard_state();
+    responders.input.clear_pointer_state();
+    responders.text.clear_keyboard_state();
+}
+
 impl WindowDelegate {
-    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {
-        let this = mtm.alloc::<Self>().set_ivars(());
+    pub(crate) fn new(mtm: MainThreadMarker, view: &ContentView) -> Retained<Self> {
+        let this = mtm.alloc::<Self>().set_ivars(view.ivars().clone());
         unsafe { msg_send![super(this), init] }
     }
 }
