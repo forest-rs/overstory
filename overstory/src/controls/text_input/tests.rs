@@ -1450,3 +1450,44 @@ fn native_commands_use_editor_selection_and_leave_candidate_navigation_alone() {
     assert!(!ui.dispatch_edit_command(Command::DeleteForward).handled);
     assert_eq!(text_input_text(&ui, input).as_deref(), Some("ab"));
 }
+
+#[test]
+fn paragraph_alignment_moves_painted_glyphs_with_the_caret() {
+    use imaging::record::{Command, Draw, Scene};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::flex().logical_size(360.0, 80.0));
+    let input = ui.append(root, TextInput::new().text("George"));
+    let caret = ui.slot(input, SLOT_TEXT_INPUT_CARET).unwrap();
+    assert!(ui.set_focus(Some(input)));
+
+    let mut positions = |direction| {
+        ui.set_local(input, ui.properties().paragraph_direction, direction);
+        ui.compute_layout(Size::new(360.0, 80.0));
+        let mut scene = Scene::new();
+        ui.paint(&mut scene);
+        let glyph_x = scene
+            .commands()
+            .iter()
+            .find_map(|command| {
+                let Command::Draw(id) = command else {
+                    return None;
+                };
+                let Draw::GlyphRun(run) = scene.draw_op(*id) else {
+                    return None;
+                };
+                let glyph = run.glyphs.first()?;
+                let origin = Point::new(f64::from(glyph.x), f64::from(glyph.y));
+                Some((run.transform * origin).x)
+            })
+            .expect("input should paint text");
+        (glyph_x, ui.effective_bounds(caret).x0)
+    };
+
+    let (ltr_text, ltr_caret) = positions(ParagraphDirection::Ltr);
+    let (rtl_text, rtl_caret) = positions(ParagraphDirection::Rtl);
+    assert!(rtl_caret > ltr_caret);
+    // Caret bounds are rounded to logical pixels.
+    assert!(((rtl_text - ltr_text) - (rtl_caret - ltr_caret)).abs() <= 1.0);
+}
