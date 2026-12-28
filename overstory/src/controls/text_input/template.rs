@@ -1,8 +1,16 @@
 // Copyright 2026 the Overstory Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use alloc::{boxed::Box, vec::Vec};
+use kurbo::Rect;
+use understory_style::TypeTag;
+
+use crate::behavior::PaintContext;
+use crate::element::Element;
 use crate::layouts::{Layout, LayoutSize};
 use crate::template::{TemplateNode, TemplateSpec, TemplateSpecRecipe};
+use crate::widget::{SurfacePartWidget, Widget};
+use crate::{ElementId, Ui};
 
 use super::editor::text_top;
 use super::ids::{
@@ -38,4 +46,52 @@ fn text_input_caret_layout() -> Layout {
             1.5,
             f64::from(DEFAULT_FONT_SIZE) * 1.25,
         ))
+}
+
+// A logical range can cover disjoint visual spans. Keep one template
+// part for styling and placement, with extra geometry only for split ranges.
+#[derive(Debug)]
+struct SelectionHighlight {
+    fragments: Vec<Rect>,
+}
+
+pub(super) fn set_selection_fragments(ui: &mut Ui, part: ElementId, fragments: &[Rect]) {
+    // Only specialize a plain surface the first time a selection splits.
+    // Custom templates may supply their own widget in this slot.
+    if let Some(highlight) = ui.widget_state_mut::<SelectionHighlight>(part) {
+        if highlight.fragments == fragments {
+            return;
+        }
+        highlight.fragments.clear();
+        highlight.fragments.extend_from_slice(fragments);
+    } else if !fragments.is_empty()
+        && let Some(element) = ui.get_mut(part)
+        && element
+            .widget()
+            .and_then(|widget| widget.downcast_ref::<SurfacePartWidget>())
+            .is_some()
+    {
+        element.take_widget();
+        element.restore_widget(Box::new(SelectionHighlight {
+            fragments: fragments.to_vec(),
+        }));
+    } else {
+        return;
+    }
+    // Interior edges can move without changing the slot bounds.
+    ui.mark_channels(part, crate::channels::PAINT.into_set());
+}
+
+impl Widget for SelectionHighlight {
+    fn type_tag(&self) -> Option<TypeTag> {
+        None
+    }
+
+    fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut imaging::Painter<'_>) {
+        if self.fragments.is_empty() {
+            ctx.paint_surface(element, painter);
+        } else {
+            ctx.paint_surface_fragments(element, painter, &self.fragments);
+        }
+    }
 }

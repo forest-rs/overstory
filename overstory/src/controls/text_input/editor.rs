@@ -6,6 +6,7 @@ use core::num::NonZeroUsize;
 
 use kurbo::Rect;
 use parley::{FontFeatures, FontVariations, PlainEditor, PlainEditorDriver, StyleProperty};
+use smallvec::SmallVec;
 use ui_events::text::{
     TextDeleteSurroundingEvent, TextInputEvent, TextRangeEncoding, TextTargetRange,
 };
@@ -455,7 +456,7 @@ pub(super) fn refresh_text_input_parts(
     }
     ui.with_plain_editor(&mut state.editor, |driver| driver.refresh_layout());
     if let Some(selection_part) = selection_part {
-        let (placement, size) = selection_layout(&state.editor, style);
+        let (placement, size) = selection_layout(ui, selection_part, &state.editor, style);
         ui.set_layout_placement(selection_part, placement);
         ui.set_layout_size(selection_part, size);
     }
@@ -663,21 +664,32 @@ fn caret_layout(
 }
 
 fn selection_layout(
+    ui: &mut Ui,
+    part: ElementId,
     editor: &PlainEditor<BrushIndex>,
     style: &TextStyle,
 ) -> (LayoutPlacement, LayoutSize) {
-    let mut selection = None::<Rect>;
-    editor.selection_geometry_with(|bounds, _| {
-        let rect = rect_from_bounding_box(bounds);
-        selection = Some(selection.map_or(rect, |current| current.union(rect)));
-    });
-    let rect = selection.unwrap_or_else(|| {
-        let cursor = editor
-            .cursor_geometry(0.0)
-            .map(rect_from_bounding_box)
-            .unwrap_or(Rect::ZERO);
-        Rect::new(cursor.x0, cursor.y0, cursor.x0, cursor.y1)
-    });
+    let mut spans = SmallVec::<[Rect; 2]>::new();
+    editor.selection_geometry_with(|bounds, _| spans.push(rect_from_bounding_box(bounds)));
+    let rect = spans
+        .iter()
+        .copied()
+        .reduce(|a, b| a.union(b))
+        .unwrap_or_else(|| {
+            let cursor = editor
+                .cursor_geometry(0.0)
+                .map(rect_from_bounding_box)
+                .unwrap_or(Rect::ZERO);
+            Rect::new(cursor.x0, cursor.y0, cursor.x0, cursor.y1)
+        });
+    if spans.len() <= 1 {
+        spans.clear();
+    } else {
+        for span in &mut spans {
+            *span = *span - rect.origin().to_vec2();
+        }
+    }
+    super::template::set_selection_fragments(ui, part, &spans);
     editor_rect_parts(rect, style.font_size)
 }
 
