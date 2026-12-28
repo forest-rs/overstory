@@ -9,19 +9,20 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::pointer::PointerEvent;
-use ui_events_uikit::{UIKitInputResponder, UIKitInputResponderHost};
+use ui_events_uikit::{EventDisposition, UIKitInputResponder, UIKitInputResponderHost};
 
-use super::state::with_view_state_cell;
+use super::state::{ViewState, with_view_state_cell};
 
 pub(crate) struct InputHost;
 
 impl UIKitInputResponderHost for InputHost {
-    fn handle_keyboard_event(&self, event: KeyboardEvent) {
-        dispatch_keyboard_event(&event);
+    fn handle_keyboard_event(&self, event: KeyboardEvent) -> EventDisposition {
+        dispatch_input(|state| state.dispatch_keyboard_event(&event))
     }
 
-    fn handle_pointer_event(&self, event: PointerEvent) {
-        normalize_and_dispatch_uikit_pointer_event(event);
+    fn handle_pointer_event(&self, event: PointerEvent) -> EventDisposition {
+        let event = normalize_uikit_pointer_event_time(event);
+        dispatch_input(|state| state.dispatch_pointer_event(&event))
     }
 
     fn pointer_scale_factor(&self) -> f64 {
@@ -34,13 +35,7 @@ pub(crate) fn create_input_responder(mtm: MainThreadMarker) -> Retained<UIKitInp
 }
 
 pub(crate) fn dispatch_pointer_event(event: &PointerEvent) {
-    with_view_state_cell(|cell| {
-        let mut state = cell.borrow_mut();
-        let Some(state) = state.as_mut() else {
-            return;
-        };
-        state.dispatch_pointer_event(event);
-    });
+    dispatch_input(|state| state.dispatch_pointer_event(event));
 }
 
 pub(crate) fn current_host_time_ns() -> u64 {
@@ -51,19 +46,14 @@ pub(crate) fn current_host_time_ns() -> u64 {
     })
 }
 
-fn dispatch_keyboard_event(event: &KeyboardEvent) {
+fn dispatch_input(dispatch: impl FnOnce(&mut ViewState) -> bool) -> EventDisposition {
     with_view_state_cell(|cell| {
-        let mut state = cell.borrow_mut();
-        let Some(state) = state.as_mut() else {
-            return;
-        };
-        state.dispatch_keyboard_event(event);
-    });
-}
-
-fn normalize_and_dispatch_uikit_pointer_event(event: PointerEvent) {
-    let event = normalize_uikit_pointer_event_time(event);
-    dispatch_pointer_event(&event);
+        if cell.borrow_mut().as_mut().is_some_and(dispatch) {
+            EventDisposition::Handled
+        } else {
+            EventDisposition::Unhandled
+        }
+    })
 }
 
 fn current_scale_factor() -> f64 {
@@ -104,4 +94,17 @@ fn normalize_uikit_pointer_event_time(mut event: PointerEvent) -> PointerEvent {
 
 fn current_time_map() -> Option<super::time::AppleTimeMap> {
     with_view_state_cell(|cell| cell.borrow().as_ref().map(|state| state.time_map()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_host_leaves_input_for_the_next_responder() {
+        assert_eq!(
+            dispatch_input(|_| panic!("no host installed")),
+            EventDisposition::Unhandled
+        );
+    }
 }
