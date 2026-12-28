@@ -13,25 +13,19 @@
 //! - Grow style coverage deliberately: spans, weight, style, line height,
 //!   alignment, locale, bidi, overflow, ellipsis, and max-lines all need a
 //!   coherent layout-style key.
-//! - Keep shaping and prepared-layout reuse centralized in the text engine /
-//!   presentation path so repeated labels share work across controls.
-//! - Add richer text content only when the presentation model can represent it
-//!   without bypassing templates, layout, or accessibility.
+//! - Share shaped text across repeated labels through the UI text engine.
 
 use alloc::boxed::Box;
 use alloc::string::String;
 
 use kurbo::Size;
 use peniko::Brush;
-use understory_box_tree::NodeId;
-use understory_presentation::{
-    PresentationStore, TextContent, TextLayout, TextStyle, TextWrapMode,
-};
+use understory_presentation::{BaseDirection, TextAlign, TextLayout, TextStyle, TextWrapMode};
 use understory_style::TypeTag;
 
 use crate::AccessibilityContext;
 use crate::TextSpecExt;
-use crate::behavior::{MeasureConstraints, MeasureContext, PresentContext};
+use crate::behavior::{MeasureConstraints, MeasureContext, PaintContext};
 use crate::element::{Element, ElementId};
 use crate::paragraph_direction::paragraph_base_direction;
 use crate::resolved_properties::ResolvedPropertySource;
@@ -114,15 +108,9 @@ impl Widget for TextWidget {
         Some(accesskit::Role::Label)
     }
 
-    fn present(
-        &self,
-        element: &Element,
-        ctx: &PresentContext<'_>,
-        store: &mut PresentationStore<NodeId, ElementId>,
-        node: NodeId,
-    ) {
+    fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut imaging::Painter<'_>) {
         let rendered_text: String = ctx.get_value(element, ctx.properties.text);
-        present_plain_text(element, ctx, store, node, rendered_text);
+        paint_plain_text(element, ctx, painter, &rendered_text);
     }
 
     fn measure(
@@ -152,22 +140,13 @@ impl Widget for ContentPresenterWidget {
         Some(TYPE_TEXT)
     }
 
-    fn present(
-        &self,
-        element: &Element,
-        ctx: &PresentContext<'_>,
-        store: &mut PresentationStore<NodeId, ElementId>,
-        node: NodeId,
-    ) {
+    fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut imaging::Painter<'_>) {
         if !element.children().is_empty() {
-            if let Some(presentation) = store.node_mut(node) {
-                presentation.clear_primitives();
-            }
             return;
         }
 
         let content = content_presenter_text(element, ctx);
-        present_plain_text(element, ctx, store, node, content);
+        paint_plain_text(element, ctx, painter, &content);
     }
 
     fn measure(
@@ -193,24 +172,30 @@ impl Widget for ContentPresenterWidget {
     }
 }
 
-fn present_plain_text(
+fn paint_plain_text(
     element: &Element,
-    ctx: &PresentContext<'_>,
-    store: &mut PresentationStore<NodeId, ElementId>,
-    node: NodeId,
-    content: String,
+    ctx: &PaintContext<'_>,
+    painter: &mut imaging::Painter<'_>,
+    content: &str,
 ) {
+    if content.is_empty() {
+        return;
+    }
     let foreground: Brush = ctx.get_value(element, ctx.properties.foreground);
     let style = text_style(element, ctx);
     let layout = text_layout(element, ctx);
-
-    let Some(text) = store.plain_text_mut(node) else {
-        return;
+    // Unwrapped left-aligned labels can reuse the natural measurement.
+    let width = match (style.text_wrap_mode, layout.align, layout.base_direction) {
+        (TextWrapMode::NoWrap, TextAlign::Start, BaseDirection::Ltr) => None,
+        _ => Some(ctx.bounds.width()),
     };
-    text.content = TextContent::plain(content);
-    text.foreground = Some(foreground);
-    text.style = style;
-    text.layout = layout;
+    let shaped = ctx.text.borrow_mut().shape(content, &style, layout, width);
+    crate::text::render_text(
+        painter,
+        kurbo::Affine::IDENTITY,
+        &shaped,
+        core::slice::from_ref(&foreground),
+    );
 }
 
 fn measure_plain_text(

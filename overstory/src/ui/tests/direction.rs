@@ -13,14 +13,8 @@ use crate::{
     controls::expander::SLOT_EXPANDER_DISCLOSURE, controls::slider::SLOT_SLIDER_THUMB,
 };
 
-fn presented_base_direction(ui: &Ui, text: ElementId) -> BaseDirection {
-    let node = ui.box_for(text).expect("text should own a layout node");
-    ui.presentation
-        .presentation(node)
-        .and_then(|presentation| presentation.plain_text())
-        .expect("text should have plain-text presentation")
-        .layout
-        .base_direction
+fn resolved_base_direction(ui: &Ui, text: ElementId) -> BaseDirection {
+    crate::controls::text::text_layout(ui.get(text).unwrap(), ui).base_direction
 }
 
 #[test]
@@ -88,25 +82,24 @@ fn inherited_direction_reaches_text_presentation_and_accessibility() {
 
     ui.compute_layout(Size::new(300.0, 80.0));
     ui.paint(&mut Scene::new());
-    let node = ui.box_for(text).expect("text should own a layout node");
-    let primitive = ui
-        .presentation
-        .presentation(node)
-        .and_then(|presentation| presentation.plain_text())
-        .expect("text should have plain-text presentation");
-    assert_eq!(primitive.layout.align, TextAlign::Start);
-    assert_eq!(primitive.layout.base_direction, BaseDirection::Ltr);
-
+    let glyph_order = |ui: &Ui| {
+        recorded_draws(ui, text)
+            .filter_map(|draw| match draw {
+                imaging::record::Draw::GlyphRun(run) => Some(&run.glyphs),
+                _ => None,
+            })
+            .flatten()
+            .map(|g| g.id)
+            .collect::<Vec<_>>()
+    };
+    let ltr = glyph_order(&ui);
+    assert!(!ltr.is_empty());
+    assert_eq!(resolved_base_direction(&ui, text), BaseDirection::Ltr);
     ui.set_layout_direction(root, LayoutDirection::Rtl);
     ui.compute_layout(Size::new(300.0, 80.0));
     ui.paint(&mut Scene::new());
-    let primitive = ui
-        .presentation
-        .presentation(node)
-        .and_then(|presentation| presentation.plain_text())
-        .expect("text presentation should survive the direction change");
-    assert_eq!(primitive.layout.align, TextAlign::Start);
-    assert_eq!(primitive.layout.base_direction, BaseDirection::Rtl);
+    assert_eq!(resolved_base_direction(&ui, text), BaseDirection::Rtl);
+    assert_ne!(ltr, glyph_order(&ui));
 
     let update = ui.accesskit_tree_update();
     let text_node = update
@@ -150,15 +143,9 @@ fn paragraph_policy_is_independent_from_application_flow() {
 
     ui.compute_layout(Size::new(420.0, 80.0));
     ui.paint(&mut Scene::new());
-    assert_eq!(presented_base_direction(&ui, matching), BaseDirection::Rtl);
-    assert_eq!(
-        presented_base_direction(&ui, automatic),
-        BaseDirection::Auto
-    );
-    assert_eq!(
-        presented_base_direction(&ui, identifier),
-        BaseDirection::Ltr
-    );
+    assert_eq!(resolved_base_direction(&ui, matching), BaseDirection::Rtl);
+    assert_eq!(resolved_base_direction(&ui, automatic), BaseDirection::Auto);
+    assert_eq!(resolved_base_direction(&ui, identifier), BaseDirection::Ltr);
     assert!(ui.effective_bounds(matching).x0 > ui.effective_bounds(automatic).x0);
     assert!(ui.effective_bounds(automatic).x0 > ui.effective_bounds(identifier).x0);
 
@@ -199,10 +186,7 @@ fn paragraph_policy_is_independent_from_application_flow() {
         before,
         "paragraph policy must not change surrounding retained layout"
     );
-    assert_eq!(
-        presented_base_direction(&ui, identifier),
-        BaseDirection::Rtl
-    );
+    assert_eq!(resolved_base_direction(&ui, identifier), BaseDirection::Rtl);
     assert_eq!(ui.layout_direction(row), Some(LayoutDirection::Rtl));
     assert!(ui.get(identifier).is_some());
 }
@@ -223,7 +207,7 @@ fn content_presenter_inherits_owner_paragraph_policy() {
     ui.compute_layout(Size::new(240.0, 80.0));
     ui.paint(&mut Scene::new());
 
-    assert_eq!(presented_base_direction(&ui, label), BaseDirection::Ltr);
+    assert_eq!(resolved_base_direction(&ui, label), BaseDirection::Ltr);
     assert_eq!(ui.layout_direction(button), Some(LayoutDirection::Rtl));
     assert_eq!(ui.layout_direction(label), Some(LayoutDirection::Rtl));
 }

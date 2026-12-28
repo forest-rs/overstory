@@ -1,7 +1,7 @@
 // Copyright 2026 the Overstory Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use super::presented_element_text;
+use super::assert_painted_text;
 use super::{COMPOSE, LAYOUT};
 use crate::{
     Button, Select, Ui,
@@ -28,17 +28,11 @@ fn select_selection_updates_presented_content_label() {
         .slot(select, SLOT_SELECT_LABEL)
         .expect("default select template should expose its label slot");
 
-    assert_eq!(
-        presented_element_text(&mut ui, label).as_deref(),
-        Some("Alpha")
-    );
+    assert_painted_text(&mut ui, label, "Alpha");
 
     assert!(set_select_index(&mut ui, select, 2));
     assert_eq!(selected_select_item(&ui, select).as_deref(), Some("Gamma"));
-    assert_eq!(
-        presented_element_text(&mut ui, label).as_deref(),
-        Some("Gamma")
-    );
+    assert_painted_text(&mut ui, label, "Gamma");
 }
 
 #[test]

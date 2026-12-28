@@ -4,7 +4,7 @@
 //! Context types handed to widget trait methods.
 //!
 //! The widget trait itself lives in [`crate::widget`]. These are the
-//! pieces that get passed to its `present` and `measure` hooks —
+//! pieces that get passed to its `paint` and `measure` hooks —
 //! the resolve / cascade plumbing for property reads + the text
 //! engine for measure-time shaping.
 //!
@@ -28,7 +28,7 @@ use understory_property::{Property, PropertyRegistry};
 use understory_style::{ExpressionLayer, MatchState, ResolveCx, StyleCascade, ThemeResolveOptions};
 
 use crate::element::{Element, ElementId};
-use crate::lookup::{ElementResolveLookup, UiResolveLookup};
+use crate::lookup::ElementResolveLookup;
 use crate::properties::BuiltInProperties;
 use crate::text::TextEngine;
 use crate::ui::Ui;
@@ -285,16 +285,12 @@ pub struct MeasureConstraints {
     pub known: KnownDimensions,
 }
 
-/// Read-only context handed to a widget's `present` callback.
+/// Resolved style and local bounds for [`crate::Widget::paint`].
 ///
-/// Bundles everything needed to resolve effective property values through the
-/// full precedence chain (Animation → Local → Style → Theme → Inherited →
-/// Default). Widgets should usually read properties with [`Self::get_value`],
-/// then write resolved intent into the presentation store. Geometry, transforms,
-/// and text shaping aren't visible here — those happen at lower time against
-/// the box tree's world bounds.
+/// [`Self::get_value`] includes inheritance, style, bindings and animation.
+/// The compositor applies ancestor transforms and clipping separately.
 #[derive(Copy, Clone)]
-pub struct PresentContext<'a> {
+pub struct PaintContext<'a> {
     /// The property registry every property write is checked
     /// against.
     pub registry: &'a PropertyRegistry,
@@ -310,10 +306,13 @@ pub struct PresentContext<'a> {
     /// The match state for the element currently being presented.
     pub match_state: MatchState,
     /// Parent-walking lookup the [`ResolveCx`] uses for style-aware inheritance.
-    pub(crate) lookup: UiResolveLookup<'a>,
+    pub(crate) lookup: ElementResolveLookup<'a>,
+    /// Drawing bounds, with the origin at this element's top left.
+    pub bounds: Rect,
+    pub(crate) text: &'a RefCell<TextEngine>,
 }
 
-impl<'a> PresentContext<'a> {
+impl<'a> PaintContext<'a> {
     /// Returns a live element by id.
     #[must_use]
     #[inline]
@@ -336,15 +335,15 @@ impl<'a> PresentContext<'a> {
     }
 }
 
-impl fmt::Debug for PresentContext<'_> {
+impl fmt::Debug for PaintContext<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PresentContext").finish_non_exhaustive()
+        f.debug_struct("PaintContext").finish_non_exhaustive()
     }
 }
 
 /// Read-only context handed to a widget's `measure` callback.
 ///
-/// Mirrors [`PresentContext`] while using a split-borrow lookup for inherited
+/// Mirrors [`PaintContext`] while using a split-borrow lookup for inherited
 /// values.
 #[derive(Copy, Clone)]
 pub struct MeasureContext<'a> {

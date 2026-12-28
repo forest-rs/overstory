@@ -77,7 +77,7 @@ pub struct BuiltInProperties {
     /// Backgrounds, border sides, padding widths, corner radii, and corner
     /// shapes are registered by `understory_presentation_properties` and
     /// resolved into `understory_presentation::SurfacePrimitive` by the shared
-    /// [`crate::present_surface`] path. Most surface geometry starts at the
+    /// [`crate::PaintContext::paint_surface`] path. Most surface geometry starts at the
     /// `GEOMETRY` channel; Overstory widens border style, border width, and
     /// padding width writes to `LAYOUT` because those longhands also define
     /// content insets.

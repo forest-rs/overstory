@@ -1960,11 +1960,8 @@ fn layer_opacity(ui: &Ui, id: ElementId) -> f64 {
 }
 
 fn element_background_color(ui: &Ui, id: ElementId) -> Option<Color> {
-    let node = ui.box_for(id)?;
-    let surface = ui.presentation.presentation(node)?.surface()?;
-    let brush = &surface.backgrounds.first()?.brush;
-    match brush {
-        Brush::Solid(color) => Some(*color),
+    match recorded_draws(ui, id).next()?.brush()? {
+        imaging::Brush::Solid(color) => Some(*color),
         _ => None,
     }
 }

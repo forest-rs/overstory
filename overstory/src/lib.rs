@@ -71,7 +71,6 @@ mod element_side_map;
 mod element_store;
 mod event_runtime;
 mod focus_runtime;
-mod generic;
 mod geometry_runtime;
 pub mod inspection;
 mod inspection_runtime;
@@ -81,7 +80,6 @@ mod lookup;
 pub mod motion;
 mod overlay;
 mod paragraph_direction;
-mod presentation_runtime;
 mod properties;
 pub mod pseudos;
 mod resolved_properties;
@@ -124,7 +122,7 @@ pub use accesskit;
 pub use activation::{ActivationDeniedEvent, ActivationDeniedReason, ActivationSource};
 pub use behavior::{
     ArrangeContext, ArrangeResult, ElementRealizeContext, ElementRealizeResult, KnownDimensions,
-    MeasureConstraints, MeasureContext, PresentContext, WidgetEventContext,
+    MeasureConstraints, MeasureContext, PaintContext, WidgetEventContext,
 };
 pub use binding::{BindingSpecExt, LocalState};
 pub use composition::{CompositionPolicy, CompositionSurface, SurfaceId};
@@ -170,7 +168,7 @@ pub use event_runtime::{
     RoutedHandlerOptions, RoutedHandlerScope, ScrollEvent, TextInputDispatchResult,
     TextInputRoutedEvent,
 };
-pub use generic::present_surface;
+pub use imaging::Painter;
 pub use layouts::{Layout, LayoutDirection};
 pub use overlay::Placement;
 pub use paragraph_direction::ParagraphDirection;

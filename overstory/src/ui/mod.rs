@@ -52,7 +52,6 @@ use crate::geometry_runtime::GeometryRuntime;
 use crate::inspection_runtime::InspectionChangeRuntime;
 use crate::layout_runtime::LayoutRuntime;
 use crate::overlay::OverlayRuntime;
-use crate::presentation_runtime::PresentationRuntime;
 use crate::properties::BuiltInProperties;
 use crate::scroll_runtime::ScrollRuntime;
 use crate::semantic_callback_runtime::SemanticCallbackRuntime;
@@ -70,7 +69,7 @@ mod events;
 mod inspection;
 mod layout;
 mod overlays;
-mod paint;
+pub(crate) mod paint;
 mod popups;
 mod property_changes;
 mod responder;
@@ -132,8 +131,6 @@ pub struct Ui {
     invalidation: InvalidationTracker<ElementId>,
     /// Box-tree geometry, hit testing, spatial index, and focus flags.
     geometry: GeometryRuntime,
-    /// Retained presentation primitives keyed by geometry nodes.
-    presentation: PresentationRuntime,
     /// Compositor-neutral layer topology and geometry.
     composition: CompositionRuntime,
     style: StyleRuntime,
@@ -354,7 +351,6 @@ impl Ui {
             properties,
             invalidation,
             geometry: GeometryRuntime::new(),
-            presentation: PresentationRuntime::new(),
             composition: CompositionRuntime::new(),
             style: StyleRuntime::new(crate::theme::default_cascade(&properties)),
             layout: LayoutRuntime::new(),
