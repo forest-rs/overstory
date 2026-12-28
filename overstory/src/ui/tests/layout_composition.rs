@@ -1498,3 +1498,25 @@ fn repeated_layer_offset_preserves_the_visual_transform() {
     ui.flush_composition();
     assert!(ui.composition_changes().is_empty());
 }
+
+#[test]
+fn unchanged_arrangement_skips_bounds_writes_but_resize_reaches_descendants() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let child = ui.insert_child(root);
+    ui.set_layout(root, Layout::flex().percent_size(1.0, 1.0));
+    ui.set_layout(child, Layout::new().flex_grow(1.0).align_self_stretch());
+    ui.compute_layout(Size::new(200.0, 100.0));
+
+    ui.reset_frame_stats();
+    ui.mark_channels(root, ARRANGE.into());
+    ui.compute_layout(Size::new(200.0, 100.0));
+    assert_eq!(ui.frame_stats().bounds_written, 0);
+
+    ui.compute_layout(Size::new(300.0, 120.0));
+    assert_eq!(ui.frame_stats().bounds_written, 2);
+    assert_eq!(
+        ui.effective_bounds(child),
+        Rect::new(0.0, 0.0, 300.0, 120.0)
+    );
+}
