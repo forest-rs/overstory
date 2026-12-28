@@ -6,9 +6,8 @@ use alloc::{string::String, vec::Vec};
 use cursor_icon::CursorIcon;
 use understory_style::TypeTag;
 
-use crate::accessibility::apply_accesskit_text_attributes;
+use crate::accessibility::{accesskit_bounds, apply_accesskit_text_attributes};
 use crate::behavior::{ArrangeContext, ArrangeResult, WidgetEventContext};
-use crate::controls::text::text_style;
 use crate::element::{Element, ElementId};
 use crate::event_runtime::{ClickEvent, DragEvent, FocusEvent, KeyEvent, TextInputRoutedEvent};
 use crate::template::TemplateContract;
@@ -17,7 +16,7 @@ use crate::widget::Widget;
 
 use super::editor::{
     TextInputEditState, TextInputPointerState, editor_local_point, move_editor_to_point,
-    refresh_text_input_parts, sync_text_input_editor, text_top,
+    refresh_text_input_parts, sync_text_input_editor,
 };
 use super::events::{
     TextInputEditCommitReason, TextInputEditCommittedEvent, TextInputEditCommittedSlot,
@@ -26,8 +25,7 @@ use super::events::{
     TextInputTextChangedEvent, TextInputTextChangedSlot,
 };
 use super::ids::{
-    SLOT_TEXT_INPUT_CARET, SLOT_TEXT_INPUT_SELECTION, SLOT_TEXT_INPUT_TEXT, TEXT_INPUT_PADDING_X,
-    TYPE_TEXT_INPUT,
+    SLOT_TEXT_INPUT_CARET, SLOT_TEXT_INPUT_SELECTION, SLOT_TEXT_INPUT_TEXT, TYPE_TEXT_INPUT,
 };
 
 /// Per-element widget for `TextInput`.
@@ -86,6 +84,7 @@ impl Widget for TextInputWidget {
         let input = element.id();
         let text_run = text_input_text_run_node_id(input);
         node.clear_label();
+        apply_editor_direction(node, &self.edit);
         // The value, child run and selection must describe the same document.
         // Preedit is visible to assistive technology without committing it.
         node.set_value(String::from(self.edit.text()));
@@ -122,10 +121,7 @@ impl Widget for TextInputWidget {
     ) {
         let text_run = text_input_text_run_node_id(element.id());
         node.push_child(text_run);
-        nodes.push((
-            text_run,
-            text_input_text_run_node(self.edit.text(), element, ctx),
-        ));
+        nodes.push((text_run, text_input_text_run_node(&self.edit, element, ctx)));
     }
 
     fn template_contract(&self) -> TemplateContract {
@@ -398,22 +394,45 @@ pub(super) fn text_input_text_run_node_id(input: ElementId) -> accesskit::NodeId
     )
 }
 
+// The accessible run currently represents the whole paragraph. Expose the
+// direction Parley actually resolved, including first-strong inference.
+fn apply_editor_direction(node: &mut accesskit::Node, edit: &TextInputEditState) {
+    if !edit.text().is_empty()
+        && let Some(layout) = edit.editor.try_layout()
+    {
+        node.set_text_direction(if layout.is_rtl() {
+            accesskit::TextDirection::RightToLeft
+        } else {
+            accesskit::TextDirection::LeftToRight
+        });
+    }
+}
+
 fn text_input_text_run_node(
-    text: &str,
+    edit: &TextInputEditState,
     element: &Element,
     ctx: &crate::AccessibilityContext<'_>,
 ) -> accesskit::Node {
+    let text = edit.text();
     let mut node = accesskit::Node::new(accesskit::Role::TextRun);
-    apply_accesskit_text_attributes(&mut node, element, ctx);
-    let style = text_style(element, ctx);
-    let bounds = ctx.bounds(element.id());
-    let y0 = bounds.y0 + text_top(style.font_size);
-    node.set_bounds(accesskit::Rect {
-        x0: bounds.x0 + TEXT_INPUT_PADDING_X,
-        y0,
-        x1: bounds.x1,
-        y1: y0 + f64::from(style.font_size) * 1.35,
-    });
+    let part = ctx
+        .slot_element(element.id(), SLOT_TEXT_INPUT_TEXT)
+        .unwrap_or(element);
+    apply_accesskit_text_attributes(&mut node, part, ctx);
+    apply_editor_direction(&mut node, edit);
+    let mut bounds = ctx.bounds(part.id());
+    if !text.is_empty()
+        && let Some(layout) = edit.editor.try_layout()
+        && let Some(line) = layout.get(0)
+        && layout.get(1).is_none()
+    {
+        let metrics = line.metrics();
+        bounds.x0 += f64::from(metrics.offset);
+        bounds.x1 = bounds.x0 + f64::from(metrics.advance);
+        bounds.y1 = bounds.y0 + f64::from(layout.height());
+    }
+    node.set_bounds(accesskit_bounds(bounds));
+    node.set_font_size(edit.style.font_size);
     node.set_value(String::from(text));
     node.set_character_lengths(text_character_lengths(text));
     let word_starts = text_word_starts(text);

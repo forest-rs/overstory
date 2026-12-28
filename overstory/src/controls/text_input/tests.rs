@@ -728,11 +728,11 @@ fn runtime_paragraph_override_realigns_editor_without_changing_application_flow(
     let auto_update = ui.accesskit_tree_update();
     assert_eq!(
         accesskit_node_for(&auto_update, input).text_direction(),
-        None
+        Some(accesskit::TextDirection::LeftToRight)
     );
     assert_eq!(
         accesskit_node_for_id(&auto_update, text_input_text_run_node_id(input)).text_direction(),
-        None
+        Some(accesskit::TextDirection::LeftToRight)
     );
     assert_eq!(ui.focused(), Some(input));
 }
@@ -1490,4 +1490,43 @@ fn paragraph_alignment_moves_painted_glyphs_with_the_caret() {
     assert!(rtl_caret > ltr_caret);
     // Caret bounds are rounded to logical pixels.
     assert!(((rtl_text - ltr_text) - (rtl_caret - ltr_caret)).abs() <= 1.0);
+}
+
+#[test]
+fn automatic_direction_and_accessible_bounds_follow_the_editor() {
+    let mut ui = Ui::new();
+    let input = ui.append(
+        ui.root(),
+        TextInput::new()
+            .text("مرحبا")
+            .paragraph_direction(ParagraphDirection::Auto),
+    );
+    assert!(ui.set_focus(Some(input)));
+    let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
+    let caret = ui.slot(input, SLOT_TEXT_INPUT_CARET).unwrap();
+    for (text, direction) in [
+        ("مرحبا", accesskit::TextDirection::RightToLeft),
+        ("hello", accesskit::TextDirection::LeftToRight),
+    ] {
+        set_text_input_text(&mut ui, input, text);
+        ui.compute_layout(Size::new(360., 80.));
+        let update = ui.accesskit_tree_update();
+        let run = accesskit_node_for_id(&update, text_input_text_run_node_id(input));
+        let bounds = run.bounds().unwrap();
+        let field = ui.effective_bounds(part);
+        let cursor = ui.effective_bounds(caret);
+        assert_eq!(run.text_direction(), Some(direction));
+        assert_eq!(
+            accesskit_node_for(&update, input).text_direction(),
+            Some(direction)
+        );
+        assert!(bounds.x1 > bounds.x0 && bounds.x1 - bounds.x0 < field.width() * 0.75);
+        if direction == accesskit::TextDirection::RightToLeft {
+            assert!((bounds.x1 - field.x1).abs() <= 1.);
+            assert!((bounds.x0 - cursor.x0).abs() <= 1.);
+        } else {
+            assert!((bounds.x0 - field.x0).abs() <= 1.);
+            assert!((bounds.x1 - cursor.x0).abs() <= 1.);
+        }
+    }
 }
