@@ -123,6 +123,10 @@ impl Ui {
         self.events.hovered()
     }
 
+    pub(crate) fn routing_other_contact(&self) -> bool {
+        self.events.routing_other_contact
+    }
+
     /// Returns the element currently receiving primary-pointer drag events
     /// after a press, if any.
     ///
@@ -141,6 +145,9 @@ impl Ui {
     /// somewhere else. Stale, disabled, or effectively hidden targets are
     /// rejected.
     pub fn capture_pointer(&mut self, id: ElementId) -> bool {
+        if self.events.routing_other_contact {
+            return false;
+        }
         if self.get(id).is_none() || !self.is_enabled(id) || !self.is_effectively_visible(id) {
             return false;
         }
@@ -149,7 +156,7 @@ impl Ui {
 
     /// Releases primary-pointer capture if `id` currently owns it.
     pub fn release_pointer_capture(&mut self, id: ElementId) -> bool {
-        if self.pointer_capture() != Some(id) {
+        if self.events.routing_other_contact || self.pointer_capture() != Some(id) {
             return false;
         }
         self.set_pointer_capture(None)

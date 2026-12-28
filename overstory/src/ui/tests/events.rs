@@ -1248,3 +1248,86 @@ fn drag_handler_can_remove_itself_during_dispatch() {
 
     assert_eq!(count.get(), 1, "self-removed handler should stay removed");
 }
+
+#[test]
+fn cancelling_two_fingers_keeps_the_pen_stroke_captured() {
+    use alloc::rc::Rc;
+    use core::cell::RefCell;
+    use ui_events::pointer::{PointerEvent, PointerId, PointerType};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::new().logical_size(200., 100.));
+    let canvas = ui.insert_child(root);
+    ui.set_layout(canvas, Layout::new().logical_size(50., 50.));
+    ui.compute_layout(Size::new(200., 100.));
+    let cancelled = Rc::new(RefCell::new(Vec::new()));
+    let seen = cancelled.clone();
+    ui.events(root)
+        .pointer(PointerEventKind::Cancel, move |_, event| {
+            if event.phase().is_target() || event.phase().is_bubble() {
+                seen.borrow_mut().push((event.source(), event.pointer));
+            }
+        });
+
+    let PointerEvent::Down(mut pen) = pointer_down(Point::new(10., 10.), 1) else {
+        unreachable!()
+    };
+    pen.pointer.pointer_type = PointerType::Pen;
+    pen.pointer.pointer_id = PointerId::new(20);
+    ui.dispatch_pointer_event(&PointerEvent::Down(pen.clone()));
+    assert_eq!(ui.pointer_capture(), Some(canvas));
+    let fingers = [21, 22].map(|id| {
+        let PointerEvent::Down(mut touch) = touch_down(Point::new(90., 90.), id) else {
+            unreachable!()
+        };
+        touch.pointer.pointer_id = PointerId::new(id);
+        let info = touch.pointer;
+        ui.dispatch_pointer_event(&PointerEvent::Down(touch));
+        info
+    });
+    for finger in fingers {
+        ui.dispatch_pointer_event(&PointerEvent::Cancel(finger));
+        ui.dispatch_pointer_event(&PointerEvent::Cancel(finger));
+        assert_eq!(ui.pointer_capture(), Some(canvas));
+        assert_eq!(ui.events.press_target(), Some(canvas));
+    }
+    assert_eq!(
+        *cancelled.borrow(),
+        [(root, fingers[0]), (root, fingers[1])]
+    );
+    ui.dispatch_pointer_event(&PointerEvent::Cancel(pen.pointer));
+    assert_eq!(ui.pointer_capture(), None);
+    assert_eq!(cancelled.borrow()[2], (canvas, pen.pointer));
+}
+
+#[test]
+fn a_second_contact_still_has_a_cancel_route_after_the_first_ends() {
+    use alloc::rc::Rc;
+    use core::cell::RefCell;
+    use ui_events::pointer::{PointerEvent, PointerId};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::new().logical_size(100., 100.));
+    ui.compute_layout(Size::new(100., 100.));
+    let cancelled = Rc::new(RefCell::new(Vec::new()));
+    let seen = cancelled.clone();
+    ui.events(root)
+        .pointer(PointerEventKind::Cancel, move |_, event| {
+            seen.borrow_mut().push(event.pointer);
+        });
+    let [first, second] = [71, 72].map(|id| {
+        let PointerEvent::Down(mut down) = touch_down(Point::new(5., 5.), id) else {
+            unreachable!()
+        };
+        down.pointer.pointer_id = PointerId::new(id);
+        let info = down.pointer;
+        ui.dispatch_pointer_event(&PointerEvent::Down(down));
+        info
+    });
+    for info in [first, second, second] {
+        ui.dispatch_pointer_event(&PointerEvent::Cancel(info));
+    }
+    assert_eq!(*cancelled.borrow(), [first, second]);
+}

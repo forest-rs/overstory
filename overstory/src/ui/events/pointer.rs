@@ -133,6 +133,69 @@ impl Ui {
         self.dispatch_routed_pointer_hit(kind, hit, data)
     }
 
+    // Only the first active contact drives semantic interactions. Other contacts
+    // still need a complete raw stream, including a target for positionless
+    // cancellation even when the first contact has already ended.
+    fn dispatch_other_contact(&mut self, event: &PointerEvent) -> Option<PointerDispatchResult> {
+        if self.events.primary_contact.is_none() && self.events.other_contacts.is_empty() {
+            return None;
+        }
+        let (kind, data) = match event {
+            PointerEvent::Down(b) => (
+                RoutedEventKind::PointerDown,
+                pointer_route_data_for_button(event, b),
+            ),
+            PointerEvent::Move(m) => (
+                RoutedEventKind::PointerMove,
+                pointer_route_data_for_move(event, m),
+            ),
+            PointerEvent::Up(b) => (
+                RoutedEventKind::PointerUp,
+                pointer_route_data_for_button(event, b),
+            ),
+            PointerEvent::Cancel(p) => (
+                RoutedEventKind::PointerCancel,
+                pointer_route_data_for_info(event, *p),
+            ),
+            PointerEvent::Leave(p) => (
+                RoutedEventKind::PointerLeave,
+                pointer_route_data_for_info(event, *p),
+            ),
+            _ => return None,
+        };
+        let contacts = &mut self.events.other_contacts;
+        let target = if let Some(index) = contacts.iter().position(|(p, _)| *p == data.pointer) {
+            let target = contacts[index].1;
+            if matches!(event, PointerEvent::Up(_) | PointerEvent::Cancel(_)) {
+                contacts.swap_remove(index);
+            }
+            target
+        } else {
+            let (owner, _) = self.events.primary_contact?;
+            if owner == data.pointer {
+                return None;
+            }
+            let Some(hit) = data
+                .position
+                .and_then(|pos| self.responder().hit_dispatch(pos))
+            else {
+                return Some(PointerDispatchResult::default());
+            };
+            if !self.is_enabled(self.press_visual_target(hit.target)) {
+                return Some(PointerDispatchResult::default());
+            }
+            if matches!(event, PointerEvent::Down(_)) {
+                self.events.other_contacts.push((data.pointer, hit.target));
+            }
+            hit.target
+        };
+        let mut result = PointerDispatchResult::default();
+        let previous = core::mem::replace(&mut self.events.routing_other_contact, true);
+        result.include_routed(self.dispatch_routed_pointer_event(kind, target, data));
+        self.events.routing_other_contact = previous;
+        Some(result)
+    }
+
     /// Dispatches a normalized pointer event.
     ///
     /// Handles routed pointer down/move/up/enter/leave/cancel, hover,
@@ -143,7 +206,8 @@ impl Ui {
     /// control visual pressed and that visual state survives even if the cursor
     /// leaves it. The original hit element is pointer-captured for routed drag
     /// events until the matching Up or Cancel unless a pointer-down handler
-    /// captures another element first.
+    /// captures another element first. Concurrent contacts route raw events to
+    /// their own down targets without taking over the active press or drag.
     ///
     /// Returns what changed or was handled while dispatching the event.
     pub fn dispatch_pointer_event(&mut self, event: &PointerEvent) -> PointerDispatchResult {
@@ -162,7 +226,18 @@ impl Ui {
         let focused_before = self.focus.focused();
         let capture_before = self.events.pointer_capture();
 
-        let mut result = match event {
+        let mut result = self
+            .dispatch_other_contact(event)
+            .unwrap_or_else(|| self.dispatch_primary_pointer(event));
+
+        result.focus_changed |= focused_before != self.focus.focused();
+        result.capture_changed |= capture_before != self.events.pointer_capture();
+        result.hover_changed |= self.refresh_tooltip_from_pointer();
+        result
+    }
+
+    fn dispatch_primary_pointer(&mut self, event: &PointerEvent) -> PointerDispatchResult {
+        match event {
             PointerEvent::Move(update) => {
                 let data = pointer_route_data_for_move(event, update);
                 let pos = update.current.logical_point();
@@ -233,6 +308,11 @@ impl Ui {
                     } else {
                         if self.is_focusable(visual) {
                             result.focus_changed = self.set_pointer_focus(Some(visual));
+                        }
+                        if is_primary_activation_contact(button_event)
+                            || button_event.button == Some(PointerButton::PenEraser)
+                        {
+                            self.events.primary_contact = Some((button_event.pointer, target));
                         }
                         let pointer_down = self.dispatch_routed_pointer_hit(
                             RoutedEventKind::PointerDown,
@@ -325,6 +405,11 @@ impl Ui {
                         ));
                     }
                 }
+                // Erasing owns a raw stroke, but must never activate a button.
+                if button_event.button == Some(PointerButton::PenEraser) {
+                    self.events.primary_contact = None;
+                    result.capture_changed = self.set_pointer_capture(None);
+                }
                 if matches!(button_event.pointer.pointer_type, PointerType::Touch) {
                     self.clear_hover_with_pointer(data, &mut result);
                 }
@@ -360,8 +445,14 @@ impl Ui {
             PointerEvent::Cancel(pointer) => {
                 let data = pointer_route_data_for_info(event, *pointer);
                 let mut result = PointerDispatchResult::default();
-                let source = self.events.pointer_capture().or_else(|| self.hovered());
-                if let Some(source) = source.filter(|source| self.get(*source).is_some()) {
+                let source = self
+                    .events
+                    .pointer_capture()
+                    .or_else(|| self.events.primary_contact.map(|(_, target)| target));
+                let Some(source) = source else {
+                    return result;
+                };
+                if self.get(source).is_some() {
                     result.include_routed(self.dispatch_routed_pointer_event(
                         RoutedEventKind::PointerCancel,
                         source,
@@ -376,11 +467,6 @@ impl Ui {
                 result
             }
             PointerEvent::Enter(_) | PointerEvent::Gesture(_) => PointerDispatchResult::default(),
-        };
-
-        result.focus_changed |= focused_before != self.focus.focused();
-        result.capture_changed |= capture_before != self.events.pointer_capture();
-        result.hover_changed |= self.refresh_tooltip_from_pointer();
-        result
+        }
     }
 }

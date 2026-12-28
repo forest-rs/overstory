@@ -174,7 +174,7 @@ impl Widget for SliderWidget {
 
     fn handle_pointer(&mut self, ctx: &mut WidgetEventContext<'_>, event: PointerRoutedEvent<'_>) {
         let slider = ctx.id();
-        if !event.is_semantic_target() {
+        if ctx.routing_other_contact() || !event.is_semantic_target() {
             return;
         }
         match event.kind {
