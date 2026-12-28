@@ -344,6 +344,7 @@ fn repeated_text_widgets_share_shaped_layout_cache() {
 #[test]
 fn text_foreground_repaint_reuses_shaped_layout() {
     use crate::Text;
+    use imaging::record::{Command, Draw};
 
     let mut ui = Ui::new();
     let root = ui.root();
@@ -355,11 +356,8 @@ fn text_foreground_repaint_reuses_shaped_layout() {
     ui.paint(&mut first);
     let before = ui.text_layout_cache_stats();
 
-    ui.set_local(
-        text,
-        ui.properties().foreground,
-        Brush::Solid(Color::from_rgba8(0xff, 0x00, 0x00, 0xff)),
-    );
+    let red = Brush::Solid(Color::from_rgba8(0xff, 0x00, 0x00, 0xff));
+    ui.set_local(text, ui.properties().foreground, red.clone());
     assert!(!ui.invalidation().has_invalidated(LAYOUT));
     assert!(ui.invalidation().has_invalidated(PAINT));
 
@@ -367,6 +365,17 @@ fn text_foreground_repaint_reuses_shaped_layout() {
     ui.paint(&mut second);
     let after = ui.text_layout_cache_stats();
 
+    let red = imaging::Brush::from(red);
+    let mut saw_text = false;
+    for command in second.commands() {
+        if let Command::Draw(id) = command
+            && let Draw::GlyphRun(run) = second.draw_op(*id)
+        {
+            saw_text = true;
+            assert_eq!(run.brush, red);
+        }
+    }
+    assert!(saw_text);
     assert_eq!(after.misses, before.misses);
     assert!(after.hits > before.hits);
 }
