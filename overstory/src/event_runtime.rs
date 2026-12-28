@@ -989,6 +989,12 @@ pub(crate) struct EventRuntime {
     press_target: Option<ElementId>,
     /// Explicit pointer capture target for move/up/cancel routing.
     pointer_capture: Option<ElementId>,
+    /// Only one contact drives the shared hover, click and drag recognizers.
+    pub(crate) primary_contact: Option<(PointerInfo, ElementId)>,
+    /// Concurrent contacts keep their own raw routes until up or cancellation.
+    pub(crate) other_contacts: Vec<(PointerInfo, ElementId)>,
+    /// Additional contacts cannot take or release the primary capture.
+    pub(crate) routing_other_contact: bool,
     /// Pointer position at the tracked press start.
     press_position: Option<Point>,
     /// Previous pointer position used to compute drag deltas.
@@ -1010,6 +1016,9 @@ impl EventRuntime {
             clicks: ClickState::new(),
             press_target: None,
             pointer_capture: None,
+            primary_contact: None,
+            other_contacts: Vec::new(),
+            routing_other_contact: false,
             press_position: None,
             last_drag_position: None,
             dragging: false,
@@ -1103,6 +1112,12 @@ impl EventRuntime {
         self.focus.remove_target(id);
         for pointer in &mut self.pointer {
             pointer.remove_target(id);
+        }
+        self.other_contacts.retain(|&(_, target)| target != id);
+        if let Some((pointer, target)) = self.primary_contact
+            && target == id
+        {
+            self.primary_contact = self.pointer_capture.map(|target| (pointer, target));
         }
         if self.press_target == Some(id) {
             self.press_target = None;
@@ -1221,6 +1236,7 @@ impl EventRuntime {
     }
 
     pub(crate) fn clear_press(&mut self) {
+        self.primary_contact = None;
         self.dragging = false;
         self.press_position = None;
         self.last_drag_position = None;
