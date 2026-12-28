@@ -141,11 +141,7 @@ impl Widget for TextInputWidget {
 
     fn arrange(&mut self, ctx: &mut ArrangeContext<'_>) -> ArrangeResult {
         let input = ctx.id();
-        let Some(element) = ctx.ui().get(input) else {
-            return ArrangeResult::UNCHANGED;
-        };
-        let style = text_style(element, ctx.ui());
-        if !sync_text_input_editor(ctx.ui(), input, &mut self.edit, &style) {
+        if !sync_text_input_editor(ctx.ui(), input, &mut self.edit) {
             return ArrangeResult::UNCHANGED;
         }
         self.refresh_parts(ctx.ui_mut(), input);
@@ -176,12 +172,14 @@ impl Widget for TextInputWidget {
             event.mark_handled();
             return;
         }
-        let Some(element) = ctx.element() else {
-            return;
-        };
-        let style = text_style(element, ctx);
-        sync_text_input_editor(ctx, input, &mut self.edit, &style);
-        move_editor_to_point(ctx, input, event.position, &style, &mut self.edit.editor);
+        sync_text_input_editor(ctx, input, &mut self.edit);
+        move_editor_to_point(
+            ctx,
+            input,
+            event.position,
+            &self.edit.style,
+            &mut self.edit.editor,
+        );
         self.refresh_parts(ctx, input);
         event.mark_handled();
     }
@@ -194,20 +192,16 @@ impl Widget for TextInputWidget {
         if !ctx.is_enabled(input) {
             return;
         }
-        let Some(element) = ctx.element() else {
-            return;
-        };
-        let style = text_style(element, ctx);
-        sync_text_input_editor(ctx, input, &mut self.edit, &style);
+        sync_text_input_editor(ctx, input, &mut self.edit);
         if !self.pointer.dragging {
-            let (x, y) = editor_local_point(ctx, input, event.press_position, &style);
+            let (x, y) = editor_local_point(ctx, input, event.press_position, &self.edit.style);
             ctx.with_plain_editor(&mut self.edit.editor, |driver| {
                 driver.move_to_point(x, y);
             });
             self.pointer.dragging = true;
         }
         self.pointer.dragged = true;
-        let (x, y) = editor_local_point(ctx, input, event.position, &style);
+        let (x, y) = editor_local_point(ctx, input, event.position, &self.edit.style);
         ctx.with_plain_editor(&mut self.edit.editor, |driver| {
             driver.extend_selection_to_point(x, y);
         });
@@ -243,12 +237,8 @@ impl Widget for TextInputWidget {
             event.mark_handled();
             return;
         }
-        let Some(element) = ctx.element() else {
-            return;
-        };
-        let style = text_style(element, ctx);
         let read_only = read_only_from_ctx(ctx);
-        sync_text_input_editor(ctx, input, &mut self.edit, &style);
+        sync_text_input_editor(ctx, input, &mut self.edit);
         let previous_text = self.edit.committed_text();
         let edit = self.edit.edit_from_key(ctx, event.key, read_only);
         if edit.handled {
@@ -300,8 +290,7 @@ impl Widget for TextInputWidget {
         let Some(element) = ctx.element() else {
             return;
         };
-        let style = text_style(element, ctx);
-        sync_text_input_editor(ctx, input, &mut self.edit, &style);
+        sync_text_input_editor(ctx, input, &mut self.edit);
         let edit = self
             .edit
             .edit_from_text_input_event(ctx, event.text, read_only);
@@ -519,11 +508,7 @@ impl TextInputWidget {
         command: ui_events::edit::EditCommandEvent,
     ) -> bool {
         use ui_events::edit::EditCommandEvent as Command;
-        let Some(element) = ui.get(input) else {
-            return false;
-        };
-        let style = text_style(element, ui);
-        sync_text_input_editor(ui, input, &mut self.edit, &style);
+        sync_text_input_editor(ui, input, &mut self.edit);
         let previous = matches!(
             command,
             Command::DeleteWordBackward | Command::DeleteWordForward
@@ -689,9 +674,7 @@ impl TextInputWidget {
         let Some(text_part) = ui.slot(input, SLOT_TEXT_INPUT_TEXT) else {
             return;
         };
-        let Some(selection_part) = ui.slot(input, SLOT_TEXT_INPUT_SELECTION) else {
-            return;
-        };
+        let selection_part = ui.slot(input, SLOT_TEXT_INPUT_SELECTION);
         let Some(caret_part) = ui.slot(input, SLOT_TEXT_INPUT_CARET) else {
             return;
         };

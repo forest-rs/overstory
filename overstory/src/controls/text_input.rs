@@ -12,8 +12,7 @@
 //! - Integrate host-backed capabilities in `overstory_host` / platform hosts:
 //!   clipboard, IME event bridging, accessibility, cursor blink, and platform
 //!   modifier conventions.
-//! - Revisit rendering so editable text can use the editor's cached layout via
-//!   the presentation model instead of reshaping through a `TextWidget` part.
+//! - Use the editor's prepared layout for both text and interaction geometry.
 
 mod api;
 mod builder;
@@ -40,3 +39,21 @@ pub use ids::{
 
 pub(crate) use template::default_text_input_template;
 pub(crate) use widget::TextInputWidget;
+
+// A template text slot borrows its owner's layout only for the document
+// actually displayed. Placeholders and unrelated slots remain plain labels.
+pub(super) fn prepared_layout<'a>(
+    part: &crate::element::Element,
+    source: &'a impl crate::resolved_properties::ResolvedPropertySource,
+    display: &str,
+) -> Option<&'a parley::Layout<crate::text::BrushIndex>> {
+    if part.part_tag() != Some(PART_TEXT_INPUT_TEXT) || display.is_empty() {
+        return None;
+    }
+    let owner = source.element(part.templated_parent()?)?;
+    let input = owner.widget()?.downcast_ref::<TextInputWidget>()?;
+    if input.edit.text() != display {
+        return None;
+    }
+    input.edit.editor.try_layout()
+}

@@ -10,6 +10,7 @@ use ui_events::text::{
     TextDeleteSurroundingEvent, TextInputEvent, TextRangeEncoding, TextTargetRange,
 };
 use understory_presentation::{TextLayout, TextLineHeight, TextStyle};
+use understory_property::DependencyObjectExt;
 
 use crate::controls::text::{text_layout, text_style};
 use crate::element::ElementId;
@@ -18,7 +19,7 @@ use crate::pseudos::PSEUDO_PLACEHOLDER_SHOWN;
 use crate::text::{BrushIndex, FOREGROUND, parley_alignment, parley_scalar};
 use crate::ui::Ui;
 
-use super::ids::{TEXT_INPUT_HEIGHT, TEXT_INPUT_PADDING_X};
+use super::ids::{SLOT_TEXT_INPUT_TEXT, TEXT_INPUT_HEIGHT, TEXT_INPUT_PADDING_X};
 
 #[derive(Debug, Default)]
 pub(super) struct TextInputPointerState {
@@ -41,7 +42,8 @@ pub(super) struct TextInputEditState {
     // so cancelling can restore it and a following commit can replace it.
     displaced: String,
     original_selection: (usize, usize),
-    style: TextStyle,
+    displayed_mark: Option<core::ops::Range<usize>>,
+    pub(super) style: TextStyle,
     layout: TextLayout,
     width: f32,
 }
@@ -55,6 +57,7 @@ impl TextInputEditState {
             editor,
             displaced: String::new(),
             original_selection: (0, 0),
+            displayed_mark: None,
             style,
             layout: TextLayout::default(),
             width: 0.0,
@@ -408,24 +411,35 @@ pub(super) fn refresh_text_input_parts(
     ui: &mut Ui,
     input: ElementId,
     text_part: ElementId,
-    selection_part: ElementId,
+    selection_part: Option<ElementId>,
     caret_part: ElementId,
     state: &mut TextInputEditState,
     placeholder: Option<&str>,
 ) {
-    let Some(element) = ui.get(input) else {
-        return;
-    };
-    let style = text_style(element, &*ui);
-    sync_text_input_editor(ui, input, state, &style);
+    sync_text_input_editor(ui, input, state);
+    let style = &state.style;
     let text_width = text_input_text_width(ui, input);
-    let text = state.text();
+    let text = state.editor.raw_text();
     let display = if text.is_empty() {
         placeholder.unwrap_or("")
     } else {
         text
     };
-    ui.set_local(text_part, ui.properties().text, String::from(display));
+    // A commit may leave the visible string unchanged while retiring
+    // a preedit underline. Moving the caret alone needs no glyph repaint.
+    if &state.displayed_mark != state.editor.raw_compose() {
+        state.displayed_mark.clone_from(state.editor.raw_compose());
+        ui.mark_channels(text_part, crate::channels::PAINT.into_set());
+    }
+    let text_property = ui.properties().text;
+    if ui
+        .get(text_part)
+        .and_then(|part| part.get_local_value(text_property))
+        .map(String::as_str)
+        != Some(display)
+    {
+        ui.set_local(text_part, text_property, String::from(display));
+    }
     ui.set_layout_placement(
         text_part,
         LayoutPlacement::absolute_at(TEXT_INPUT_PADDING_X, text_top(style.font_size)),
@@ -439,10 +453,13 @@ pub(super) fn refresh_text_input_parts(
     } else {
         ui.remove_pseudo(input, PSEUDO_PLACEHOLDER_SHOWN);
     }
-    let (selection_placement, selection_size) = selection_layout(ui, &mut state.editor, &style);
-    ui.set_layout_placement(selection_part, selection_placement);
-    ui.set_layout_size(selection_part, selection_size);
-    let (caret_placement, caret_size) = caret_layout(ui, &mut state.editor, &style);
+    ui.with_plain_editor(&mut state.editor, |driver| driver.refresh_layout());
+    if let Some(selection_part) = selection_part {
+        let (placement, size) = selection_layout(&state.editor, style);
+        ui.set_layout_placement(selection_part, placement);
+        ui.set_layout_size(selection_part, size);
+    }
+    let (caret_placement, caret_size) = caret_layout(&state.editor, style);
     ui.set_layout_placement(caret_part, caret_placement);
     ui.set_layout_size(caret_part, caret_size);
 }
@@ -451,15 +468,15 @@ pub(super) fn sync_text_input_editor(
     ui: &Ui,
     input: ElementId,
     state: &mut TextInputEditState,
-    style: &TextStyle,
 ) -> bool {
-    let Some(element) = ui.get(input) else {
+    // Use the same inherited and slot-local typography as the visible text.
+    let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap_or(input);
+    let Some(element) = ui.get(part) else {
         return false;
     };
-    let layout = text_layout(element, ui);
     state.sync(
-        style,
-        layout,
+        &text_style(element, ui),
+        text_layout(element, ui),
         parley_scalar(text_input_text_width(ui, input)),
     )
 }
@@ -634,11 +651,9 @@ pub(super) fn editor_local_point(
 }
 
 fn caret_layout(
-    ui: &Ui,
-    editor: &mut PlainEditor<BrushIndex>,
+    editor: &PlainEditor<BrushIndex>,
     style: &TextStyle,
 ) -> (LayoutPlacement, LayoutSize) {
-    refresh_editor_layout(ui, editor);
     let font_size = f64::from(style.font_size);
     let rect = editor
         .cursor_geometry(1.5)
@@ -648,11 +663,9 @@ fn caret_layout(
 }
 
 fn selection_layout(
-    ui: &Ui,
-    editor: &mut PlainEditor<BrushIndex>,
+    editor: &PlainEditor<BrushIndex>,
     style: &TextStyle,
 ) -> (LayoutPlacement, LayoutSize) {
-    refresh_editor_layout(ui, editor);
     let mut selection = None::<Rect>;
     editor.selection_geometry_with(|bounds, _| {
         let rect = rect_from_bounding_box(bounds);
@@ -666,10 +679,6 @@ fn selection_layout(
         Rect::new(cursor.x0, cursor.y0, cursor.x0, cursor.y1)
     });
     editor_rect_parts(rect, style.font_size)
-}
-
-fn refresh_editor_layout(ui: &Ui, editor: &mut PlainEditor<BrushIndex>) {
-    ui.with_plain_editor(editor, |driver| driver.refresh_layout());
 }
 
 fn rect_from_bounding_box(bounds: parley::BoundingBox) -> Rect {
