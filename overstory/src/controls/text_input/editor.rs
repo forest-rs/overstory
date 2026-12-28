@@ -501,7 +501,7 @@ fn selection_ends(driver: &PlainEditorDriver<'_, BrushIndex>) -> (usize, usize) 
     (selection.anchor().index(), selection.focus().index())
 }
 
-fn select_directional(
+pub(super) fn select_directional(
     driver: &mut PlainEditorDriver<'_, BrushIndex>,
     range: core::ops::Range<usize>,
     reversed: bool,

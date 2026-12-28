@@ -1569,3 +1569,91 @@ fn preedit_without_a_cursor_keeps_the_ime_anchor_but_hides_the_caret() {
     let selection = accesskit_node_for(&tree, input).text_selection().unwrap();
     assert_eq!(selection.focus.character_index, 8);
 }
+
+#[test]
+fn accesskit_selection_round_trips_parley_clusters_in_both_directions() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("ae\u{301}b"));
+    assert!(ui.set_focus(Some(input)));
+    ui.compute_layout(Size::new(360., 80.));
+    let node = text_input_text_run_node_id(input);
+    let tree = ui.accesskit_tree_update();
+    let run = accesskit_node_for_id(&tree, node);
+    assert_eq!(run.character_lengths(), &[1, 3, 1]);
+    let positions = run.character_positions().unwrap();
+    let widths = run.character_widths().unwrap();
+    assert_eq!(positions, &[0.0, widths[0], widths[0] + widths[1]]);
+    assert_eq!(widths.len(), 3);
+    let bounds = run.bounds().unwrap();
+    assert!((f64::from(widths.iter().sum::<f32>()) - (bounds.x1 - bounds.x0)).abs() < 0.01);
+
+    let pos = |character_index| TextPosition {
+        node,
+        character_index,
+    };
+    for (anchor, focus) in [(2, 1), (1, 2)] {
+        let selection = TextSelection {
+            anchor: pos(anchor),
+            focus: pos(focus),
+        };
+        assert!(ui.handle_accesskit_action(&selection_action(input, selection)));
+        let doc = ui.text_input_document_snapshot().unwrap();
+        assert_eq!(doc.selection, 1..4);
+        assert_eq!(doc.selection_reversed, anchor > focus);
+        let tree = ui.accesskit_tree_update();
+        assert_eq!(
+            accesskit_node_for(&tree, input).text_selection(),
+            Some(&selection)
+        );
+    }
+    assert!(!ui.handle_accesskit_action(&selection_action(
+        input,
+        TextSelection {
+            anchor: pos(1),
+            focus: pos(4)
+        }
+    )));
+    assert!(ui.handle_accesskit_action(&text_action(input, Action::ReplaceSelectedText, "X")));
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("aXb"));
+}
+
+#[test]
+fn accesskit_keeps_logical_order_across_direction_changes() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("aאב12ג"));
+    ui.compute_layout(Size::new(360., 80.));
+    let tree = ui.accesskit_tree_update();
+    let run = accesskit_node_for_id(&tree, text_input_text_run_node_id(input));
+    assert_eq!(run.character_lengths(), &[1, 2, 2, 1, 1, 2]);
+    assert!(run.character_positions().is_none());
+    assert!(run.character_widths().is_none());
+}
+
+#[test]
+fn accesskit_rejects_unshaped_selection_without_redirecting_it() {
+    let mut ui = Ui::with_text_resources(&crate::TextResources::empty());
+    let input = ui.append(ui.root(), TextInput::new().text("🌲ab"));
+    assert!(ui.set_focus(Some(input)));
+    ui.compute_layout(Size::new(360., 80.));
+    let tree = ui.accesskit_tree_update();
+    let node = text_input_text_run_node_id(input);
+    let run = accesskit_node_for_id(&tree, node);
+    assert_eq!(run.character_lengths(), &[4, 1, 1]);
+    assert!(run.character_positions().is_none());
+    let original = ui.text_input_document_snapshot().unwrap().selection;
+    let selection = TextSelection {
+        anchor: TextPosition {
+            node,
+            character_index: 1,
+        },
+        focus: TextPosition {
+            node,
+            character_index: 2,
+        },
+    };
+    assert!(!ui.handle_accesskit_action(&selection_action(input, selection)));
+    assert_eq!(
+        ui.text_input_document_snapshot().unwrap().selection,
+        original
+    );
+}
