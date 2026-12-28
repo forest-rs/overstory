@@ -371,11 +371,7 @@ impl Widget for TextInputWidget {
                     return false;
                 };
                 let previous_text = self.edit.committed_text();
-                self.edit.finish_composition(ctx);
-                ctx.with_plain_editor(&mut self.edit.editor, |driver| {
-                    driver.editor.set_text(value);
-                    driver.move_to_text_end();
-                });
+                self.edit.replace_document(ctx, value);
                 self.commit_content_changed(
                     ctx,
                     input,
@@ -661,10 +657,7 @@ impl TextInputWidget {
         if previous_text == text {
             return false;
         }
-        self.edit.editor.set_text(&text);
-        ui.with_plain_editor(&mut self.edit.editor, |driver| {
-            driver.move_to_text_end();
-        });
+        self.edit.replace_document(ui, &text);
         self.commit_content_changed(ui, input, previous_text, source)
     }
 

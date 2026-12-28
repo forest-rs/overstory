@@ -1657,3 +1657,28 @@ fn accesskit_rejects_unshaped_selection_without_redirecting_it() {
         original
     );
 }
+
+#[test]
+fn replacing_text_restores_a_caret_hidden_by_preedit() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("before"));
+    assert!(ui.set_focus(Some(input)));
+    let size = Size::new(360., 80.);
+    ui.compute_layout(size);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(CompositionState::new(
+            "ni"
+        ),))
+            .handled
+    );
+    assert!(set_text_input_text(&mut ui, input, "after"));
+    ui.compute_layout(size);
+    let doc = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(doc.text, "after");
+    assert_eq!(doc.composing_range, None);
+    assert_eq!(doc.selection, 5..5);
+    assert!(doc.cursor_area.unwrap().width() > 0.);
+    let tree = ui.accesskit_tree_update();
+    let selection = accesskit_node_for(&tree, input).text_selection().unwrap();
+    assert_eq!(selection.focus.character_index, 5);
+}

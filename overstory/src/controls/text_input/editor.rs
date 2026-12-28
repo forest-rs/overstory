@@ -107,6 +107,16 @@ impl TextInputEditState {
         }
     }
 
+    pub(super) fn replace_document(&mut self, ui: &Ui, text: &str) {
+        // Parley's set_text drops the marked range but leaves a hidden
+        // cursor hidden. Finish composition while the range still exists.
+        self.finish_composition(ui);
+        ui.with_plain_editor(&mut self.editor, |driver| {
+            driver.editor.set_text(text);
+            driver.move_to_text_end();
+        });
+    }
+
     pub(super) fn clear_composition(&mut self, ui: &Ui) {
         if self.editor.is_composing() {
             ui.with_plain_editor(&mut self.editor, |driver| {
