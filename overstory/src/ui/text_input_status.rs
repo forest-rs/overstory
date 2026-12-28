@@ -56,8 +56,10 @@ impl TextInputStatus {
 pub struct TextInputDocumentSnapshot<'a> {
     /// Raw document text, including active IME preedit text.
     pub text: &'a str,
-    /// Current selection in the raw document text.
+    /// Ordered selection in the raw document text.
     pub selection: Range<usize>,
+    /// Whether the active end (caret) is at the start of the selection.
+    pub selection_reversed: bool,
     /// Current composing range in the raw document text, when composition is active.
     pub composing_range: Option<Range<usize>>,
     /// Current caret rectangle in logical UI coordinates, when available.
