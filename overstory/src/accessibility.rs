@@ -75,6 +75,10 @@ impl<'a> AccessibilityContext<'a> {
         self.ui.get(id)
     }
 
+    pub(crate) fn slot_element(&self, owner: ElementId, slot: TemplateSlot) -> Option<&Element> {
+        self.element(self.ui.slot(owner, slot)?)
+    }
+
     pub(crate) fn has_active_overlay_for(
         &self,
         target: ElementId,
@@ -519,7 +523,7 @@ fn element_id_from_accesskit_node_id(id: NodeId) -> Option<ElementId> {
     Some(ElementId::new(slot, generation))
 }
 
-fn accesskit_bounds(bounds: kurbo::Rect) -> AccessRect {
+pub(crate) fn accesskit_bounds(bounds: kurbo::Rect) -> AccessRect {
     AccessRect {
         x0: bounds.x0,
         y0: bounds.y0,
