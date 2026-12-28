@@ -264,12 +264,14 @@ impl TextInputEditState {
                     }
                     None => driver.editor.raw_compose().clone(),
                 };
+                if let Some(range) = replacement_range
+                    && !select_exact(driver, range)
+                {
+                    return TextInputEditOutcome::ignored();
+                }
                 if driver.editor.is_composing() {
                     driver.finish_compose();
                     displaced.clear();
-                }
-                if let Some(range) = replacement_range {
-                    driver.select_byte_range(range.start, range.end);
                 }
                 driver.insert_or_replace_selection(&insert.text);
                 TextInputEditOutcome::changed()
@@ -290,8 +292,9 @@ impl TextInputEditState {
                 }
             }
             TextInputEvent::SetSelection(range) => {
-                if let Some(range) = range.to_range_in(driver.editor.raw_text()) {
-                    driver.select_byte_range(range.start, range.end);
+                if let Some(range) = range.to_range_in(driver.editor.raw_text())
+                    && select_exact(driver, range)
+                {
                     TextInputEditOutcome::handled()
                 } else {
                     TextInputEditOutcome::ignored()
@@ -334,8 +337,8 @@ impl TextInputEditState {
                         if *active != range {
                             return TextInputEditOutcome::ignored();
                         }
-                    } else if !state.text.is_empty() {
-                        driver.select_byte_range(range.start, range.end);
+                    } else if !state.text.is_empty() && !select_exact(driver, range) {
+                        return TextInputEditOutcome::ignored();
                     }
                 }
                 if state.text.is_empty() {
@@ -451,6 +454,19 @@ pub(super) fn sync_text_input_editor(
 
 fn text_input_text_width(ui: &Ui, input: ElementId) -> f64 {
     (ui.effective_bounds(input).width() - TEXT_INPUT_PADDING_X * 2.0).max(0.0)
+}
+
+// A valid byte offset need not have a cursor in the shaped layout. Parley
+// can snap to another cluster or the end when there are no fonts. Never let
+// that redirect an explicit native replacement to unrelated text.
+fn select_exact(driver: &mut PlainEditorDriver<'_, Brush>, range: core::ops::Range<usize>) -> bool {
+    let previous = *driver.editor.raw_selection();
+    driver.select_byte_range(range.start, range.end);
+    if driver.editor.raw_selection().text_range() == range {
+        return true;
+    }
+    driver.select_byte_range(previous.anchor().index(), previous.focus().index());
+    false
 }
 
 fn editable_text(s: &str) -> bool {

@@ -1285,3 +1285,20 @@ fn replacing_preedit_from_accesskit_leaves_no_stale_marked_range() {
     assert_eq!(doc.composing_range, None);
     assert_eq!(text_input_text(&ui, input).as_deref(), Some("aXc"));
 }
+
+#[test]
+fn unresolved_replacement_does_not_append_to_the_end_of_an_unshaped_document() {
+    let mut ui = Ui::with_text_resources(&crate::TextResources::empty());
+    let input = ui.append(ui.root(), TextInput::new().text("🌲ab"));
+    ui.set_focus(Some(input));
+    let range = TextTargetRange::utf8_bytes(4, 5);
+    for event in [
+        TextInputEvent::CompositionUpdate(CompositionState::new("x").with_replacement_range(range)),
+        TextInputEvent::replace("x", range),
+    ] {
+        assert!(!ui.dispatch_text_input_event(&event).handled);
+        let doc = ui.text_input_document_snapshot().unwrap();
+        assert_eq!(doc.text, "🌲ab");
+        assert!(doc.composing_range.is_none());
+    }
+}
