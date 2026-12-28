@@ -4,7 +4,7 @@
 //! Event dispatch result types shared by platform hosts.
 
 use frameclock::FrameDemand;
-use overstory::{KeyDispatchResult, PointerDispatchResult};
+use overstory::{KeyDispatchResult, PointerDispatchResult, TextInputDispatchResult};
 use ui_events::pointer::PointerEvent;
 
 /// Result of dispatching a platform-normalized event into a [`crate::UiHost`].
@@ -27,10 +27,22 @@ pub struct HostDispatchResult {
 
 impl From<KeyDispatchResult> for HostDispatchResult {
     fn from(result: KeyDispatchResult) -> Self {
-        let needs_redraw = result.handled || result.focus_changed;
+        Self::from_discrete_input(result.handled, result.focus_changed)
+    }
+}
+
+impl From<TextInputDispatchResult> for HostDispatchResult {
+    fn from(result: TextInputDispatchResult) -> Self {
+        Self::from_discrete_input(result.handled, result.focus_changed)
+    }
+}
+
+impl HostDispatchResult {
+    fn from_discrete_input(handled: bool, focus_changed: bool) -> Self {
+        let needs_redraw = handled || focus_changed;
         Self {
-            handled: result.handled,
-            focus_changed: result.focus_changed,
+            handled,
+            focus_changed,
             needs_redraw,
             frame_demand: if needs_redraw {
                 FrameDemand::INPUT
@@ -39,9 +51,15 @@ impl From<KeyDispatchResult> for HostDispatchResult {
             },
         }
     }
-}
 
-impl HostDispatchResult {
+    /// Merges another dispatch result into this one.
+    pub(crate) fn include(&mut self, other: Self) {
+        self.handled |= other.handled;
+        self.focus_changed |= other.focus_changed;
+        self.needs_redraw |= other.needs_redraw;
+        self.frame_demand |= other.frame_demand;
+    }
+
     /// Adds `demand` to this result and marks the host as needing a redraw.
     pub(crate) fn include_frame_demand(&mut self, demand: FrameDemand) {
         if demand == FrameDemand::NONE {
@@ -119,6 +137,17 @@ mod tests {
         let result = HostDispatchResult::from(KeyDispatchResult {
             handled: true,
             ..KeyDispatchResult::default()
+        });
+
+        assert!(result.needs_redraw);
+        assert_eq!(result.frame_demand, FrameDemand::INPUT);
+    }
+
+    #[test]
+    fn text_dispatch_uses_input_demand_when_it_needs_redraw() {
+        let result = HostDispatchResult::from(TextInputDispatchResult {
+            handled: true,
+            ..TextInputDispatchResult::default()
         });
 
         assert!(result.needs_redraw);
