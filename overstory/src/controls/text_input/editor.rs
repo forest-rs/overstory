@@ -708,7 +708,7 @@ fn selection_rect(ui: &mut Ui, part: ElementId, editor: &PlainEditor<BrushIndex>
     rect
 }
 
-fn rect_from_bounding_box(bounds: parley::BoundingBox) -> Rect {
+pub(super) fn rect_from_bounding_box(bounds: parley::BoundingBox) -> Rect {
     Rect::new(bounds.x0, bounds.y0, bounds.x1, bounds.y1)
 }
 
