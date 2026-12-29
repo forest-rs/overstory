@@ -15,8 +15,8 @@ use crate::ui::{TextInputDocumentSnapshot, Ui};
 use crate::widget::Widget;
 
 use super::editor::{
-    TextInputEditState, TextInputPointerState, editor_local_point, move_editor_to_point,
-    refresh_text_input_parts, sync_text_input_editor,
+    EditOutcome, TextInputEditState, TextInputPointerState, drive_command, editor_local_point,
+    move_editor_to_point, refresh_text_input_parts, sync_text_input_editor,
 };
 use super::events::{
     TextInputEditCommitReason, TextInputEditCommittedEvent, TextInputEditCommittedSlot,
@@ -240,18 +240,8 @@ impl Widget for TextInputWidget {
         }
         let read_only = read_only_from_ctx(ctx);
         sync_text_input_editor(ctx, input, &mut self.edit);
-        let previous_text = self.edit.committed_text();
         let edit = self.edit.edit_from_key(ctx, event.key, read_only);
-        if edit.handled {
-            if edit.changed {
-                self.commit_content_changed(
-                    ctx,
-                    input,
-                    previous_text,
-                    TextInputTextChangeSource::Keyboard,
-                );
-            }
-            self.refresh_parts(ctx, input);
+        if self.finish_input(ctx, input, edit, TextInputTextChangeSource::Keyboard) {
             event.mark_handled();
         }
     }
@@ -288,26 +278,11 @@ impl Widget for TextInputWidget {
             event.mark_handled();
             return;
         }
-        let Some(element) = ctx.element() else {
-            return;
-        };
         sync_text_input_editor(ctx, input, &mut self.edit);
         let edit = self
             .edit
             .edit_from_text_input_event(ctx, event.text, read_only);
-        if edit.handled {
-            if edit.changed {
-                // Content remains committed until the edit succeeds. Preedit
-                // and selection changes never need to copy the document.
-                let previous_text = ctx.resolve_value_for(element, ctx.properties().content);
-                self.commit_content_changed(
-                    ctx,
-                    input,
-                    previous_text,
-                    TextInputTextChangeSource::TextInput,
-                );
-            }
-            self.refresh_parts(ctx, input);
+        if self.finish_input(ctx, input, edit, TextInputTextChangeSource::TextInput) {
             event.mark_handled();
         }
     }
@@ -556,49 +531,34 @@ impl TextInputWidget {
         input: ElementId,
         command: ui_events::edit::EditCommandEvent,
     ) -> bool {
-        use ui_events::edit::EditCommandEvent as Command;
         sync_text_input_editor(ui, input, &mut self.edit);
-        let previous = matches!(
-            command,
-            Command::DeleteWordBackward | Command::DeleteWordForward
-        )
-        .then(|| self.edit.committed_text());
-        let handled = ui.with_plain_editor(&mut self.edit.editor, |driver| {
-            match command {
-                Command::SelectAll => driver.select_all(),
-                Command::MoveLeft => driver.move_left(),
-                Command::MoveRight => driver.move_right(),
-                Command::MoveLeftAndModifySelection => driver.select_left(),
-                Command::MoveRightAndModifySelection => driver.select_right(),
-                Command::MoveWordLeft => driver.move_word_left(),
-                Command::MoveWordRight => driver.move_word_right(),
-                Command::MoveWordLeftAndModifySelection => driver.select_word_left(),
-                Command::MoveWordRightAndModifySelection => driver.select_word_right(),
-                Command::MoveToBeginningOfLine | Command::MoveToBeginningOfDocument => {
-                    driver.move_to_text_start();
-                }
-                Command::MoveToEndOfLine | Command::MoveToEndOfDocument => {
-                    driver.move_to_text_end();
-                }
-                Command::MoveToBeginningOfLineAndModifySelection
-                | Command::MoveToBeginningOfDocumentAndModifySelection => {
-                    driver.select_to_text_start();
-                }
-                Command::MoveToEndOfLineAndModifySelection
-                | Command::MoveToEndOfDocumentAndModifySelection => driver.select_to_text_end(),
-                Command::DeleteWordBackward => driver.backdelete_word(),
-                Command::DeleteWordForward => driver.delete_word(),
-                _ => return false,
-            }
-            true
+        // Native commands are only dispatched to a focused editable field.
+        let edit = ui.with_plain_editor(&mut self.edit.editor, |driver| {
+            drive_command(driver, command, false)
         });
-        if let Some(previous) = previous {
-            self.commit_content_changed(ui, input, previous, TextInputTextChangeSource::TextInput);
+        self.finish_input(ui, input, edit, TextInputTextChangeSource::TextInput)
+    }
+
+    fn finish_input(
+        &mut self,
+        ui: &mut Ui,
+        input: ElementId,
+        edit: EditOutcome,
+        source: TextInputTextChangeSource,
+    ) -> bool {
+        if edit == EditOutcome::Ignored {
+            return false;
         }
-        if handled {
-            self.refresh_parts(ui, input);
+        // Content remains committed until the edit succeeds. Movement,
+        // preedit and selection changes never need a document copy.
+        if edit == EditOutcome::Changed
+            && let Some(element) = ui.get(input)
+        {
+            let previous = ui.resolve_value_for(element, ui.properties().content);
+            self.commit_content_changed(ui, input, previous, source);
         }
-        handled
+        self.refresh_parts(ui, input);
+        true
     }
 
     pub(crate) fn document_snapshot(
