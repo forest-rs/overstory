@@ -1682,3 +1682,90 @@ fn replacing_text_restores_a_caret_hidden_by_preedit() {
     let selection = accesskit_node_for(&tree, input).text_selection().unwrap();
     assert_eq!(selection.focus.character_index, 5);
 }
+
+#[test]
+fn word_shortcuts_and_native_commands_use_the_same_parley_boundaries() {
+    use ui_events::edit::EditCommandEvent as Command;
+    use ui_events::keyboard::Modifiers;
+
+    let word = if cfg!(target_vendor = "apple") {
+        Modifiers::ALT
+    } else {
+        Modifiers::CONTROL
+    };
+    for native in [false, true] {
+        let mut ui = Ui::new();
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let seen = changes.clone();
+        let input = ui.append(
+            ui.root(),
+            TextInput::new()
+                .text("one two three")
+                .on_text_changed(move |_, event| seen.borrow_mut().push(event)),
+        );
+        assert!(ui.set_focus(Some(input)));
+        let send = |ui: &mut Ui, named, code, modifiers, command| {
+            if native {
+                assert!(ui.dispatch_edit_command(command).handled);
+            } else {
+                let mut key = KeyboardEvent::key_down(Key::Named(named), code);
+                key.modifiers = modifiers;
+                assert!(ui.dispatch_key(&key).handled);
+            }
+        };
+        send(
+            &mut ui,
+            NamedKey::ArrowLeft,
+            Code::ArrowLeft,
+            word,
+            Command::MoveWordLeft,
+        );
+        assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 8..8);
+        send(
+            &mut ui,
+            NamedKey::ArrowLeft,
+            Code::ArrowLeft,
+            word | Modifiers::SHIFT,
+            Command::MoveWordLeftAndModifySelection,
+        );
+        let doc = ui.text_input_document_snapshot().unwrap();
+        assert_eq!(doc.selection, 4..8);
+        assert!(doc.selection_reversed);
+        send(
+            &mut ui,
+            NamedKey::ArrowRight,
+            Code::ArrowRight,
+            word | Modifiers::SHIFT,
+            Command::MoveWordRightAndModifySelection,
+        );
+        // Moving right stops at the end of "two", before the space.
+        assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 7..8);
+        send(
+            &mut ui,
+            NamedKey::ArrowRight,
+            Code::ArrowRight,
+            Modifiers::empty(),
+            Command::MoveRight,
+        );
+        assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 8..8);
+        assert!(changes.borrow().is_empty());
+        send(
+            &mut ui,
+            NamedKey::Backspace,
+            Code::Backspace,
+            word,
+            Command::DeleteWordBackward,
+        );
+        assert_eq!(changes.borrow().len(), 1);
+        assert_eq!(changes.borrow()[0].previous_text, "one two three");
+        assert_eq!(changes.borrow()[0].text, "one three");
+        assert_eq!(
+            changes.borrow()[0].source,
+            if native {
+                TextInputTextChangeSource::TextInput
+            } else {
+                TextInputTextChangeSource::Keyboard
+            }
+        );
+    }
+}

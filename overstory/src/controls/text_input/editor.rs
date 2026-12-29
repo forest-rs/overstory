@@ -7,6 +7,8 @@ use core::num::NonZeroUsize;
 use kurbo::Rect;
 use parley::{FontFeatures, FontVariations, PlainEditor, PlainEditorDriver, StyleProperty};
 use smallvec::SmallVec;
+use ui_events::edit::EditCommandEvent as Command;
+use ui_events::keyboard::{Key, KeyboardEvent, NamedKey};
 use ui_events::text::{
     TextDeleteSurroundingEvent, TextInputEvent, TextRangeEncoding, TextTargetRange,
 };
@@ -128,126 +130,27 @@ impl TextInputEditState {
     pub(super) fn edit_from_key(
         &mut self,
         ui: &Ui,
-        event: &ui_events::keyboard::KeyboardEvent,
+        event: &KeyboardEvent,
         read_only: bool,
-    ) -> TextInputEditOutcome {
-        use ui_events::keyboard::{Key, NamedKey};
-
-        let action_mod = event.modifiers.ctrl() || event.modifiers.meta();
-        let shift = event.modifiers.shift();
-        ui.with_plain_editor(&mut self.editor, |driver| match &event.key {
-            Key::Character(s) if action_mod && s.eq_ignore_ascii_case("a") => {
-                driver.select_all();
-                TextInputEditOutcome::handled()
-            }
-            Key::Character(_) if action_mod => TextInputEditOutcome::ignored(),
-            Key::Character(s) if !event.is_composing && editable_text(s) => {
-                if read_only {
-                    TextInputEditOutcome::handled()
-                } else {
-                    driver.insert_or_replace_selection(s);
-                    TextInputEditOutcome::changed()
-                }
-            }
-            Key::Named(NamedKey::Backspace) if action_mod => {
-                if read_only {
-                    TextInputEditOutcome::handled()
-                } else {
-                    driver.backdelete_word();
-                    TextInputEditOutcome::changed()
-                }
-            }
-            Key::Named(NamedKey::Backspace) => {
-                if read_only {
-                    TextInputEditOutcome::handled()
-                } else {
-                    driver.backdelete();
-                    TextInputEditOutcome::changed()
-                }
-            }
-            Key::Named(NamedKey::Delete) if action_mod => {
-                if read_only {
-                    TextInputEditOutcome::handled()
-                } else {
-                    driver.delete_word();
-                    TextInputEditOutcome::changed()
-                }
-            }
-            Key::Named(NamedKey::Delete) => {
-                if read_only {
-                    TextInputEditOutcome::handled()
-                } else {
-                    driver.delete();
-                    TextInputEditOutcome::changed()
-                }
-            }
-            Key::Named(NamedKey::ArrowLeft) if action_mod && shift => {
-                driver.select_to_text_start();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowLeft) if action_mod => {
-                driver.move_to_text_start();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowLeft) if shift => {
-                driver.select_left();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowLeft) => {
-                driver.move_left();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowRight) if action_mod && shift => {
-                driver.select_to_text_end();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowRight) if action_mod => {
-                driver.move_to_text_end();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowRight) if shift => {
-                driver.select_right();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowRight) => {
-                driver.move_right();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowUp) if shift => {
-                driver.select_to_text_start();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowUp) => {
-                driver.move_to_text_start();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowDown) if shift => {
-                driver.select_to_text_end();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::ArrowDown) => {
-                driver.move_to_text_end();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::Home) if shift => {
-                driver.select_to_text_start();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::Home) => {
-                driver.move_to_text_start();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::End) if shift => {
-                driver.select_to_text_end();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::End) => {
-                driver.move_to_text_end();
-                TextInputEditOutcome::handled()
-            }
-            Key::Named(NamedKey::Enter) => TextInputEditOutcome::handled(),
-            _ => TextInputEditOutcome::ignored(),
-        })
+    ) -> EditOutcome {
+        if let Some(command) = key_command(event) {
+            return ui.with_plain_editor(&mut self.editor, |driver| {
+                drive_command(driver, command, read_only)
+            });
+        }
+        let Key::Character(text) = &event.key else {
+            return EditOutcome::Ignored;
+        };
+        if event.modifiers.ctrl() || event.modifiers.meta() || !editable_text(text) {
+            return EditOutcome::Ignored;
+        }
+        if read_only {
+            return EditOutcome::Handled;
+        }
+        ui.with_plain_editor(&mut self.editor, |driver| {
+            driver.insert_or_replace_selection(text);
+        });
+        EditOutcome::Changed
     }
 
     pub(super) fn edit_from_text_input_event(
@@ -255,26 +158,26 @@ impl TextInputEditState {
         ui: &Ui,
         event: &TextInputEvent,
         read_only: bool,
-    ) -> TextInputEditOutcome {
+    ) -> EditOutcome {
         if read_only
             && !matches!(
                 event,
                 TextInputEvent::SetSelection(_) | TextInputEvent::CompositionEnd
             )
         {
-            return TextInputEditOutcome::ignored();
+            return EditOutcome::Ignored;
         }
         let displaced = &mut self.displaced;
         let original_selection = &mut self.original_selection;
         ui.with_plain_editor(&mut self.editor, |driver| match event {
             TextInputEvent::Insert(insert) => {
                 if !editable_text(&insert.text) {
-                    return TextInputEditOutcome::handled();
+                    return EditOutcome::Handled;
                 }
                 let replacement_range = match insert.replacement_range {
                     Some(range) => {
                         let Some(range) = range.to_range_in(driver.editor.raw_text()) else {
-                            return TextInputEditOutcome::ignored();
+                            return EditOutcome::Ignored;
                         };
                         Some(range)
                     }
@@ -283,28 +186,26 @@ impl TextInputEditState {
                 if let Some(range) = replacement_range
                     && !select_exact(driver, range)
                 {
-                    return TextInputEditOutcome::ignored();
+                    return EditOutcome::Ignored;
                 }
                 if driver.editor.is_composing() {
                     driver.finish_compose();
                     displaced.clear();
                 }
                 driver.insert_or_replace_selection(&insert.text);
-                TextInputEditOutcome::changed()
+                EditOutcome::Changed
             }
             TextInputEvent::DeleteBackward => {
-                driver.backdelete();
-                TextInputEditOutcome::changed()
+                drive_command(driver, Command::DeleteBackward, read_only)
             }
             TextInputEvent::DeleteForward => {
-                driver.delete();
-                TextInputEditOutcome::changed()
+                drive_command(driver, Command::DeleteForward, read_only)
             }
             TextInputEvent::DeleteSurrounding(delete) => {
                 match delete_surrounding(driver, *delete, original_selection, displaced.len()) {
-                    DeleteSurroundingOutcome::Changed => TextInputEditOutcome::changed(),
-                    DeleteSurroundingOutcome::Handled => TextInputEditOutcome::handled(),
-                    DeleteSurroundingOutcome::Ignored => TextInputEditOutcome::ignored(),
+                    DeleteSurroundingOutcome::Changed => EditOutcome::Changed,
+                    DeleteSurroundingOutcome::Handled => EditOutcome::Handled,
+                    DeleteSurroundingOutcome::Ignored => EditOutcome::Ignored,
                 }
             }
             TextInputEvent::SetSelection(target) => {
@@ -318,27 +219,27 @@ impl TextInputEditState {
                 if let Some(range) = ordered.to_range_in(driver.editor.raw_text())
                     && select_directional(driver, range, reversed)
                 {
-                    TextInputEditOutcome::handled()
+                    EditOutcome::Handled
                 } else {
-                    TextInputEditOutcome::ignored()
+                    EditOutcome::Ignored
                 }
             }
             TextInputEvent::SetComposingRegion(range) => {
                 let Some(range) = range.to_range_in(driver.editor.raw_text()) else {
-                    return TextInputEditOutcome::ignored();
+                    return EditOutcome::Ignored;
                 };
                 if let Some(active) = driver.editor.raw_compose() {
                     return if *active == range {
-                        TextInputEditOutcome::handled()
+                        EditOutcome::Handled
                     } else {
-                        TextInputEditOutcome::ignored()
+                        EditOutcome::Ignored
                     };
                 }
                 *original_selection = selection_ends(driver);
                 displaced.clear();
                 displaced.push_str(&driver.editor.raw_text()[range.clone()]);
                 driver.set_compose_byte_range(range.start, range.end);
-                TextInputEditOutcome::handled()
+                EditOutcome::Handled
             }
             TextInputEvent::CompositionUpdate(state) => {
                 let selection = match state.selection {
@@ -347,7 +248,7 @@ impl TextInputEditState {
                             TextTargetRange::utf8_bytes(selection.start, selection.end)
                                 .to_range_in(&state.text)
                         else {
-                            return TextInputEditOutcome::ignored();
+                            return EditOutcome::Ignored;
                         };
                         Some((range.start, range.end))
                     }
@@ -356,14 +257,14 @@ impl TextInputEditState {
                 let previous = selection_ends(driver);
                 if let Some(range) = state.replacement_range {
                     let Some(range) = range.to_range_in(driver.editor.raw_text()) else {
-                        return TextInputEditOutcome::ignored();
+                        return EditOutcome::Ignored;
                     };
                     if let Some(active) = driver.editor.raw_compose() {
                         if *active != range {
-                            return TextInputEditOutcome::ignored();
+                            return EditOutcome::Ignored;
                         }
                     } else if !state.text.is_empty() && !select_exact(driver, range) {
-                        return TextInputEditOutcome::ignored();
+                        return EditOutcome::Ignored;
                     }
                 }
                 if state.text.is_empty() {
@@ -377,45 +278,118 @@ impl TextInputEditState {
                     }
                     driver.set_compose(&state.text, selection);
                 }
-                TextInputEditOutcome::handled()
+                EditOutcome::Handled
             }
             TextInputEvent::CompositionEnd => {
                 cancel_preedit(driver, displaced, *original_selection);
-                TextInputEditOutcome::handled()
+                EditOutcome::Handled
             }
-            TextInputEvent::Action(_) => TextInputEditOutcome::ignored(),
-            _ => TextInputEditOutcome::ignored(),
+            TextInputEvent::Action(_) => EditOutcome::Ignored,
+            _ => EditOutcome::Ignored,
         })
     }
 }
 
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct TextInputEditOutcome {
-    pub(super) handled: bool,
-    pub(super) changed: bool,
+// Only fallback key events need shortcut interpretation. Native commands
+// have already been resolved by the platform, including user key bindings.
+fn key_command(event: &KeyboardEvent) -> Option<Command> {
+    let modifiers = event.modifiers;
+    let action = modifiers.ctrl() || modifiers.meta();
+    let word = if cfg!(target_vendor = "apple") {
+        modifiers.alt()
+    } else {
+        modifiers.ctrl()
+    };
+    let extend = modifiers.shift();
+    Some(match &event.key {
+        Key::Character(s) if action && s.eq_ignore_ascii_case("a") => Command::SelectAll,
+        Key::Named(NamedKey::Backspace) if word || action => Command::DeleteWordBackward,
+        Key::Named(NamedKey::Delete) if word || action => Command::DeleteWordForward,
+        Key::Named(NamedKey::Backspace) => Command::DeleteBackward,
+        Key::Named(NamedKey::Delete) => Command::DeleteForward,
+        Key::Named(NamedKey::ArrowLeft) if word && extend => {
+            Command::MoveWordLeftAndModifySelection
+        }
+        Key::Named(NamedKey::ArrowLeft) if word => Command::MoveWordLeft,
+        Key::Named(NamedKey::ArrowRight) if word && extend => {
+            Command::MoveWordRightAndModifySelection
+        }
+        Key::Named(NamedKey::ArrowRight) if word => Command::MoveWordRight,
+        Key::Named(NamedKey::ArrowLeft) if !action && extend => Command::MoveLeftAndModifySelection,
+        Key::Named(NamedKey::ArrowLeft) if !action => Command::MoveLeft,
+        Key::Named(NamedKey::ArrowRight) if !action && extend => {
+            Command::MoveRightAndModifySelection
+        }
+        Key::Named(NamedKey::ArrowRight) if !action => Command::MoveRight,
+        Key::Named(NamedKey::ArrowLeft | NamedKey::Home | NamedKey::ArrowUp) => {
+            if extend {
+                Command::MoveToBeginningOfDocumentAndModifySelection
+            } else {
+                Command::MoveToBeginningOfDocument
+            }
+        }
+        Key::Named(NamedKey::ArrowRight | NamedKey::End | NamedKey::ArrowDown) => {
+            if extend {
+                Command::MoveToEndOfDocumentAndModifySelection
+            } else {
+                Command::MoveToEndOfDocument
+            }
+        }
+        _ => return None,
+    })
 }
 
-impl TextInputEditOutcome {
-    const fn ignored() -> Self {
-        Self {
-            handled: false,
-            changed: false,
+pub(super) fn drive_command(
+    driver: &mut PlainEditorDriver<'_, BrushIndex>,
+    command: Command,
+    read_only: bool,
+) -> EditOutcome {
+    match command {
+        Command::SelectAll => driver.select_all(),
+        Command::MoveLeft => driver.move_left(),
+        Command::MoveRight => driver.move_right(),
+        Command::MoveLeftAndModifySelection => driver.select_left(),
+        Command::MoveRightAndModifySelection => driver.select_right(),
+        Command::MoveWordLeft => driver.move_word_left(),
+        Command::MoveWordRight => driver.move_word_right(),
+        Command::MoveWordLeftAndModifySelection => driver.select_word_left(),
+        Command::MoveWordRightAndModifySelection => driver.select_word_right(),
+        // TextInput is a single-line control.
+        Command::MoveToBeginningOfLine | Command::MoveToBeginningOfDocument | Command::MoveUp => {
+            driver.move_to_text_start();
+        }
+        Command::MoveToEndOfLine | Command::MoveToEndOfDocument | Command::MoveDown => {
+            driver.move_to_text_end();
+        }
+        Command::MoveToBeginningOfLineAndModifySelection
+        | Command::MoveToBeginningOfDocumentAndModifySelection
+        | Command::MoveUpAndModifySelection => driver.select_to_text_start(),
+        Command::MoveToEndOfLineAndModifySelection
+        | Command::MoveToEndOfDocumentAndModifySelection
+        | Command::MoveDownAndModifySelection => driver.select_to_text_end(),
+        _ => {
+            let delete = match command {
+                Command::DeleteBackward => PlainEditorDriver::backdelete,
+                Command::DeleteForward => PlainEditorDriver::delete,
+                Command::DeleteWordBackward => PlainEditorDriver::backdelete_word,
+                Command::DeleteWordForward => PlainEditorDriver::delete_word,
+                _ => return EditOutcome::Ignored,
+            };
+            if !read_only {
+                delete(driver);
+                return EditOutcome::Changed;
+            }
         }
     }
+    EditOutcome::Handled
+}
 
-    const fn handled() -> Self {
-        Self {
-            handled: true,
-            changed: false,
-        }
-    }
-
-    const fn changed() -> Self {
-        Self {
-            handled: true,
-            changed: true,
-        }
-    }
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(super) enum EditOutcome {
+    Ignored,
+    Handled,
+    // The edit may have changed committed text. Compare it before notifying.
+    Changed,
 }
 
 pub(super) fn refresh_text_input_parts(
