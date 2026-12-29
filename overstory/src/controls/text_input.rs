@@ -17,6 +17,7 @@ mod api;
 mod builder;
 mod editor;
 mod events;
+mod geometry;
 mod ids;
 mod template;
 mod widget;

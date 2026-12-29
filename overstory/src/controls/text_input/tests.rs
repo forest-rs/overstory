@@ -2013,3 +2013,101 @@ fn resize_and_preedit_keep_the_ime_anchor_inside_the_field() {
     ui.compute_layout(size);
     assert_eq!(ui.content_offset(part).x, 0.);
 }
+
+#[test]
+fn document_geometry_follows_scrolled_text_in_both_directions() {
+    for text in ["abcdef".repeat(10), "אבגדהו".repeat(10)] {
+        let mut ui = Ui::new();
+        let input = ui.append(
+            ui.root(),
+            TextInput::new()
+                .width(100.)
+                .text(text.clone())
+                .paragraph_direction(ParagraphDirection::Auto),
+        );
+        ui.set_focus(Some(input));
+        let size = Size::new(360., 80.);
+        ui.compute_layout(size);
+        let end = text.len();
+        let first_end = text.chars().next().unwrap().len_utf8();
+        let last = text.char_indices().next_back().unwrap().0;
+        let (_, rect) = ui.text_input_first_rect(last..end).unwrap();
+        assert_eq!(ui.text_input_offset_at_point(rect.center()), Some(last));
+        let (_, clipped) = ui.text_input_first_rect(0..first_end).unwrap();
+        assert_eq!(ui.text_input_offset_at_point(clipped.center()), None);
+        let (_, caret) = ui.text_input_first_rect(end..end).unwrap();
+        assert_eq!(Some(caret), ui.text_input_status().cursor_area);
+        assert!((rect.x0 - caret.x0).abs().min((rect.x1 - caret.x0).abs()) <= 1.);
+        assert!(
+            ui.dispatch_text_input_event(&TextInputEvent::set_selection(
+                TextTargetRange::utf8_bytes(0, 0)
+            ))
+            .handled
+        );
+        ui.compute_layout(size);
+        let (_, first) = ui.text_input_first_rect(0..first_end).unwrap();
+        assert_eq!(ui.text_input_offset_at_point(first.center()), Some(0));
+        assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..0);
+    }
+}
+
+#[test]
+fn document_geometry_reports_only_contiguous_complete_clusters() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("abe\u{301}אבc"));
+    ui.set_focus(Some(input));
+    ui.compute_layout(Size::new(360., 80.));
+    let (bytes, latin) = ui.text_input_first_rect(0..7).unwrap();
+    assert_eq!(bytes, 0..5);
+    assert_eq!(ui.text_input_first_rect(0..3).unwrap().0, 0..2);
+    assert!(ui.text_input_first_rect(2..3).is_none());
+    assert!(ui.text_input_first_rect(3..5).is_none());
+    assert!(ui.text_input_first_rect(3..3).is_none());
+    assert!(ui.text_input_first_rect(0..4).is_none());
+    assert!(ui.text_input_first_rect(11..11).is_none());
+    let (_, mark) = ui.text_input_first_rect(2..5).unwrap();
+    assert_eq!(ui.text_input_offset_at_point(mark.center()), Some(2));
+    assert_eq!(ui.text_input_first_rect(2..2).unwrap().1.x0, mark.x0);
+    assert!((latin.x1 - mark.x1).abs() < 0.01);
+    let (bytes, rtl) = ui.text_input_first_rect(5..10).unwrap();
+    assert_eq!(bytes, 5..9);
+    let (_, aleph) = ui.text_input_first_rect(5..7).unwrap();
+    assert!((rtl.x1 - aleph.x1).abs() < 0.01);
+    assert_eq!(ui.text_input_offset_at_point(aleph.center()), Some(5));
+}
+
+#[test]
+fn document_geometry_uses_preedit_and_rejects_padding_and_placeholder() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().placeholder("Search"));
+    ui.set_focus(Some(input));
+    let size = Size::new(360., 80.);
+    ui.compute_layout(size);
+    let mark = CompositionState::new("ni");
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(mark))
+            .handled
+    );
+    ui.compute_layout(size);
+    let (_, rect) = ui.text_input_first_rect(0..1).unwrap();
+    let field = ui.effective_bounds(input);
+    assert_eq!(ui.text_input_offset_at_point(rect.center()), Some(0));
+    assert_eq!(
+        ui.text_input_offset_at_point(Point::new(rect.center().x, field.y0)),
+        None
+    );
+    assert_eq!(
+        ui.text_input_offset_at_point(Point::new(field.x1 - 1., rect.center().y)),
+        None
+    );
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionEnd)
+            .handled
+    );
+    ui.compute_layout(size);
+    assert_eq!(ui.text_input_offset_at_point(rect.center()), None);
+    assert!(ui.text_input_first_rect(0..1).is_none());
+    assert!(ui.text_input_first_rect(0..0).is_some());
+    set_text_input_read_only(&mut ui, input, true);
+    assert!(ui.text_input_first_rect(0..0).is_none());
+}

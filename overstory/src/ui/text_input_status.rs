@@ -98,7 +98,7 @@ impl Ui {
         Some(widget.document_snapshot(cursor_area))
     }
 
-    pub(super) fn focused_editable_text_input(
+    pub(crate) fn focused_editable_text_input(
         &self,
     ) -> Option<(crate::ElementId, &TextInputWidget)> {
         let focused = self.focused()?;
