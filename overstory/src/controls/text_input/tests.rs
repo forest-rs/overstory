@@ -1974,13 +1974,15 @@ fn horizontal_scroll_consumes_only_available_travel_and_typing_reveals_the_caret
 #[test]
 fn resize_and_preedit_keep_the_ime_anchor_inside_the_field() {
     use crate::layouts::LayoutSize;
+    // Leave room for the full line across platform font choices.
+    let wide = 640.;
     let mut ui = Ui::new();
     let input = ui.append(
         ui.root(),
-        TextInput::new().width(300.).text("word ".repeat(7)),
+        TextInput::new().width(wide).text("word ".repeat(7)),
     );
     let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
-    let size = Size::new(500., 80.);
+    let size = Size::new(wide, 80.);
     assert!(ui.set_focus(Some(input)));
     ui.compute_layout(size);
     assert_eq!(ui.content_offset(part).x, 0.);
@@ -2007,7 +2009,7 @@ fn resize_and_preedit_keep_the_ime_anchor_inside_the_field() {
     ui.set_layout_size(input, LayoutSize::logical(12., 40.));
     ui.compute_layout(size);
     assert!(ui.text_input_status().cursor_area.unwrap().x1 <= ui.effective_bounds(input).x1);
-    ui.set_layout_size(input, LayoutSize::logical(400., 40.));
+    ui.set_layout_size(input, LayoutSize::logical(wide, 40.));
     ui.compute_layout(size);
     assert_eq!(ui.content_offset(part).x, 0.);
 }
