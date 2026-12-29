@@ -6,7 +6,7 @@ use ui_events::ScrollDelta;
 use ui_events::keyboard::Modifiers;
 
 use crate::element::ElementId;
-use crate::event_runtime::{RoutedDispatchResult, RoutedEventKind, ScrollRouteState};
+use crate::event_runtime::{PressGesture, RoutedDispatchResult, RoutedEventKind, ScrollRouteState};
 
 use super::super::Ui;
 use super::super::responder::ResponderHit;
@@ -24,10 +24,12 @@ impl Ui {
             return RoutedDispatchResult::default();
         };
         let last = self.events.last_drag_position().unwrap_or(press_position);
+        let press = self.events.press;
         let delta = position - last;
         self.events.set_last_drag_position(position);
 
-        self.dispatch_routed(RoutedEventKind::Drag, source, |ui, route| {
+        self.dispatch_routed(RoutedEventKind::Drag, source, |ui, mut route| {
+            route.press = press;
             ui.dispatch_drag_handler_lane(route, position, press_position, delta);
             if !route.is_handled() && !route.is_propagation_stopped() {
                 ui.dispatch_widget_drag(route, position, press_position, delta);
@@ -52,7 +54,14 @@ impl Ui {
         position: Point,
         modifiers: Modifiers,
     ) -> RoutedDispatchResult {
-        self.dispatch_click_with_modifiers(target, position, modifiers)
+        self.dispatch_click_with_press(
+            target,
+            position,
+            PressGesture {
+                modifiers,
+                ..Default::default()
+            },
+        )
     }
 
     /// Builds the responder dispatch sequence for `target` and runs
@@ -65,20 +74,22 @@ impl Ui {
         target: ElementId,
         position: Point,
     ) -> RoutedDispatchResult {
-        self.dispatch_click_with_modifiers(target, position, Modifiers::default())
+        self.dispatch_click_with_press(target, position, PressGesture::default())
     }
 
-    pub(in crate::ui::events) fn dispatch_click_with_modifiers(
+    pub(in crate::ui::events) fn dispatch_click_with_press(
         &mut self,
         target: ElementId,
         position: Point,
-        modifiers: Modifiers,
+        press: PressGesture,
     ) -> RoutedDispatchResult {
         if !self.is_enabled(self.press_visual_target(target)) {
             return RoutedDispatchResult::default();
         }
 
-        self.dispatch_routed(RoutedEventKind::Click, target, |ui, route| {
+        self.dispatch_routed(RoutedEventKind::Click, target, |ui, mut route| {
+            route.press = press;
+            let modifiers = press.modifiers;
             ui.dispatch_click_handler_lane(route, position, modifiers);
             if !route.is_handled() && !route.is_propagation_stopped() {
                 ui.dispatch_widget_click(route, position, modifiers);

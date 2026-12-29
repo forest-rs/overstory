@@ -1085,7 +1085,8 @@ fn dispatch_drag_stops_route_when_handler_marks_handled() {
     let child = ui.insert_child(root);
     ui.events.set_press_target(Some(child));
     ui.events.set_pointer_capture(Some(child));
-    ui.events.start_press(Point::ZERO);
+    ui.events
+        .start_press(Point::ZERO, 1, ui_events::keyboard::Modifiers::empty());
 
     let child_fired = Rc::new(Cell::new(false));
     let child_fired_for_handler = Rc::clone(&child_fired);
@@ -1232,7 +1233,8 @@ fn drag_handler_can_remove_itself_during_dispatch() {
     let child = ui.insert_child(root);
     ui.events.set_press_target(Some(child));
     ui.events.set_pointer_capture(Some(child));
-    ui.events.start_press(Point::ZERO);
+    ui.events
+        .start_press(Point::ZERO, 1, ui_events::keyboard::Modifiers::empty());
 
     let count = Rc::new(Cell::new(0_u32));
     let count_for_handler = Rc::clone(&count);

@@ -9,7 +9,7 @@ use crate::layouts::Layout;
 use crate::ui::Ui;
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec};
 
-use super::editor::{TextInputEditState, TextInputPointerState, initial_text_input_style};
+use super::editor::{TextInputEditState, initial_text_input_style};
 use super::events::{
     TextInputEditCommittedEvent, TextInputEditCommittedHandler, TextInputEditCommittedSlot,
     TextInputEditRejectedEvent, TextInputEditRejectedHandler, TextInputEditRejectedSlot,
@@ -193,7 +193,6 @@ impl AppendSpec for TextInput {
         let input_widget = TextInputWidget {
             placeholder,
             edit,
-            pointer: TextInputPointerState::default(),
             edit_session_start: text.clone(),
             submit: TextInputSubmitSlot::new(on_submit),
             text_changed: TextInputTextChangedSlot::new(on_text_changed),

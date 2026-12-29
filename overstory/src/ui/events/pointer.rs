@@ -368,7 +368,11 @@ impl Ui {
                             if self.events.pointer_capture().is_none() {
                                 result.capture_changed = self.set_pointer_capture(Some(target));
                             }
-                            self.events.start_press(pos);
+                            self.events.start_press(
+                                pos,
+                                button_event.state.count,
+                                button_event.state.modifiers,
+                            );
                         }
                     }
                 } else {
@@ -424,13 +428,14 @@ impl Ui {
                     };
                     result.press_changed = self.set_press_target(None);
                     result.capture_changed = self.set_pointer_capture(None);
+                    let mut press = self.events.press;
                     self.events.clear_press();
                     if let ClickResult::Click(target) = click_result {
-                        result.include_routed(self.dispatch_click_with_modifiers(
-                            target,
-                            pos,
-                            button_event.state.modifiers,
-                        ));
+                        if press.count == 0 {
+                            press.count = button_event.state.count;
+                        }
+                        press.modifiers = button_event.state.modifiers;
+                        result.include_routed(self.dispatch_click_with_press(target, pos, press));
                     }
                 }
                 // Erasing owns a raw stroke, but must never activate a button.
