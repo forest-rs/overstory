@@ -4,7 +4,7 @@
 use alloc::{borrow::Cow, string::String};
 use core::num::NonZeroUsize;
 
-use kurbo::Rect;
+use kurbo::{Rect, Vec2};
 use parley::{FontFeatures, FontVariations, PlainEditor, PlainEditorDriver, StyleProperty};
 use smallvec::SmallVec;
 use ui_events::edit::EditCommandEvent as Command;
@@ -22,7 +22,10 @@ use crate::pseudos::PSEUDO_PLACEHOLDER_SHOWN;
 use crate::text::{BrushIndex, FOREGROUND, parley_alignment, parley_scalar};
 use crate::ui::Ui;
 
-use super::ids::{SLOT_TEXT_INPUT_TEXT, TEXT_INPUT_HEIGHT, TEXT_INPUT_PADDING_X};
+use super::ids::{
+    SLOT_TEXT_INPUT_CARET, SLOT_TEXT_INPUT_SELECTION, SLOT_TEXT_INPUT_TEXT, TEXT_INPUT_HEIGHT,
+    TEXT_INPUT_PADDING_X,
+};
 
 pub(super) struct TextInputEditState {
     pub(super) editor: PlainEditor<BrushIndex>,
@@ -381,14 +384,11 @@ pub(super) fn refresh_text_input_parts(
     ui: &mut Ui,
     input: ElementId,
     text_part: ElementId,
-    selection_part: Option<ElementId>,
-    caret_part: ElementId,
     state: &mut TextInputEditState,
     placeholder: Option<&str>,
 ) {
     sync_text_input_editor(ui, input, state);
-    let style = &state.style;
-    let text_width = text_input_text_width(ui, input);
+    let text_width = f64::from(state.width);
     let text = state.editor.raw_text();
     let display = if text.is_empty() {
         placeholder.unwrap_or("")
@@ -410,10 +410,6 @@ pub(super) fn refresh_text_input_parts(
     {
         ui.set_local(text_part, text_property, String::from(display));
     }
-    ui.set_layout_placement(
-        text_part,
-        LayoutPlacement::absolute_at(TEXT_INPUT_PADDING_X, text_top(style.font_size)),
-    );
     ui.set_layout_size(
         text_part,
         LayoutSize::new().width(LayoutDimension::Logical(text_width)),
@@ -424,14 +420,58 @@ pub(super) fn refresh_text_input_parts(
         ui.remove_pseudo(input, PSEUDO_PLACEHOLDER_SHOWN);
     }
     ui.with_plain_editor(&mut state.editor, |driver| driver.refresh_layout());
-    if let Some(selection_part) = selection_part {
-        let (placement, size) = selection_layout(ui, selection_part, &state.editor, style);
-        ui.set_layout_placement(selection_part, placement);
-        ui.set_layout_size(selection_part, size);
+    position_editor(ui, input, text_part, state, None);
+}
+
+// A wheel gesture pans independently of the selection. Editing and resizing
+// instead reveal the active end, moving the viewport only as far as needed.
+pub(super) fn position_editor(
+    ui: &mut Ui,
+    input: ElementId,
+    text_part: ElementId,
+    state: &TextInputEditState,
+    pan: Option<f64>,
+) -> f64 {
+    let Some(caret_part) = ui.slot(input, SLOT_TEXT_INPUT_CARET) else {
+        return 0.;
+    };
+    let width = f64::from(state.width);
+    let caret = caret_rect(&state.editor);
+    // Parley right-aligns overflowing RTL lines to the left of zero.
+    let previous = -ui.content_offset(text_part).x;
+    let target = match pan {
+        Some(delta) => previous + delta,
+        None if ui.focused() == Some(input) => previous.clamp(caret.x0 - width, caret.x0),
+        None => 0.,
+    };
+    let scroll_x = clamp_scroll(&state.editor, width, target);
+    if previous != scroll_x {
+        ui.set_content_offset(text_part, Vec2::new(-scroll_x, 0.));
+    } else if pan.is_some() {
+        return 0.;
     }
-    let (caret_placement, caret_size) = caret_layout(&state.editor, style);
-    ui.set_layout_placement(caret_part, caret_placement);
-    ui.set_layout_size(caret_part, caret_size);
+    let left = text_inset(ui.effective_bounds(input).width());
+    let top = text_top(state.style.font_size);
+    if pan.is_none() {
+        ui.set_layout_placement(text_part, LayoutPlacement::absolute_at(left, top));
+    }
+    let origin = Vec2::new(left - scroll_x, top);
+    if let Some(selection_part) = ui.slot(input, SLOT_TEXT_INPUT_SELECTION) {
+        let selection = selection_rect(ui, selection_part, &state.editor);
+        place_rect(ui, selection_part, selection + origin);
+    }
+    place_rect(ui, caret_part, caret + origin);
+    scroll_x - previous
+}
+
+fn clamp_scroll(editor: &PlainEditor<BrushIndex>, width: f64, requested: f64) -> f64 {
+    let Some(line) = editor.try_layout().and_then(|layout| layout.get(0)) else {
+        return 0.0;
+    };
+    let metrics = line.metrics();
+    let left = f64::from(metrics.offset);
+    let right = left + f64::from(metrics.advance);
+    requested.clamp(left.min(0.0), (right - width).max(0.0))
 }
 
 pub(super) fn sync_text_input_editor(
@@ -444,15 +484,24 @@ pub(super) fn sync_text_input_editor(
     let Some(element) = ui.get(part) else {
         return false;
     };
+    // TextInput is single-line even when an ancestor wraps labels.
+    let mut style = text_style(element, ui);
+    style.text_wrap_mode = parley::TextWrapMode::NoWrap;
     state.sync(
-        &text_style(element, ui),
+        &style,
         text_layout(element, ui),
         parley_scalar(text_input_text_width(ui, input)),
     )
 }
 
 fn text_input_text_width(ui: &Ui, input: ElementId) -> f64 {
-    (ui.effective_bounds(input).width() - TEXT_INPUT_PADDING_X * 2.0).max(0.0)
+    let width = ui.effective_bounds(input).width().max(0.);
+    width - 2. * text_inset(width)
+}
+
+fn text_inset(width: f64) -> f64 {
+    // Leave at least half the field for text even when constrained.
+    TEXT_INPUT_PADDING_X.min(width * 0.25)
 }
 
 // A valid byte offset need not have a cursor in the shaped layout. Parley
@@ -614,33 +663,27 @@ pub(super) fn editor_local_point(
     ui: &Ui,
     input: ElementId,
     position: kurbo::Point,
-    style: &TextStyle,
+    state: &TextInputEditState,
 ) -> (f32, f32) {
     let bounds = ui.effective_bounds(input);
-    let local_x = (position.x - bounds.x0 - TEXT_INPUT_PADDING_X).max(0.0);
-    let local_y = (position.y - bounds.y0 - text_top(style.font_size)).max(0.0);
+    let offset = ui
+        .slot(input, SLOT_TEXT_INPUT_TEXT)
+        .map_or(0., |part| ui.content_offset(part).x);
+    let local_x = position.x - bounds.x0 - text_inset(bounds.width()) - offset;
+    let local_y = (position.y - bounds.y0 - text_top(state.style.font_size)).max(0.0);
     (parley_scalar(local_x), parley_scalar(local_y))
 }
 
-fn caret_layout(
-    editor: &PlainEditor<BrushIndex>,
-    style: &TextStyle,
-) -> (LayoutPlacement, LayoutSize) {
+fn caret_rect(editor: &PlainEditor<BrushIndex>) -> Rect {
     // A preedit can explicitly hide the caret. Keep the insertion point
     // available to the native IME, but give the caret no paintable width.
     let width = if editor.is_cursor_visible() { 1.5 } else { 0.0 };
-    let rect = editor.try_layout().map_or(Rect::ZERO, |layout| {
+    editor.try_layout().map_or(Rect::ZERO, |layout| {
         rect_from_bounding_box(editor.raw_selection().focus().geometry(layout, width))
-    });
-    editor_rect_parts(rect, style.font_size)
+    })
 }
 
-fn selection_layout(
-    ui: &mut Ui,
-    part: ElementId,
-    editor: &PlainEditor<BrushIndex>,
-    style: &TextStyle,
-) -> (LayoutPlacement, LayoutSize) {
+fn selection_rect(ui: &mut Ui, part: ElementId, editor: &PlainEditor<BrushIndex>) -> Rect {
     let mut spans = SmallVec::<[Rect; 2]>::new();
     editor.selection_geometry_with(|bounds, _| spans.push(rect_from_bounding_box(bounds)));
     let rect = spans
@@ -662,21 +705,16 @@ fn selection_layout(
         }
     }
     super::template::set_selection_fragments(ui, part, &spans);
-    editor_rect_parts(rect, style.font_size)
+    rect
 }
 
 fn rect_from_bounding_box(bounds: parley::BoundingBox) -> Rect {
     Rect::new(bounds.x0, bounds.y0, bounds.x1, bounds.y1)
 }
 
-fn editor_rect_parts(rect: Rect, font_size: f32) -> (LayoutPlacement, LayoutSize) {
-    (
-        LayoutPlacement::absolute_at(
-            TEXT_INPUT_PADDING_X + rect.x0,
-            text_top(font_size) + rect.y0,
-        ),
-        LayoutSize::logical(rect.width(), rect.height()),
-    )
+fn place_rect(ui: &mut Ui, part: ElementId, rect: Rect) {
+    ui.set_layout_placement(part, LayoutPlacement::absolute_at(rect.x0, rect.y0));
+    ui.set_layout_size(part, LayoutSize::logical(rect.width(), rect.height()));
 }
 
 fn apply_editor_style(editor: &mut PlainEditor<BrushIndex>, style: &TextStyle) {

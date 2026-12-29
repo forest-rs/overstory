@@ -9,14 +9,16 @@ use understory_style::TypeTag;
 use crate::accessibility::{accesskit_bounds, apply_accesskit_text_attributes};
 use crate::behavior::{ArrangeContext, ArrangeResult, WidgetEventContext};
 use crate::element::{Element, ElementId};
-use crate::event_runtime::{ClickEvent, DragEvent, FocusEvent, KeyEvent, TextInputRoutedEvent};
+use crate::event_runtime::{
+    ClickEvent, DragEvent, FocusEvent, KeyEvent, ScrollEvent, TextInputRoutedEvent,
+};
 use crate::template::TemplateContract;
 use crate::ui::{TextInputDocumentSnapshot, Ui};
 use crate::widget::Widget;
 
 use super::editor::{
-    EditOutcome, TextInputEditState, drive_command, editor_local_point, refresh_text_input_parts,
-    select_at_point, sync_text_input_editor,
+    EditOutcome, TextInputEditState, drive_command, editor_local_point, position_editor,
+    refresh_text_input_parts, select_at_point, sync_text_input_editor,
 };
 use super::events::{
     TextInputEditCommitReason, TextInputEditCommittedEvent, TextInputEditCommittedSlot,
@@ -60,6 +62,10 @@ impl core::fmt::Debug for TextInputWidget {
 impl Widget for TextInputWidget {
     fn type_tag(&self) -> Option<TypeTag> {
         Some(TYPE_TEXT_INPUT)
+    }
+
+    fn clips_subtree(&self, _element: &Element) -> bool {
+        true
     }
 
     fn cursor_icon(&self, _element: &Element) -> Option<CursorIcon> {
@@ -152,11 +158,32 @@ impl Widget for TextInputWidget {
         let input = ctx.id();
         if event.focused == Some(input) {
             self.edit_session_start = self.edit.committed_text();
+            // A pointer press must hit the text that was under it before focus.
+            if event.reason != crate::FocusChangeReason::Pointer {
+                self.refresh_parts(ctx, input);
+            }
         }
         if event.previous == Some(input) && event.focused != Some(input) {
             self.edit.clear_composition(ctx);
             self.refresh_parts(ctx, input);
             self.commit_edit_session(ctx, input, TextInputEditCommitReason::FocusLost);
+        }
+    }
+
+    fn handle_scroll(&mut self, ctx: &mut WidgetEventContext<'_>, event: ScrollEvent<'_>) {
+        let input = ctx.id();
+        if !event.is_semantic_target() || self.is_composing() {
+            return;
+        }
+        let Some(delta) = crate::controls::scroll::runtime::wheel_scroll_delta(ctx, input, event)
+        else {
+            return;
+        };
+        if delta.x != 0.
+            && let Some(part) = ctx.slot(input, SLOT_TEXT_INPUT_TEXT)
+        {
+            let consumed = position_editor(ctx, input, part, &self.edit, Some(delta.x));
+            event.consume_logical_delta(delta, kurbo::Vec2::new(consumed, 0.));
         }
     }
 
@@ -173,7 +200,7 @@ impl Widget for TextInputWidget {
             return;
         }
         sync_text_input_editor(ctx, input, &mut self.edit);
-        let point = editor_local_point(ctx, input, event.position, &self.edit.style);
+        let point = editor_local_point(ctx, input, event.position, &self.edit);
         ctx.with_plain_editor(&mut self.edit.editor, |driver| {
             select_at_point(driver, point, event.press);
         });
@@ -191,8 +218,8 @@ impl Widget for TextInputWidget {
         }
         sync_text_input_editor(ctx, input, &mut self.edit);
         let start = (!event.press.dragged)
-            .then(|| editor_local_point(ctx, input, event.press_position, &self.edit.style));
-        let (x, y) = editor_local_point(ctx, input, event.position, &self.edit.style);
+            .then(|| editor_local_point(ctx, input, event.press_position, &self.edit));
+        let (x, y) = editor_local_point(ctx, input, event.position, &self.edit);
         ctx.with_plain_editor(&mut self.edit.editor, |driver| {
             if let Some(point) = start {
                 select_at_point(driver, point, event.press);
@@ -402,7 +429,7 @@ fn text_input_text_run_node(
         && layout.get(1).is_none()
     {
         let metrics = line.metrics();
-        bounds.x0 += f64::from(metrics.offset);
+        bounds.x0 += f64::from(metrics.offset) + ctx.content_offset(part.id()).x;
         bounds.x1 = bounds.x0 + f64::from(metrics.advance);
         bounds.y1 = bounds.y0 + f64::from(layout.height());
     }
@@ -673,16 +700,10 @@ impl TextInputWidget {
         let Some(text_part) = ui.slot(input, SLOT_TEXT_INPUT_TEXT) else {
             return;
         };
-        let selection_part = ui.slot(input, SLOT_TEXT_INPUT_SELECTION);
-        let Some(caret_part) = ui.slot(input, SLOT_TEXT_INPUT_CARET) else {
-            return;
-        };
         refresh_text_input_parts(
             ui,
             input,
             text_part,
-            selection_part,
-            caret_part,
             &mut self.edit,
             self.placeholder.as_deref(),
         );

@@ -856,3 +856,50 @@ fn mixed_direction_selection_preserves_gaps_on_one_retained_surface() {
     assert_eq!(ui.composition.surface_for(part), Some(surface));
     assert!(select(&mut ui, 0).is_empty());
 }
+
+#[test]
+fn scrolling_text_clips_the_field_and_reuses_the_glyph_surface() {
+    use crate::{TextInput, controls::text_input::SLOT_TEXT_INPUT_TEXT};
+    let mut ui = Ui::new();
+    let input = ui.append(
+        ui.root(),
+        TextInput::new().width(90.).text("long text ".repeat(8)),
+    );
+    let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
+    assert!(ui.set_focus(Some(input)));
+    let size = Size::new(360., 80.);
+    ui.compute_layout(size);
+    ui.refresh_presentation_surfaces();
+    let surface = ui.composition.surface_for(part).unwrap();
+    let layer = ui.composition.layer_for(input).unwrap();
+    assert!(ui.composition_layers().clip(layer).is_some());
+    let before = ui.effective_bounds(part);
+    let glyph_x = |ui: &Ui| {
+        let mut scene = Scene::new();
+        ui.render_composition(&mut scene);
+        scene
+            .commands()
+            .iter()
+            .find_map(|cmd| {
+                let Command::Draw(id) = cmd else { return None };
+                let imaging::record::Draw::GlyphRun(run) = scene.draw_op(*id) else {
+                    return None;
+                };
+                Some(run.transform.translation().x)
+            })
+            .unwrap()
+    };
+    let shifted = glyph_x(&ui);
+    assert!(
+        ui.dispatch_edit_command(ui_events::edit::EditCommandEvent::MoveToBeginningOfDocument)
+            .handled
+    );
+    ui.compute_layout(size);
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.effective_bounds(part), before);
+    assert!(glyph_x(&ui) > shifted + 100.);
+    assert!(
+        !ui.composition_surface_updates()
+            .any(|update| update.surface() == surface)
+    );
+}
