@@ -9,7 +9,7 @@ use core::{cell::Cell, ops::Range};
 
 use dpi::{PhysicalPosition, PhysicalSize};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
-use overstory::{ElementId, TextInputDocumentSnapshot};
+use overstory::{ElementId, Rect, TextInputDocumentSnapshot, Ui};
 use ui_events::edit::EditCommandEvent;
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::text::{TextInputEvent, TextRangeEncoding, TextTargetRange};
@@ -17,7 +17,7 @@ use ui_events_appkit::{AppKitTextInputResponderHost, EventDisposition};
 use ui_text_input::{
     CompositionSnapshot, TextGeometryProvider, TextHitTestProvider, TextInputHost, TextInputRect,
     TextInputSnapshot, TextRangeConverter, TextRangeProvider, TextRangeRect, TextRangeSlice,
-    TextSelection, utf8_range_to_target_range,
+    TextSelection, utf8_offset_in_encoding, utf8_range_to_target_range,
 };
 
 use super::input::dispatch_input;
@@ -31,11 +31,14 @@ pub(super) struct TextState {
 }
 
 fn caret(doc: &TextInputDocumentSnapshot<'_>, scale: f64) -> Option<TextInputRect> {
-    let area = doc.cursor_area?;
-    Some(TextInputRect::new(
+    Some(physical_rect(doc.cursor_area?, scale))
+}
+
+fn physical_rect(area: Rect, scale: f64) -> TextInputRect {
+    TextInputRect::new(
         PhysicalPosition::new(area.x0 * scale, area.y0 * scale),
         PhysicalSize::new(area.width() * scale, area.height() * scale),
-    ))
+    )
 }
 
 // AppKit can ask for text synchronously during a responder change. Never hold
@@ -111,12 +114,16 @@ impl TextHost {
     }
 
     fn query<T>(&self, read: impl FnOnce(TextInputDocumentSnapshot<'_>) -> Option<T>) -> Option<T> {
+        self.query_state(|state| read(state.host.text_input_document_snapshot()?))
+    }
+
+    fn query_state<T>(&self, read: impl FnOnce(&WindowState) -> Option<T>) -> Option<T> {
         let editor = self.editor.get()?;
         with_state(|state| {
             if state.host.ui().focused() != Some(editor) {
                 return None;
             }
-            read(state.host.text_input_document_snapshot()?)
+            read(state)
         })
     }
 }
@@ -242,31 +249,48 @@ impl TextRangeConverter for TextHost {
     }
 }
 
+fn first_rect(ui: &Ui, scale: f64, range: TextTargetRange) -> Option<TextRangeRect> {
+    let text = ui.text_input_document_snapshot()?.text;
+    let (actual, rect) = ui.text_input_first_rect(range.to_range_in(text)?)?;
+    let covered = utf8_range_to_target_range(text, utf8(actual)?.range, range.encoding)?;
+    Some(TextRangeRect::new(covered, physical_rect(rect, scale)))
+}
+
+fn offset_at_point(
+    ui: &Ui,
+    scale: f64,
+    point: PhysicalPosition<f64>,
+    encoding: TextRangeEncoding,
+) -> Option<u32> {
+    let offset = ui.text_input_offset_at_point((point.x / scale, point.y / scale).into())?;
+    let text = ui.text_input_document_snapshot()?.text;
+    utf8_offset_in_encoding(text, u32::try_from(offset).ok()?, encoding)
+}
+
 impl TextGeometryProvider for TextHost {
     fn caret_rect(&self) -> Option<TextInputRect> {
-        let scale = with_state(|state| Some(state.scale_factor()))?;
-        self.query(|doc| caret(&doc, scale))
+        self.query_state(|state| {
+            caret(
+                &state.host.text_input_document_snapshot()?,
+                state.scale_factor(),
+            )
+        })
     }
 
     fn first_rect_for_range(&self, range: TextTargetRange) -> Option<TextRangeRect> {
-        // Only claim coverage for the insertion point. The responder uses
-        // caret_rect as a fallback for arbitrary substring requests.
-        self.query(|doc| {
-            let bytes = range.to_range_in(doc.text)?;
-            (bytes.is_empty() && bytes == doc.selection).then_some(())
-        })?;
-        Some(TextRangeRect::new(range, self.caret_rect()?))
+        self.query_state(|state| first_rect(state.host.ui(), state.scale_factor(), range))
     }
 }
 
 impl TextHitTestProvider for TextHost {
     fn text_offset_at_point(
         &self,
-        _point: PhysicalPosition<f64>,
-        _encoding: TextRangeEncoding,
+        point: PhysicalPosition<f64>,
+        encoding: TextRangeEncoding,
     ) -> Option<u32> {
-        // The host has no exact character rectangles. AppKit expects NSNotFound.
-        None
+        self.query_state(|state| {
+            offset_at_point(state.host.ui(), state.scale_factor(), point, encoding)
+        })
     }
 }
 
@@ -274,7 +298,7 @@ impl TextHitTestProvider for TextHost {
 mod tests {
     use super::*;
     use objc2_foundation::{NSNotFound, NSRange, NSString};
-    use overstory::{TextInput, Ui, controls::text_input::text_input_text};
+    use overstory::{TextInput, controls::text_input::text_input_text};
     use overstory_host::UiHost;
     use ui_events_appkit::{
         composition_update_event_from_nsobject_and_ranges,
@@ -298,6 +322,44 @@ mod tests {
         ) -> Option<TextTargetRange> {
             convert(self.0.text, range, encoding)
         }
+    }
+
+    #[test]
+    fn appkit_geometry_round_trips_utf16_ranges_and_physical_points() {
+        let mut ui = Ui::new();
+        let input = ui.append(ui.root(), TextInput::new().text("🌲abאב"));
+        ui.set_focus(Some(input));
+        ui.compute_layout(overstory::Size::new(360., 80.));
+        let scale = 2.;
+        let range = TextTargetRange::utf16_code_units;
+        assert!(first_rect(&ui, scale, range(1, 2)).is_none());
+        let span = first_rect(&ui, scale, range(2, 5)).unwrap();
+        assert_eq!(span.range, range(2, 4));
+        let rect = first_rect(&ui, scale, range(2, 3)).unwrap().rect;
+        let logical = ui.text_input_first_rect(4..5).unwrap().1;
+        assert_eq!(rect.origin.x, logical.x0 * scale);
+        assert_eq!(rect.size.width, logical.width() * scale);
+        let point = PhysicalPosition::new(
+            rect.origin.x + rect.size.width * 0.75,
+            rect.origin.y + rect.size.height * 0.5,
+        );
+        assert_eq!(
+            offset_at_point(&ui, scale, point, TextRangeEncoding::Utf16CodeUnits),
+            Some(2)
+        );
+        assert_eq!(
+            offset_at_point(&ui, scale, point, TextRangeEncoding::Utf8Bytes),
+            Some(4)
+        );
+        assert_eq!(
+            offset_at_point(
+                &ui,
+                scale,
+                PhysicalPosition::new(-1., point.y),
+                TextRangeEncoding::Utf16CodeUnits
+            ),
+            None
+        );
     }
 
     #[test]
