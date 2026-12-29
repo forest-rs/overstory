@@ -6,6 +6,7 @@
 use alloc::vec::Vec;
 
 use kurbo::{Affine, Vec2};
+use understory_property::DependencyObjectExt;
 
 use crate::channels::COMPOSE;
 use crate::element::ElementId;
@@ -34,6 +35,22 @@ impl Ui {
             .unwrap_or(Affine::IDENTITY)
     }
 
+    // Keep internal scrolling separate from authored transforms and animation.
+    pub(crate) fn content_offset(&self, id: ElementId) -> Vec2 {
+        self.get(id)
+            .and_then(|el| el.get_local_value(self.content_offset))
+            .copied()
+            .unwrap_or(Vec2::ZERO)
+    }
+
+    pub(crate) fn set_content_offset(&mut self, id: ElementId, offset: Vec2) {
+        if offset == Vec2::ZERO {
+            self.clear_local(id, self.content_offset);
+        } else {
+            self.set_local(id, self.content_offset, offset);
+        }
+    }
+
     pub(in crate::ui) fn sync_composition_values(&mut self) {
         let dirty: Vec<ElementId> = self.invalidation.drain_sorted(COMPOSE).collect();
         for id in dirty {
@@ -53,6 +70,7 @@ impl Ui {
             PresentationTarget::Slot(PresentationSlot::VisualTranslation),
             Vec2::ZERO,
         );
-        Affine::translate((translation.x, translation.y)) * self.effective_visual_transform(id)
+        Affine::translate(translation + self.content_offset(id))
+            * self.effective_visual_transform(id)
     }
 }

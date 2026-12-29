@@ -1855,3 +1855,159 @@ fn word_drag_extends_by_whole_words_from_the_initial_press() {
     ui.dispatch_pointer_event(&pointer_up(end, 4));
     assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..13);
 }
+
+#[test]
+fn overflowing_line_follows_the_active_end_in_both_directions() {
+    use ui_events::edit::EditCommandEvent as Command;
+    for text in ["abcdefghijklmno".repeat(4), "אבגדהוזחט".repeat(6)] {
+        let mut ui = Ui::new();
+        let input = ui.append(
+            ui.root(),
+            TextInput::new()
+                .width(100.)
+                .text(text.clone())
+                .paragraph_direction(ParagraphDirection::Auto),
+        );
+        let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
+        let size = Size::new(640., 80.);
+        ui.compute_layout(size);
+        assert!(ui.set_focus(Some(input)));
+        let check = |ui: &mut Ui| {
+            ui.compute_layout(size);
+            ui.refresh_presentation_surfaces();
+            let field = ui.effective_bounds(input);
+            let cursor = ui.text_input_status().cursor_area.unwrap();
+            assert!(
+                cursor.x0 >= field.x0 + 11. && cursor.x1 <= field.x1 - 9.,
+                "{cursor:?} outside {field:?}"
+            );
+            let update = ui.accesskit_tree_update();
+            let run = accesskit_node_for_id(&update, text_input_text_run_node_id(input));
+            let bounds = run.bounds().unwrap();
+            assert!(bounds.x1 - bounds.x0 > field.width());
+            assert!(
+                (bounds.x0 - cursor.x0)
+                    .abs()
+                    .min((bounds.x1 - cursor.x0).abs())
+                    <= 1.
+            );
+            (bounds.x0, cursor)
+        };
+        let (end, cursor) = check(&mut ui);
+        assert!(
+            ui.dispatch_edit_command(Command::MoveToBeginningOfDocumentAndModifySelection)
+                .handled
+        );
+        let (start, _) = check(&mut ui);
+        assert!((end - start).abs() > 100.);
+        let doc = ui.text_input_document_snapshot().unwrap();
+        assert_eq!(doc.selection, 0..text.len());
+        assert!(doc.selection_reversed);
+        assert!(
+            ui.dispatch_edit_command(Command::MoveToEndOfDocument)
+                .handled
+        );
+        assert_eq!(check(&mut ui).0, end);
+        assert!(
+            ui.synthesize_click(input, cursor.origin() + kurbo::Vec2::new(0., 4.))
+                .handled
+        );
+        assert_eq!(
+            ui.text_input_document_snapshot().unwrap().selection,
+            text.len()..text.len()
+        );
+        assert!(set_text_input_text(&mut ui, input, "fit"));
+        ui.compute_layout(size);
+        assert_eq!(ui.content_offset(part), kurbo::Vec2::ZERO);
+        assert_eq!(
+            ui.effective_bounds(part).x0,
+            ui.effective_bounds(input).x0 + 12.
+        );
+    }
+}
+
+#[test]
+fn horizontal_scroll_consumes_only_available_travel_and_typing_reveals_the_caret() {
+    use ui_events::ScrollDelta::LineDelta;
+    let mut ui = Ui::new();
+    let input = ui.append(
+        ui.root(),
+        TextInput::new().width(100.).text("1234567890".repeat(8)),
+    );
+    let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
+    let size = Size::new(360., 80.);
+    assert!(ui.set_focus(Some(input)));
+    ui.compute_layout(size);
+    let start = ui.content_offset(part).x;
+    assert!(start < -100.);
+    assert!(
+        !ui.synthesize_scroll(part, Point::ZERO, LineDelta(0., 1.))
+            .handled
+    );
+    assert_eq!(ui.content_offset(part).x, start);
+    assert!(
+        !ui.synthesize_scroll(part, Point::ZERO, LineDelta(-1., 0.))
+            .handled
+    );
+    assert!(
+        ui.synthesize_scroll(part, Point::ZERO, LineDelta(1., 0.))
+            .handled
+    );
+    ui.compute_layout(size);
+    assert!(ui.content_offset(part).x > start);
+    assert!(
+        !ui.synthesize_scroll(part, Point::ZERO, LineDelta(100., 0.))
+            .handled
+    );
+    ui.compute_layout(size);
+    assert_eq!(ui.content_offset(part).x, 0.);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 80..80);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("!"))
+            .handled
+    );
+    ui.compute_layout(size);
+    assert!(ui.content_offset(part).x < start);
+    assert!(ui.text_input_status().cursor_area.unwrap().x1 <= ui.effective_bounds(input).x1);
+}
+
+#[test]
+fn resize_and_preedit_keep_the_ime_anchor_inside_the_field() {
+    use crate::layouts::LayoutSize;
+    let mut ui = Ui::new();
+    let input = ui.append(
+        ui.root(),
+        TextInput::new().width(300.).text("word ".repeat(7)),
+    );
+    let part = ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap();
+    let size = Size::new(500., 80.);
+    assert!(ui.set_focus(Some(input)));
+    ui.compute_layout(size);
+    assert_eq!(ui.content_offset(part).x, 0.);
+    ui.set_layout_size(input, LayoutSize::logical(80., 40.));
+    ui.compute_layout(size);
+    let before = ui.text_input_status().cursor_area.unwrap();
+    assert!(before.x1 < ui.effective_bounds(input).x1);
+    let mark = CompositionState::new("nihao").with_selection(TextRange::new(5, 5));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionUpdate(mark))
+            .handled
+    );
+    ui.compute_layout(size);
+    let marked = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(marked.composing_range, Some(35..40));
+    assert!((marked.cursor_area.unwrap().x0 - before.x0).abs() <= 1.);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionEnd)
+            .handled
+    );
+    ui.compute_layout(size);
+    assert_eq!(ui.text_input_status().cursor_area.unwrap(), before);
+    // Shrink past the usual pair of twelve-pixel insets.
+    ui.set_layout_size(input, LayoutSize::logical(12., 40.));
+    ui.compute_layout(size);
+    assert!(ui.text_input_status().cursor_area.unwrap().x1 <= ui.effective_bounds(input).x1);
+    ui.set_layout_size(input, LayoutSize::logical(400., 40.));
+    ui.compute_layout(size);
+    assert_eq!(ui.content_offset(part).x, 0.);
+}

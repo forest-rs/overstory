@@ -32,7 +32,9 @@ use core::cell::RefCell;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 use invalidation::{ChannelSet, InvalidationTracker};
-use understory_property::{LocalValueSource, PropertyId, PropertyRegistry};
+use understory_property::{
+    LocalValueSource, Property, PropertyId, PropertyMetadataBuilder, PropertyRegistry,
+};
 use understory_property_binding::BindingGraph;
 use understory_style::StyleVocabulary;
 
@@ -127,6 +129,8 @@ pub struct Ui {
     registry: PropertyRegistry,
     /// Built-in property ids registered into `registry`.
     properties: BuiltInProperties,
+    /// Widget-owned translation of retained content inside a fixed layout box.
+    content_offset: Property<kurbo::Vec2>,
     /// Dirty-channel tracker keyed by element id.
     invalidation: InvalidationTracker<ElementId>,
     /// Box-tree geometry, hit testing, spatial index, and focus flags.
@@ -302,6 +306,12 @@ impl Ui {
     fn with_text_engine(text_engine: TextEngine) -> Self {
         let mut registry = PropertyRegistry::new();
         let properties = BuiltInProperties::register(&mut registry);
+        let content_offset = registry.register(
+            "ContentOffset",
+            PropertyMetadataBuilder::new(kurbo::Vec2::ZERO)
+                .affects_channels(COMPOSE.into_set())
+                .build(),
+        );
         let mut timeline_properties = TimelinePropertyRegistry::new();
         timeline_properties.register_solid_brush_color(properties.surface.background);
         timeline_properties.register_solid_brush_color(properties.surface.border_brushes.top);
@@ -349,6 +359,7 @@ impl Ui {
             elements,
             registry,
             properties,
+            content_offset,
             invalidation,
             geometry: GeometryRuntime::new(),
             composition: CompositionRuntime::new(),

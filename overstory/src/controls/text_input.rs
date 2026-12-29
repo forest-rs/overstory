@@ -3,16 +3,15 @@
 
 //! `TextInput`: single-line editable text field.
 //!
-//! Roadmap:
-//! - Keep Parley's [`parley::PlainEditor`] as the editing, cursor, selection, and IME
-//!   layout core for plain text.
-//! - Make the control feel complete through Overstory-owned behavior: platform
-//!   keybindings, single-line policy, caret reveal / horizontal scrolling,
-//!   selection gestures, focus states, and read-only / disabled semantics.
-//! - Integrate host-backed capabilities in `overstory_host` / platform hosts:
-//!   clipboard, IME event bridging, accessibility, cursor blink, and platform
-//!   modifier conventions.
-//! - Use the editor's prepared layout for both text and interaction geometry.
+//! Parley's [`parley::PlainEditor`] supplies one layout for painting,
+//! editing, selection, hit testing and IME geometry. The field keeps
+//! the active end visible during editing and when the field resizes.
+//! Horizontal wheel movement pans the line without changing the selection.
+//! Unused scroll input remains available to ancestor scroll views.
+//!
+//! Shift-click extends the selection. With host click counts, double-click
+//! selects a word and triple-click selects the line. Dragging extends the
+//! selection in the same units.
 
 mod api;
 mod builder;

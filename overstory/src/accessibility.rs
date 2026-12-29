@@ -116,6 +116,10 @@ impl<'a> AccessibilityContext<'a> {
         self.ui.effective_bounds(id)
     }
 
+    pub(crate) fn content_offset(&self, id: ElementId) -> kurbo::Vec2 {
+        self.ui.content_offset(id)
+    }
+
     /// Returns the AccessKit node id used for `id` in this tree.
     #[must_use]
     pub fn node_id(&self, id: ElementId) -> NodeId {
