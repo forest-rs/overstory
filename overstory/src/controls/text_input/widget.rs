@@ -15,8 +15,8 @@ use crate::ui::{TextInputDocumentSnapshot, Ui};
 use crate::widget::Widget;
 
 use super::editor::{
-    EditOutcome, TextInputEditState, TextInputPointerState, drive_command, editor_local_point,
-    move_editor_to_point, refresh_text_input_parts, sync_text_input_editor,
+    EditOutcome, TextInputEditState, drive_command, editor_local_point, refresh_text_input_parts,
+    select_at_point, sync_text_input_editor,
 };
 use super::events::{
     TextInputEditCommitReason, TextInputEditCommittedEvent, TextInputEditCommittedSlot,
@@ -32,7 +32,6 @@ use super::ids::{
 pub(crate) struct TextInputWidget {
     pub(super) placeholder: Option<String>,
     pub(super) edit: TextInputEditState,
-    pub(super) pointer: TextInputPointerState,
     pub(super) edit_session_start: String,
     pub(super) submit: TextInputSubmitSlot,
     pub(super) text_changed: TextInputTextChangedSlot,
@@ -169,18 +168,15 @@ impl Widget for TextInputWidget {
         if !ctx.is_enabled(input) {
             return;
         }
-        if self.pointer.take_dragged() {
+        if event.press.dragged {
             event.mark_handled();
             return;
         }
         sync_text_input_editor(ctx, input, &mut self.edit);
-        move_editor_to_point(
-            ctx,
-            input,
-            event.position,
-            &self.edit.style,
-            &mut self.edit.editor,
-        );
+        let point = editor_local_point(ctx, input, event.position, &self.edit.style);
+        ctx.with_plain_editor(&mut self.edit.editor, |driver| {
+            select_at_point(driver, point, event.press);
+        });
         self.refresh_parts(ctx, input);
         event.mark_handled();
     }
@@ -194,16 +190,13 @@ impl Widget for TextInputWidget {
             return;
         }
         sync_text_input_editor(ctx, input, &mut self.edit);
-        if !self.pointer.dragging {
-            let (x, y) = editor_local_point(ctx, input, event.press_position, &self.edit.style);
-            ctx.with_plain_editor(&mut self.edit.editor, |driver| {
-                driver.move_to_point(x, y);
-            });
-            self.pointer.dragging = true;
-        }
-        self.pointer.dragged = true;
+        let start = (!event.press.dragged)
+            .then(|| editor_local_point(ctx, input, event.press_position, &self.edit.style));
         let (x, y) = editor_local_point(ctx, input, event.position, &self.edit.style);
         ctx.with_plain_editor(&mut self.edit.editor, |driver| {
+            if let Some(point) = start {
+                select_at_point(driver, point, event.press);
+            }
             driver.extend_selection_to_point(x, y);
         });
         self.refresh_parts(ctx, input);

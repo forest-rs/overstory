@@ -24,21 +24,6 @@ use crate::ui::Ui;
 
 use super::ids::{SLOT_TEXT_INPUT_TEXT, TEXT_INPUT_HEIGHT, TEXT_INPUT_PADDING_X};
 
-#[derive(Debug, Default)]
-pub(super) struct TextInputPointerState {
-    pub(super) dragging: bool,
-    pub(super) dragged: bool,
-}
-
-impl TextInputPointerState {
-    pub(super) fn take_dragged(&mut self) -> bool {
-        let dragged = self.dragged;
-        self.dragging = false;
-        self.dragged = false;
-        dragged
-    }
-}
-
 pub(super) struct TextInputEditState {
     pub(super) editor: PlainEditor<BrushIndex>,
     // Parley stores preedit in the raw buffer. Keep only the displaced text
@@ -609,18 +594,20 @@ fn delete_surrounding(
     DeleteSurroundingOutcome::Changed
 }
 
-pub(super) fn move_editor_to_point(
-    ui: &Ui,
-    input: ElementId,
-    position: kurbo::Point,
-    style: &TextStyle,
-    editor: &mut PlainEditor<BrushIndex>,
-) -> usize {
-    let (local_x, local_y) = editor_local_point(ui, input, position, style);
-    ui.with_plain_editor(editor, |driver| {
-        driver.move_to_point(local_x, local_y);
-    });
-    editor.raw_selection().focus().index()
+pub(super) fn select_at_point(
+    driver: &mut PlainEditorDriver<'_, BrushIndex>,
+    (x, y): (f32, f32),
+    press: crate::event_runtime::PressGesture,
+) {
+    if press.modifiers.shift() {
+        driver.shift_click_extension(x, y);
+    } else {
+        match press.count {
+            0 | 1 => driver.move_to_point(x, y),
+            2 => driver.select_word_at_point(x, y),
+            _ => driver.select_line_at_point(x, y),
+        }
+    }
 }
 
 pub(super) fn editor_local_point(

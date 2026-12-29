@@ -444,6 +444,15 @@ fn remaining_fraction(requested: f64, consumed: f64) -> f64 {
     (1.0 - (consumed / requested).clamp(0.0, 1.0)).clamp(0.0, 1.0)
 }
 
+// Snapshot the active press before each drag and before clearing it on up.
+// A subsequent or synthesized click must never inherit a previous drag.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PressGesture {
+    pub(crate) count: u8,
+    pub(crate) modifiers: Modifiers,
+    pub(crate) dragged: bool,
+}
+
 /// Common route metadata attached to every routed event payload.
 ///
 /// A context is a thin Overstory view over one responder dispatch step plus
@@ -458,6 +467,7 @@ pub struct RoutedEventContext<'a> {
     pub kind: RoutedEventKind,
     /// Source classification for the route.
     pub origin: RoutedEventOrigin,
+    pub(crate) press: PressGesture,
     step: &'a RoutedDispatchStep,
     state: &'a RoutedEventState,
 }
@@ -472,6 +482,7 @@ impl<'a> RoutedEventContext<'a> {
         Self {
             kind,
             origin,
+            press: PressGesture::default(),
             step,
             state,
         }
@@ -1056,8 +1067,8 @@ pub(crate) struct EventRuntime {
     press_position: Option<Point>,
     /// Previous pointer position used to compute drag deltas.
     last_drag_position: Option<Point>,
-    /// Whether the tracked press has produced nonzero drag movement.
-    dragging: bool,
+    /// Gesture details shared by drag and click routes.
+    pub(crate) press: PressGesture,
 }
 
 impl EventRuntime {
@@ -1078,7 +1089,7 @@ impl EventRuntime {
             routing_other_contact: false,
             press_position: None,
             last_drag_position: None,
-            dragging: false,
+            press: PressGesture::default(),
         }
     }
 
@@ -1286,15 +1297,19 @@ impl EventRuntime {
         self.pointer_capture = target;
     }
 
-    pub(crate) fn start_press(&mut self, position: Point) {
-        self.dragging = false;
+    pub(crate) fn start_press(&mut self, position: Point, count: u8, modifiers: Modifiers) {
+        self.press = PressGesture {
+            count,
+            modifiers,
+            dragged: false,
+        };
         self.press_position = Some(position);
         self.last_drag_position = Some(position);
     }
 
     pub(crate) fn clear_press(&mut self) {
         self.primary_contact = None;
-        self.dragging = false;
+        self.press = PressGesture::default();
         self.press_position = None;
         self.last_drag_position = None;
     }
@@ -1308,11 +1323,11 @@ impl EventRuntime {
     }
 
     pub(crate) fn is_dragging(&self) -> bool {
-        self.dragging
+        self.press.dragged
     }
 
     pub(crate) fn set_last_drag_position(&mut self, position: Point) {
-        self.dragging |= self.last_drag_position.is_some_and(|last| last != position);
+        self.press.dragged |= self.last_drag_position.is_some_and(|last| last != position);
         self.last_drag_position = Some(position);
     }
 

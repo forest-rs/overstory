@@ -1769,3 +1769,89 @@ fn word_shortcuts_and_native_commands_use_the_same_parley_boundaries() {
         );
     }
 }
+
+#[test]
+fn click_count_and_shift_select_through_parley() {
+    use ui_events::{keyboard::Modifiers, pointer::PointerEvent};
+
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("first second"));
+    ui.compute_layout(Size::new(360., 80.));
+    let bounds = ui.effective_bounds(ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap());
+    let first = Point::new(bounds.x0 + 1., bounds.center().y);
+    let end = Point::new(bounds.x1 - 2., first.y);
+    let click = |ui: &mut Ui, point, count| {
+        let mut down = pointer_down(point, 1);
+        let PointerEvent::Down(press) = &mut down else {
+            unreachable!()
+        };
+        press.state.count = count;
+        ui.dispatch_pointer_event(&down);
+        // An adapter may only report the click count on down.
+        ui.dispatch_pointer_event(&pointer_up(point, 2));
+    };
+    click(&mut ui, first, 2);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..5);
+    click(&mut ui, first, 3);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..12);
+    click(&mut ui, end, 1);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 12..12);
+    assert!(
+        ui.synthesize_click_with_modifiers(input, first, Modifiers::SHIFT)
+            .handled
+    );
+    let doc = ui.text_input_document_snapshot().unwrap();
+    assert_eq!(doc.selection, 0..12);
+    assert!(doc.selection_reversed);
+}
+
+#[test]
+fn drag_released_outside_does_not_swallow_the_next_click() {
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("first second"));
+    ui.compute_layout(Size::new(360., 80.));
+    let bounds = ui.effective_bounds(ui.slot(input, SLOT_TEXT_INPUT_TEXT).unwrap());
+    let first = Point::new(bounds.x0 + 1., bounds.center().y);
+    let outside = Point::new(450., first.y);
+    ui.dispatch_pointer_event(&pointer_down(first, 1));
+    ui.dispatch_pointer_event(&pointer_move(outside, 2, true));
+    ui.dispatch_pointer_event(&pointer_up(outside, 3));
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..12);
+    ui.dispatch_pointer_event(&pointer_down(first, 4));
+    ui.dispatch_pointer_event(&pointer_up(first, 5));
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..0);
+}
+
+#[test]
+fn word_drag_extends_by_whole_words_from_the_initial_press() {
+    use ui_events::pointer::PointerEvent;
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new().text("one two three"));
+    assert!(ui.set_focus(Some(input)));
+    let size = Size::new(360., 80.);
+    ui.compute_layout(size);
+    let point_at = |ui: &mut Ui, byte| {
+        assert!(
+            ui.dispatch_text_input_event(&TextInputEvent::set_selection(
+                TextTargetRange::utf8_bytes(byte, byte)
+            ))
+            .handled
+        );
+        ui.compute_layout(size);
+        ui.text_input_status().cursor_area.unwrap().center()
+    };
+    let start = point_at(&mut ui, 1);
+    let middle = point_at(&mut ui, 5);
+    let end = point_at(&mut ui, 10);
+    let mut down = pointer_down(start, 1);
+    let PointerEvent::Down(press) = &mut down else {
+        unreachable!()
+    };
+    press.state.count = 2;
+    ui.dispatch_pointer_event(&down);
+    ui.dispatch_pointer_event(&pointer_move(middle, 2, true));
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..7);
+    ui.dispatch_pointer_event(&pointer_move(end, 3, true));
+    ui.dispatch_pointer_event(&pointer_up(end, 4));
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..13);
+}
