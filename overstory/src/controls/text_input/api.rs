@@ -42,6 +42,7 @@ pub(super) fn apply_text_input_submit_action(
     action: TextInputSubmitAction,
 ) {
     let replacement = match action {
+        TextInputSubmitAction::Retry => return,
         TextInputSubmitAction::Keep => None,
         TextInputSubmitAction::Clear => Some(String::new()),
         TextInputSubmitAction::Replace(text) => Some(text),

@@ -108,10 +108,10 @@ impl TextInput {
 
     /// Runs `handler` when Enter is pressed while the input has keyboard focus.
     ///
-    /// This is intentionally a text-input affordance, not a general command or
-    /// form-submit system. The handler receives the submitted text snapshot and
-    /// returns a [`TextInputSubmitAction`] that decides whether the editor keeps,
-    /// clears, or replaces its content after the handler runs.
+    /// The handler receives the submitted text snapshot. Return
+    /// [`TextInputSubmitAction::Retry`] to let the user correct invalid text
+    /// without accepting it. Keeping, clearing or replacing the text accepts
+    /// the resulting value as the next Escape restore point.
     #[must_use]
     pub fn on_submit<F>(mut self, handler: F) -> Self
     where

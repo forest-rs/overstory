@@ -57,9 +57,14 @@ pub(super) type TextInputEditRejectedSlot = CallbackSlot<TextInputEditRejectedEv
 /// Action returned by a [`crate::TextInput::on_submit`] handler.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum TextInputSubmitAction {
-    /// Leave the editable text unchanged.
+    /// Accept the submission and keep the text as the new Escape restore point.
     #[default]
     Keep,
+    /// Leave the draft, selection and previous Escape restore point intact.
+    ///
+    /// Use this for validation failures so the user can correct the draft
+    /// or press Escape to discard it. Focus loss retains its usual behavior.
+    Retry,
     /// Clear the editable text after the submit handler returns.
     Clear,
     /// Replace the editable text after the submit handler returns.
