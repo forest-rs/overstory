@@ -52,7 +52,8 @@ impl Ui {
     /// no extra edge. A meter painting that dial's value appears here after paint.
     /// The result excludes bindings, style expressions and raw store reads.
     ///
-    /// Measure inputs accumulate across cached constraints. Other phases replace
+    /// Measure inputs accumulate across cached constraints until the node
+    /// receives a fresh layout style. Other phases replace
     /// their inputs on the next invocation. A stale source returns an empty list.
     /// Use [`Self::invalidation`] after a write to check the resulting dirty work.
     /// Measure reads request layout. Arrangement and realization reads request

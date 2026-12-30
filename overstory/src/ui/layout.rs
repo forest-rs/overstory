@@ -436,7 +436,7 @@ impl Ui {
         // first to separate the immutable cascade walk from the mutable engine
         // update.
         let dirty: Vec<ElementId> = self.invalidation.drain_sorted(LAYOUT).collect();
-        let updates: Vec<(taffy::NodeId, taffy::Style)> = dirty
+        let updates: Vec<_> = dirty
             .into_iter()
             .filter_map(|id| {
                 let taffy_node = self.layout.node_for(id)?;
@@ -444,12 +444,15 @@ impl Ui {
                 let direction = self.resolve_value_for(element, self.properties.layout_direction);
                 let mut style = self.effective_layout_for_taffy(id)?.to_taffy();
                 style.direction = direction.to_taffy();
-                Some((taffy_node, style))
+                Some((id, taffy_node, style))
             })
             .collect();
         self.frame_stats.layout_style_updates += updates.len();
-        for (node, style) in updates {
+        for (id, node, style) in updates {
+            // Taffy discards every constraint cached on this node in set_style.
+            // A viewport-only pass may still reuse measurements on other nodes.
             self.layout.set_style(node, style);
+            self.property_reads.forget_measurements(id);
         }
 
         let Some(root_taffy) = self.layout.node_for(self.root()) else {
