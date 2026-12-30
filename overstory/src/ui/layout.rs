@@ -375,8 +375,11 @@ impl Ui {
             self.layout_stabilization_causes.clear();
             if needs_arrange {
                 self.write_arranged_bounds();
+                // Moving a child can invalidate another widget's measurement.
+                // Solve before dispatching hooks that need those new bounds.
+                needs_layout = self.invalidation.has_invalidated(LAYOUT);
             }
-            if self.hooks_pending() {
+            if !needs_layout && self.hooks_pending() {
                 let mut causes = core::mem::take(&mut self.layout_stabilization_causes);
                 self.run_arrange_widgets(&mut causes, HookScope::Readers);
                 if causes.is_empty() && !self.invalidation.has_invalidated(LAYOUT) {

@@ -795,3 +795,48 @@ fn a_sibling_painting_child_count_tracks_structure() {
     ui.remove(child);
     assert!(ui.invalidation().is_invalidated(meter, PAINT));
 }
+
+#[test]
+fn arrangement_that_moves_a_measure_input_solves_in_the_same_frame() {
+    use alloc::rc::Rc;
+    use core::cell::Cell;
+    #[derive(Debug)]
+    struct Scroller(Rc<Cell<f64>>);
+    impl Widget for Scroller {
+        fn child_layout_offset(&self, _: &Element) -> Vec2 {
+            Vec2::new(self.0.get(), 0.)
+        }
+    }
+    #[derive(Debug)]
+    struct Ruler(ElementId);
+    impl Widget for Ruler {
+        fn measure(
+            &self,
+            _: &Element,
+            ctx: &crate::MeasureContext<'_>,
+            _: crate::MeasureConstraints,
+        ) -> Option<Size> {
+            let rect = ctx.get_value(ctx.element(self.0).unwrap(), ctx.properties.bounds);
+            Some(Size::new(100. + rect.x0, 8.))
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let viewport = Size::new(300., 80.);
+    ui.set_layout(root, Layout::row(0.).logical_size(300., 80.));
+    let offset = Rc::new(Cell::new(0.));
+    let scroll = ui.append_widget(root, Box::new(Scroller(offset.clone())));
+    ui.set_layout(scroll, Layout::new().logical_size(100., 80.));
+    let source = ui.append(scroll, crate::Panel::new());
+    let ruler = ui.append_widget(root, Box::new(Ruler(source)));
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(ruler).width(), 100.);
+    offset.set(-12.);
+    ui.mark_channels(scroll, ARRANGE.into());
+    ui.reset_frame_stats();
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(source).x0, -12.);
+    assert_eq!(ui.effective_bounds(ruler).width(), 88.);
+    assert_eq!(ui.frame_stats().layout_passes, 1);
+    assert!(!ui.invalidation().has_invalidated(LAYOUT));
+}
