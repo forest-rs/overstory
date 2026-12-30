@@ -2111,3 +2111,37 @@ fn document_geometry_uses_preedit_and_rejects_padding_and_placeholder() {
     set_text_input_read_only(&mut ui, input, true);
     assert!(ui.text_input_first_rect(0..0).is_none());
 }
+
+#[test]
+fn separate_character_input_preserves_keys_and_inserts_only_committed_text() {
+    use ui_events::keyboard::{KeyState, Modifiers};
+    let mut ui = Ui::new();
+    let input = ui.append(ui.root(), TextInput::new());
+    ui.set_focus(Some(input));
+    ui.set_key_text_fallback(false);
+    let keys = Rc::new(Cell::new(0));
+    let seen = keys.clone();
+    ui.events(input).key(move |_, event| {
+        if matches!(&event.key.key, Key::Character(s) if s == "e") {
+            seen.set(seen.get() + 1);
+        }
+    });
+    let mut key = KeyboardEvent::key_down(Key::Character("e".into()), Code::KeyE);
+    let _ = ui.dispatch_key(&key);
+    key.state = KeyState::Up;
+    let _ = ui.dispatch_key(&key);
+    assert_eq!(keys.get(), 2);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("é"))
+            .handled
+    );
+    assert_eq!(ui.text_input_document_snapshot().unwrap().text, "é");
+
+    let mut select_all = KeyboardEvent::key_down(Key::Character("a".into()), Code::KeyA);
+    select_all.modifiers = Modifiers::CONTROL;
+    assert!(ui.dispatch_key(&select_all).handled);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().selection, 0..2);
+    let delete = KeyboardEvent::key_down(Key::Named(NamedKey::Backspace), Code::Backspace);
+    assert!(ui.dispatch_key(&delete).handled);
+    assert_eq!(ui.text_input_document_snapshot().unwrap().text, "");
+}
