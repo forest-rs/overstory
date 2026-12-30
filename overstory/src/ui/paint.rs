@@ -17,7 +17,7 @@ use understory_presentation_properties::StyleMatch;
 use understory_style::ResolveCx;
 
 use crate::behavior::PaintContext;
-use crate::channels::{COMPOSE, GEOMETRY, PAINT};
+use crate::channels::{GEOMETRY, PAINT};
 use crate::element::{Element, ElementId};
 use crate::lookup::ElementResolveLookup;
 use crate::text::BrushIndex;
@@ -379,7 +379,8 @@ impl Ui {
         // that paint without layout (or callers exploring partial
         // pipelines) get a correct commit on demand.
         self.geometry.commit();
-        let geometry_dirty = self.invalidation.drain_sorted(GEOMETRY).count();
+        let geometry_dirty = self.invalidation.invalidated().len(GEOMETRY);
+        self.invalidation.clear(GEOMETRY);
         self.frame_stats.geometry_elements += geometry_dirty;
         let dirty: Vec<ElementId> = self.invalidation.drain_sorted(PAINT).collect();
         self.frame_stats.painted_elements += dirty.len();
@@ -418,7 +419,6 @@ impl Ui {
         // Evaluate once, including surfaces attached during this refresh.
         self.flush_composition();
         self.frame_stats.rebuilt_surfaces += self.composition.surface_update_count();
-        self.invalidation.clear(COMPOSE);
         self.inspection_changes.record_change();
     }
 

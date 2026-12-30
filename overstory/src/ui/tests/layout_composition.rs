@@ -1455,6 +1455,35 @@ fn translating_a_group_only_invalidates_transforms() {
 }
 
 #[test]
+fn composition_flush_combines_child_and_parent_changes_and_preserves_geometry_marks() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let child = ui.insert_child(root);
+    ui.compute_layout(Size::new(120.0, 80.0));
+    ui.refresh_presentation_surfaces();
+    ui.reset_frame_stats();
+
+    let opacity = ui.properties().opacity;
+    ui.set_local(child, opacity, 0.5);
+    ui.set_local(root, opacity, 0.25);
+    for id in [child, root, child] {
+        ui.mark_channels(id, GEOMETRY.into());
+    }
+    ui.flush_composition();
+
+    let layer = ui.composition.layer_for(child).unwrap();
+    assert_eq!(ui.composition_layers().effective_opacity(layer), 0.125);
+    assert!(!ui.invalidation().has_invalidated(COMPOSE));
+    assert_eq!(ui.invalidation().invalidated().len(GEOMETRY), 2);
+
+    ui.refresh_presentation_surfaces();
+    assert!(!ui.invalidation().has_invalidated(GEOMETRY));
+    assert_eq!(ui.frame_stats().geometry_elements, 2);
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.frame_stats().geometry_elements, 2);
+}
+
+#[test]
 fn opacity_changes_only_invalidate_distinct_clamped_values() {
     let mut ui = Ui::new();
     let root = ui.root();
