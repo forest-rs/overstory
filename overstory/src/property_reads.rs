@@ -39,7 +39,7 @@ pub(crate) struct PropertyReads(RefCell<ReadDependencies<ElementId, Phase>>);
 
 impl PropertyReads {
     // A cached Taffy measure may still refer to a result for a different
-    // constraint. Keep the union of its inputs until the element leaves.
+    // constraint. Keep the union until the node loses its cached measures.
     pub(crate) fn begin(&self, element: ElementId, phase: Phase) -> Reader {
         let reader = Reader { element, phase };
         if phase != Phase::Measure {
@@ -82,6 +82,10 @@ impl PropertyReads {
         let mut inputs: Vec<_> = self.0.borrow().inputs(id, phase).collect();
         inputs.sort_unstable();
         inputs
+    }
+
+    pub(crate) fn forget_measurements(&mut self, id: ElementId) {
+        self.0.get_mut().clear_phase(id, Phase::Measure);
     }
 
     pub(crate) fn forget_widget_inputs(&mut self, id: ElementId) {

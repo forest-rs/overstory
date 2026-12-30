@@ -696,3 +696,45 @@ fn one_changed_source_among_many_dependent_widgets() {
     );
     assert_eq!(ui.frame_stats().layout_passes, 0);
 }
+
+#[test]
+fn new_measurement_retires_inputs_from_evicted_constraints() {
+    use crate::inspection::PropertyReadPhase::Measure;
+    #[derive(Debug)]
+    struct Gauge;
+    impl Widget for Gauge {
+        fn measure(
+            &self,
+            element: &Element,
+            ctx: &crate::MeasureContext<'_>,
+            _: crate::MeasureConstraints,
+        ) -> Option<Size> {
+            let width = if ctx.get_value(element, ctx.properties.is_checked) {
+                ctx.get_value(element, ctx.properties.value) * 100.
+            } else {
+                20.
+            };
+            Some(Size::new(width, 8.))
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let viewport = Size::new(200., 80.);
+    ui.set_layout(root, Layout::row(0.).logical_size(200., 80.));
+    let gauge = ui.append_widget(root, Box::new(Gauge));
+    let value = ui.properties().value;
+    let checked = ui.properties().is_checked;
+    ui.set_local(gauge, value, 0.5);
+    ui.set_local(gauge, checked, true);
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(gauge).width(), 50.);
+    assert_eq!(ui.property_readers(gauge, value), [(gauge, Measure)]);
+    ui.set_local(gauge, checked, false);
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(gauge).width(), 20.);
+    assert!(ui.property_readers(gauge, value).is_empty());
+    ui.reset_frame_stats();
+    ui.set_local(gauge, value, 0.8);
+    ui.compute_layout(viewport);
+    assert_eq!(ui.frame_stats().layout_passes, 0);
+}
