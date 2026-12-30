@@ -55,13 +55,15 @@ impl Ui {
     /// The result excludes bindings, style expressions and raw store reads.
     ///
     /// Measure inputs accumulate across cached constraints until the node
-    /// receives a fresh layout style. Other phases replace
-    /// their inputs on the next invocation. A stale source returns an empty list.
+    /// receives a fresh layout style. Arrange, realize and paint replace
+    /// their inputs on each call. A stale source returns an empty list.
     /// Use [`Self::invalidation`] after a write to check the resulting dirty work.
     /// Measure reads request layout. Arrangement and realization reads request
     /// [`crate::channels::ARRANGE_WIDGET`] and [`crate::channels::REALIZE_ELEMENTS`]
     /// respectively. [`Self::compute_layout`] dispatches these on current bounds
     /// before deciding whether to solve layout. Paint reads request repaint.
+    /// [`Self::watch_scroll_offset`] registers a child offset dependency until
+    /// replacement or removal. It requests [`crate::channels::ARRANGE`].
     ///
     /// # Example
     ///

@@ -293,7 +293,10 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     ///
     /// This is intentionally separate from layout sizing: layout still computes
     /// the normal child positions, then viewport-like controls can translate
-    /// the arranged subtree for scrolling.
+    /// the arranged subtree for scrolling. Mark [`crate::channels::ARRANGE`]
+    /// on this widget when the offset changes outside layout. If the offset
+    /// follows another viewport, register [`Ui::watch_scroll_offset`] when
+    /// attaching this widget. Unrelated branches can skip arrangement.
     fn child_layout_offset(&self, _element: &Element) -> Vec2 {
         Vec2::ZERO
     }

@@ -27,6 +27,25 @@ use super::{Ui, Widget};
 
 const LAYOUT_PASS_BUDGET: usize = 4;
 
+/// Inherited state at the entrance to an arranged subtree. The parent's
+/// scroll offset contributes to both the world origin and the local layer.
+#[derive(Clone, Copy)]
+struct ParentGeometry {
+    origin: Point,
+    child_offset: Vec2,
+    visible: bool,
+    hit_test_visible: bool,
+}
+
+impl ParentGeometry {
+    const ROOT: Self = Self {
+        origin: Point::ZERO,
+        child_offset: Vec2::ZERO,
+        visible: true,
+        hit_test_visible: true,
+    };
+}
+
 /// Cache the participants in one phase in tree order. Each phase takes its
 /// own snapshot because earlier callbacks may have changed the tree.
 #[derive(Default)]
@@ -57,9 +76,22 @@ impl LayoutHooks {
             // the actual receiver. An unchanged result is still a real hook.
             let mut keep = true;
             ui.with_widget_mut(id, |widget, ui| {
+                // A hook can change scroll normalization or a virtualizer's
+                // anchor without writing any layout properties. The solver's
+                // boxes alone cannot tell us that those children moved.
+                let offset = ui.get(id).map(|el| widget.child_layout_offset(el));
+                let scroll = ui.scrolling.geometry(id);
                 let previous = ui.layout_reader.replace(ui.widget_reads.begin(id, phase));
                 let default_for = visit(id, widget, ui);
                 ui.layout_reader = previous;
+                if let Some(element) = ui.get(id)
+                    && offset != Some(widget.child_layout_offset(element))
+                {
+                    ui.mark_channels(id, ARRANGE.into());
+                }
+                if scroll.is_some() && scroll != ui.scrolling.geometry(id) {
+                    ui.wake_readers(id, crate::inspection::WidgetInput::ScrollOffset);
+                }
                 if let Some(default_for) = default_for {
                     keep = default_for != (*widget).type_id();
                 }
@@ -365,11 +397,16 @@ impl Ui {
     pub fn compute_layout(&mut self, viewport: Size) -> LayoutOutcome {
         self.flush_bindings();
         self.sync_overlay_directions();
-        if self.last_viewport != viewport {
+        let resized = self.last_viewport != viewport;
+        if resized {
+            // Establish the root style on first layout. Later viewport
+            // constraints go straight to Taffy without dirtying every branch.
+            if self.last_viewport == Size::ZERO {
+                self.mark_channels(self.root(), LAYOUT.into());
+            }
             self.last_viewport = viewport;
-            self.mark_channels(self.root(), LAYOUT.into());
         }
-        let mut needs_layout = self.invalidation.has_invalidated(LAYOUT);
+        let mut needs_layout = resized || self.invalidation.has_invalidated(LAYOUT);
         let needs_arrange = self.invalidation.has_invalidated(ARRANGE);
         if !needs_layout {
             self.layout_stabilization_causes.clear();
@@ -381,10 +418,7 @@ impl Ui {
             }
             if !needs_layout && self.hooks_pending() {
                 let mut causes = core::mem::take(&mut self.layout_stabilization_causes);
-                self.run_arrange_widgets(&mut causes, HookScope::Readers);
-                if causes.is_empty() && !self.invalidation.has_invalidated(LAYOUT) {
-                    self.run_element_realization(&mut causes, HookScope::Readers);
-                }
+                self.run_layout_hooks(&mut causes, HookScope::Readers);
                 needs_layout = !causes.is_empty()
                     || self.invalidation.has_invalidated(LAYOUT)
                     || self.hooks_pending();
@@ -481,7 +515,7 @@ impl Ui {
                 root_taffy,
                 available,
                 |known, avail, _node_id, ctx_id, _style| {
-                    let Some(&id) = ctx_id.map(|v| &*v) else {
+                    let Some(id) = ctx_id.map(|node| node.element) else {
                         return taffy::Size::ZERO;
                     };
                     let Some(element) = elements.get(id) else {
@@ -528,12 +562,9 @@ impl Ui {
         }
         self.frame_stats.measured_widgets += measured_widgets;
 
-        self.write_arranged_bounds();
+        self.arrange_solved_bounds(root_taffy);
         let mut causes = core::mem::take(&mut self.layout_stabilization_causes);
-        self.run_arrange_widgets(&mut causes, HookScope::All);
-        if causes.is_empty() {
-            self.run_element_realization(&mut causes, HookScope::All);
-        }
+        self.run_layout_hooks(&mut causes, HookScope::All);
         for element in self.invalidation.peek_sorted(LAYOUT) {
             if !causes.iter().any(|cause| cause.element == element) {
                 causes.push(LayoutStabilizationCause {
@@ -557,6 +588,23 @@ impl Ui {
     fn hooks_pending(&self) -> bool {
         self.invalidation.has_invalidated(ARRANGE_WIDGET)
             || self.invalidation.has_invalidated(REALIZE_ELEMENTS)
+    }
+
+    fn run_layout_hooks(&mut self, causes: &mut Vec<LayoutStabilizationCause>, scope: HookScope) {
+        self.run_arrange_widgets(causes, scope);
+        if causes.is_empty()
+            && (scope == HookScope::All || !self.invalidation.has_invalidated(LAYOUT))
+        {
+            self.run_element_realization(causes, scope);
+        }
+        // Scroll normalization and virtual anchors can move children after
+        // the solve. A pending solve will pick up those offsets itself.
+        if causes.is_empty()
+            && !self.invalidation.has_invalidated(LAYOUT)
+            && self.invalidation.has_invalidated(ARRANGE)
+        {
+            self.write_arranged_bounds();
+        }
     }
 
     fn run_arrange_widgets(
@@ -602,18 +650,105 @@ impl Ui {
         self.realize_hooks = hooks;
     }
 
+    fn arrange_solved_bounds(&mut self, root_taffy: taffy::NodeId) {
+        // The solver may move unmarked siblings. Collect those changes as
+        // part of rounding instead of walking the entire UI tree a second time.
+        let root = self.root();
+        let whole_tree = self.invalidation.is_invalidated(root, ARRANGE);
+        let mut changed = smallvec::SmallVec::<[_; 4]>::new();
+        let mut root_resized = false;
+        let rounded = self.layout.round_layout(root_taffy, |id, moved| {
+            if !whole_tree {
+                if id == root && !moved {
+                    root_resized = true;
+                } else {
+                    changed.push(id);
+                }
+            }
+        });
+        self.frame_stats.layout_boxes_rounded += rounded;
+        if changed.len() > rounded / 2 {
+            // When most boxes changed, a single traversal is cheaper than
+            // queuing each box and checking its ancestors for overlap.
+            self.invalidation.mark(root, ARRANGE);
+        } else {
+            if root_resized {
+                // Only the root size changed. A moving root (e.g. fixed-width
+                // RTL) goes through the ordinary recursive path instead.
+                self.write_bounds(root, ParentGeometry::ROOT);
+            }
+            for id in changed {
+                self.invalidation.mark(id, ARRANGE);
+            }
+        }
+        self.write_arranged_bounds();
+    }
+
     fn write_arranged_bounds(&mut self) {
-        // The tree supplies the order. Snapshot membership before writing
-        // bounds so new marks remain pending for the next pass.
+        // Snapshot before writing so any new marks remain pending.
         self.invalidation
             .drain_into(ARRANGE, &mut self.arrange_batch);
-        if self.arrange_batch.is_empty() {
+        if self.arrange_batch.contains(self.root()) {
+            self.write_bounds_recursive(self.root(), ParentGeometry::ROOT);
             return;
         }
-        // A dirty branch needs all derived state, even if layout gives it
-        // the same rectangle (visibility, picking, scrolling, motion). Still
-        // inspect every sibling: flex and grid can move unmarked nodes.
-        self.write_bounds_recursive(self.root(), Point::ZERO, Vec2::ZERO, true, true, false);
+        // Disjoint branches can run independently. Within each branch the
+        // tree still supplies the order, including for overlapping requests.
+        let requests: smallvec::SmallVec<[_; 4]> = self.arrange_batch.iter().collect();
+        for id in requests {
+            if let Some(parent) = self.parent_geometry(id) {
+                self.write_bounds_recursive(id, parent);
+            }
+        }
+    }
+
+    fn parent_geometry(&self, id: ElementId) -> Option<ParentGeometry> {
+        let Some(parent) = self.get(id)?.parent() else {
+            return Some(ParentGeometry::ROOT);
+        };
+        let mut inherited = ParentGeometry::ROOT;
+        let mut ancestor = Some(parent);
+        while let Some(current) = ancestor {
+            // The topmost marked ancestor already covers this entire branch.
+            if self.arrange_batch.contains(current) {
+                return None;
+            }
+            let element = self.get(current)?;
+            ancestor = element.parent();
+            if current != parent {
+                inherited.visible &= self.visibility(current) == Some(Visibility::Visible);
+                inherited.hit_test_visible &= element
+                    .widget()
+                    .is_none_or(|w| w.is_hit_test_subtree_visible(element));
+            }
+        }
+        // Anchored overlays can have a different origin from their Taffy box.
+        // The unchanged parent's retained target includes anchor placement
+        // and all ancestor scroll offsets, without presentation animation.
+        let origin = self
+            .get(parent)?
+            .property_store()
+            .get_local_at_source(self.properties.bounds, LocalValueSource::Local)?
+            .origin();
+        Some(self.child_geometry(parent, origin, inherited))
+    }
+
+    fn child_geometry(
+        &self,
+        id: ElementId,
+        origin: Point,
+        parent: ParentGeometry,
+    ) -> ParentGeometry {
+        let element = self.get(id).expect("live layout parent");
+        let widget = element.widget();
+        let child_offset = widget.map_or(Vec2::ZERO, |w| w.child_layout_offset(element));
+        ParentGeometry {
+            origin: origin + child_offset,
+            child_offset,
+            visible: parent.visible && self.visibility(id) == Some(Visibility::Visible),
+            hit_test_visible: parent.hit_test_visible
+                && widget.is_none_or(|w| w.is_hit_test_subtree_visible(element)),
+        }
     }
 
     pub(in crate::ui) fn arrange_overlay_at(&mut self, id: ElementId, origin: Point) {
@@ -640,35 +775,31 @@ impl Ui {
         });
         self.write_bounds_recursive(
             id,
-            Point::new(translation.x, translation.y),
-            translation,
-            parent_visible,
-            parent_hit_test_visible,
-            true,
+            ParentGeometry {
+                origin: Point::new(translation.x, translation.y),
+                child_offset: translation,
+                visible: parent_visible,
+                hit_test_visible: parent_hit_test_visible,
+            },
         );
     }
 
-    fn write_bounds_recursive(
-        &mut self,
-        id: ElementId,
-        parent_origin: Point,
-        parent_child_offset: Vec2,
-        parent_visible: bool,
-        parent_hit_test_visible: bool,
-        force_subtree: bool,
-    ) {
-        let Some(taffy_node) = self.layout.node_for(id) else {
+    fn write_bounds_recursive(&mut self, id: ElementId, parent: ParentGeometry) {
+        let Some(children) = self.write_bounds(id, parent) else {
             return;
         };
-        let Some(layout) = self.layout.layout(taffy_node) else {
-            return;
-        };
-        let local_offset = parent_child_offset
-            + Vec2::new(f64::from(layout.location.x), f64::from(layout.location.y));
-        let origin = Point::new(
-            parent_origin.x + f64::from(layout.location.x),
-            parent_origin.y + f64::from(layout.location.y),
-        );
+        // Hooks that can edit the child list run in a separate pass.
+        let count = self.get(id).map_or(0, |el| el.children().len());
+        for index in 0..count {
+            let child = self.get(id).expect("live layout parent").children()[index];
+            self.write_bounds_recursive(child, children);
+        }
+    }
+
+    fn write_bounds(&mut self, id: ElementId, parent: ParentGeometry) -> Option<ParentGeometry> {
+        let layout = self.layout.layout(self.layout.node_for(id)?)?;
+        let location = Vec2::new(f64::from(layout.location.x), f64::from(layout.location.y));
+        let origin = parent.origin + location;
         let rect = Rect::new(
             origin.x,
             origin.y,
@@ -683,27 +814,31 @@ impl Ui {
                 .property_store()
                 .get_local_at_source(bounds_prop, LocalValueSource::Local)
         }) != Some(&rect);
-        let force_subtree = force_subtree || bounds_changed || self.arrange_batch.contains(id);
-        if !force_subtree
-            && self
-                .get(id)
-                .is_some_and(|element| element.children().is_empty())
-        {
-            return;
-        }
         if bounds_changed {
             self.set_local(id, bounds_prop, rect);
             self.frame_stats.bounds_written += 1;
         }
-        let visible = parent_visible && self.visibility(id) == Some(Visibility::Visible);
-        let child_offset = self
-            .get(id)
-            .and_then(|element| {
-                element
-                    .widget()
-                    .map(|widget| widget.child_layout_offset(element))
-            })
-            .unwrap_or(Vec2::ZERO);
+        let children = self.child_geometry(id, origin, parent);
+        self.refresh_arranged_geometry(
+            id,
+            rect,
+            parent.child_offset + location,
+            children.visible,
+            parent.hit_test_visible,
+        );
+
+        Some(children)
+    }
+
+    fn refresh_arranged_geometry(
+        &mut self,
+        id: ElementId,
+        rect: Rect,
+        local_offset: Vec2,
+        visible: bool,
+        parent_hit_test_visible: bool,
+    ) {
+        self.frame_stats.geometry_refreshes += 1;
         let clips_subtree = self
             .get(id)
             .and_then(|element| element.widget().map(|widget| widget.clips_subtree(element)))
@@ -732,15 +867,6 @@ impl Ui {
             );
             self.geometry.set_flags(primary, flags);
         }
-        let subtree_hit_test_visible = parent_hit_test_visible
-            && self
-                .get(id)
-                .and_then(|element| {
-                    element
-                        .widget()
-                        .map(|widget| widget.is_hit_test_subtree_visible(element))
-                })
-                .unwrap_or(true);
         let local_clip = clips_subtree.then(|| {
             RoundedRect::from_rect(
                 Rect::from_origin_size((0.0, 0.0), Size::new(rect.width(), rect.height())),
@@ -762,26 +888,6 @@ impl Ui {
         let opacity = self.presented_layer_opacity(id);
         self.composition.set_opacity(id, opacity);
         self.composition.set_hidden(id, !visible);
-
-        // Arrangement writes geometry only. Widget hooks that can edit
-        // the child list run in a separate pass.
-        let child_origin = origin + child_offset;
-        let count = self.get(id).map_or(0, |el| el.children().len());
-        for index in 0..count {
-            let child = self
-                .elements
-                .get(id)
-                .expect("live layout parent")
-                .children()[index];
-            self.write_bounds_recursive(
-                child,
-                child_origin,
-                child_offset,
-                visible,
-                subtree_hit_test_visible,
-                force_subtree,
-            );
-        }
     }
 
     fn presented_composition_offset(&self, id: ElementId, local_offset: Vec2) -> Vec2 {

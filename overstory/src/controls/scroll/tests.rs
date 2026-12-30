@@ -499,11 +499,28 @@ fn scroll_bar_thumb_tracks_target_scroll_state() {
 
     ui.compute_layout(Size::new(180.0, 80.0));
     let before = ui.effective_bounds(thumb);
+    use crate::inspection::{WidgetInput::ScrollOffset, WidgetPhase::ChildOffset};
+    assert_eq!(ui.input_readers(scroll, ScrollOffset), [(bar, ChildOffset)]);
+    ui.reset_frame_stats();
     assert!(set_scroll_view_offset_y(&mut ui, scroll, 24.0));
     ui.compute_layout(Size::new(180.0, 80.0));
     let after = ui.effective_bounds(thumb);
 
     assert!(after.y0 > before.y0);
+    assert_eq!(ui.frame_stats().layout_passes, 0);
+    // The viewport, four children, bar and thumb. No root visit.
+    assert_eq!(ui.frame_stats().geometry_refreshes, 7);
+    assert!(!set_scroll_view_offset_y(&mut ui, scroll, 24.0));
+    assert!(!ui.invalidation().has_invalidated(ARRANGE));
+    // The same offset represents less progress after the content grows.
+    append_scroll_test_child(&mut ui, scroll);
+    ui.compute_layout(Size::new(180., 80.));
+    let grown = ui.effective_bounds(thumb);
+    assert!(grown.y0 > before.y0 && grown.y0 < after.y0);
+    assert!(!ui.invalidation().has_invalidated(ARRANGE));
+    ui.remove(bar);
+    assert!(ui.input_readers(scroll, ScrollOffset).is_empty());
+    assert!(!ui.watch_scroll_offset(bar, scroll));
 }
 
 #[test]

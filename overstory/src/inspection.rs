@@ -30,6 +30,7 @@ use crate::timeline_runtime::{AnimationId, AnimationTimelineId};
 ///
 /// Use [`crate::Ui::input_readers`] to inspect consumers and
 /// [`crate::Ui::widget_inputs`] to inspect the reverse direction.
+/// Include [`Self::ScrollOffset`] when matching inputs from a scrollbar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WidgetInput {
     /// A resolved property, including world-space bounds. Look up the
@@ -39,6 +40,8 @@ pub enum WidgetInput {
     Children,
     /// The identity of the direct parent.
     Parent,
+    /// A registered viewport’s scroll offset or scroll range.
+    ScrollOffset,
 }
 
 impl<T> From<understory_property::Property<T>> for WidgetInput {
@@ -48,7 +51,8 @@ impl<T> From<understory_property::Property<T>> for WidgetInput {
 }
 
 /// Widget hook that consumed an input. See
-/// [`Ui::input_readers`](crate::Ui::input_readers).
+/// [`Ui::input_readers`](crate::Ui::input_readers). Include
+/// [`Self::ChildOffset`] when matching phases from a scrollbar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WidgetPhase {
     /// Intrinsic sizing, including cached measurements at other constraints.
@@ -59,6 +63,8 @@ pub enum WidgetPhase {
     Realize,
     /// Recording a retained scene.
     Paint,
+    /// Positioning children of an element that shares a scroll offset.
+    ChildOffset,
 }
 
 /// A tracked read that requested work during a live inspection interval.

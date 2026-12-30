@@ -405,6 +405,12 @@ impl ScrollRuntime {
         self.targets.get(target).cloned()
     }
 
+    // Scrollbar position depends on the current offset and its range.
+    pub(crate) fn geometry(&self, id: ElementId) -> Option<(Vec2, Vec2)> {
+        let state = &self.targets.get(id)?.state;
+        Some((state.offset(), state.max_offset()))
+    }
+
     pub(crate) fn remove_target(&mut self, target: ElementId) {
         self.targets.remove(target);
     }

@@ -112,6 +112,7 @@ impl AppendSpec for ScrollBar {
             drag: ScrollBarDragState::default(),
         };
         let id = ui.append_widget_deferred_template(parent, Box::new(widget));
+        ui.watch_scroll_offset(id, self.viewport);
         ui.set_layout(
             id,
             scroll_bar_layout(self.axis, self.length, self.thickness),
