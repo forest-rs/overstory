@@ -9,16 +9,18 @@ description = "Application runner facade for Overstory native hosts."
 publish = false
 
 [features]
-classic-vello = ["overstory_host_winit?/classic-vello", "overstory_host_appkit?/classic-vello", "overstory_host_wayland?/classic-vello"]
-footfall = ["overstory_host_winit?/footfall", "overstory_host_appkit?/footfall", "overstory_host_wayland?/footfall"]
+classic-vello = ["overstory_host_winit?/classic-vello", "overstory_host_appkit?/classic-vello", "overstory_host_wayland?/classic-vello", "overstory_host_windows?/classic-vello"]
+footfall = ["overstory_host_winit?/footfall", "overstory_host_appkit?/footfall", "overstory_host_wayland?/footfall", "overstory_host_windows?/footfall"]
 default = ["winit-host"]
 appkit-host = ["dep:overstory_host_appkit"]
 wayland-host = ["dep:overstory_host_wayland"]
+windows-host = ["dep:overstory_host_windows"]
 winit-host = ["dep:overstory_host_winit"]
 
 [dependencies]
 overstory_host_appkit = { optional = true, workspace = true }
 overstory_host_wayland = { optional = true, workspace = true }
+overstory_host_windows = { optional = true, workspace = true }
 overstory_host_winit = { optional = true, workspace = true }
 
 [lints]

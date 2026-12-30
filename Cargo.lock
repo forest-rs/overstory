@@ -1281,6 +1281,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "frameclock_windows"
+version = "0.0.1"
+source = "git+https://github.com/forest-rs/frameclock.git?rev=be0ae22a8ef0d13f152664ac10fb691e3122c32d#be0ae22a8ef0d13f152664ac10fb691e3122c32d"
+dependencies = [
+ "frameclock",
+ "windows",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2659,6 +2668,7 @@ version = "0.0.1"
 dependencies = [
  "overstory_host_appkit",
  "overstory_host_wayland",
+ "overstory_host_windows",
  "overstory_host_winit",
 ]
 
@@ -2789,6 +2799,23 @@ dependencies = [
  "wayland-protocols",
  "web-time",
  "wgpu",
+]
+
+[[package]]
+name = "overstory_host_windows"
+version = "0.0.1"
+dependencies = [
+ "accesskit",
+ "accesskit_windows",
+ "frameclock",
+ "frameclock_windows",
+ "overstory",
+ "overstory_host",
+ "overstory_presenter_wgpu",
+ "ui-events",
+ "ui-events-windows",
+ "wgpu",
+ "windows",
 ]
 
 [[package]]
@@ -4146,6 +4173,17 @@ dependencies = [
  "ui-text-input",
  "wayland-client",
  "wayland-protocols",
+]
+
+[[package]]
+name = "ui-events-windows"
+version = "0.3.0"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+dependencies = [
+ "dpi",
+ "ui-events",
+ "ui-text-input",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

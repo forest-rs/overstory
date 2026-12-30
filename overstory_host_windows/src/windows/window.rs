@@ -1,0 +1,409 @@
+// Copyright 2026 the Overstory Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! Win32 window class registration, `WNDPROC`, and message loop.
+//!
+//! Per-window state is a [`WindowState`], stored in a `Box`.
+//! Since a `WNDPROC` is a plain `extern "system" fn`, that `Box`'s raw pointer is stashed
+//! in the window's `GWLP_USERDATA` slot (via [`SetWindowLongPtrW`]) right after creation.
+//!
+//! Access temporarily removes the pointer from `GWLP_USERDATA`; the
+//! [`WindowStateMut`] guard restores it on drop. Nested message dispatch
+//! therefore cannot create an aliasing mutable reference.
+
+#![expect(unsafe_code, reason = "Win32 FFI")]
+
+use core::ptr;
+
+use windows::Win32::Foundation::{
+    E_INVALIDARG, ERROR_CLASS_ALREADY_EXISTS, GetLastError, HINSTANCE, HWND, LPARAM, LRESULT, RECT,
+    WPARAM,
+};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi;
+use windows::Win32::UI::Input::Touch::{REGISTER_TOUCH_WINDOW_FLAGS, RegisterTouchWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
+    DispatchMessageW, GetClientRect, GetMessageW, KillTimer, MSG, PostQuitMessage,
+    RegisterClassExW, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetTimer, SetWindowPos, ShowWindow,
+    TranslateMessage, WINDOW_EX_STYLE, WM_DESTROY, WM_GETOBJECT, WM_PAINT, WNDCLASSEXW,
+    WS_EX_OVERLAPPEDWINDOW, WS_OVERLAPPEDWINDOW,
+};
+
+const WINDOW_CLASS_NAME: windows::core::PCWSTR = windows::core::w!("OverstoryWin32Window");
+pub(crate) const WAKEUP_TIMER_ID: usize = 1;
+
+/// Enables per-monitor-v2 DPI awareness for this process.
+///
+/// Must run before any window is created.
+pub(crate) fn enable_per_monitor_dpi_awareness() {
+    // SAFETY: `SetProcessDpiAwarenessContext` has no preconditions beyond being called early
+    //          in process startup, before any window is created.
+    let _ = unsafe {
+        HiDpi::SetProcessDpiAwarenessContext(HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+    };
+}
+
+/// Registers this crate's window class, idempotently.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "`WNDCLASSEXW` size fits its u32 size field"
+)]
+fn register_window_class() -> windows::core::Result<HINSTANCE> {
+    // SAFETY: `None` requests the module containing the running process.
+    let instance: HINSTANCE = unsafe { GetModuleHandleW(None) }?.into();
+    let class = WNDCLASSEXW {
+        cbSize: size_of::<WNDCLASSEXW>() as _,
+        style: CS_HREDRAW | CS_VREDRAW,
+        lpfnWndProc: Some(wndproc),
+        hInstance: instance,
+        lpszClassName: WINDOW_CLASS_NAME,
+        ..Default::default()
+    };
+
+    // SAFETY: `class` remains valid for the duration of the call.
+    if unsafe { RegisterClassExW(&class) } == 0 {
+        // SAFETY: read immediately after the failed Win32 call above.
+        let error = unsafe { GetLastError() };
+        if error != ERROR_CLASS_ALREADY_EXISTS {
+            return Err(windows::core::Error::from_hresult(
+                windows::core::HRESULT::from_win32(error.0),
+            ));
+        }
+    }
+
+    Ok(instance)
+}
+
+/// Creates this crate's top-level window.
+///
+/// # Safety
+///
+/// The calling thread must be the thread that will run the message loop ([`run_message_loop`]).
+pub(crate) unsafe fn create_window(options: super::WindowOptions) -> windows::core::Result<HWND> {
+    let instance = register_window_class()?;
+
+    let (width, height) = options.size();
+    let title = windows::core::HSTRING::from(options.title());
+
+    // The requested size is a logical client-area size. Scale it for the
+    // process's initial monitor before adding the non-client frame.
+    // SAFETY: DPI awareness was established before this function was called.
+    let dpi = match unsafe { HiDpi::GetDpiForSystem() } {
+        0 => 96,
+        dpi => dpi,
+    };
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: logical_to_physical(width, dpi)?,
+        bottom: logical_to_physical(height, dpi)?,
+    };
+    // SAFETY: `rect` is a valid, fully initialized `RECT`.
+    unsafe {
+        HiDpi::AdjustWindowRectExForDpi(
+            &mut rect,
+            WS_OVERLAPPEDWINDOW,
+            false,
+            WINDOW_EX_STYLE::default(),
+            dpi,
+        )
+    }?;
+    let adjusted_width = rect.right - rect.left;
+    let adjusted_height = rect.bottom - rect.top;
+
+    // SAFETY: `title` is valid null-terminated wide strings for the duration of this call.
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WS_EX_OVERLAPPEDWINDOW,
+            WINDOW_CLASS_NAME,
+            &title,
+            WS_OVERLAPPEDWINDOW,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            adjusted_width,
+            adjusted_height,
+            None,
+            None,
+            Some(instance),
+            None,
+        )
+    }?;
+
+    // SAFETY: `hwnd` was created above and remains on this thread.
+    if let Err(error) = unsafe { RegisterTouchWindow(hwnd, REGISTER_TOUCH_WINDOW_FLAGS::default()) }
+    {
+        // SAFETY: creation succeeded, but the window has not escaped this function.
+        let _ = unsafe { DestroyWindow(hwnd) };
+        return Err(error);
+    }
+
+    Ok(hwnd)
+}
+
+fn logical_to_physical(value: u32, dpi: u32) -> windows::core::Result<i32> {
+    const BASE_DPI: u64 = 96;
+    let scaled = (u64::from(value) * u64::from(dpi) + BASE_DPI / 2) / BASE_DPI;
+    i32::try_from(scaled).map_err(|_| {
+        windows::core::Error::new(
+            E_INVALIDARG,
+            "initial logical window size exceeds Win32 limits",
+        )
+    })
+}
+
+/// Shows a created window.
+///
+/// # Safety
+///
+/// `hwnd` must be a valid window handle.
+pub(crate) unsafe fn show_window(hwnd: HWND) {
+    // SAFETY: `hwnd` is valid.
+    let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
+}
+
+/// Returns the client-area size of `hwnd` in physical pixels.
+///
+/// # Safety
+///
+/// `hwnd` must be a valid window handle.
+pub(crate) unsafe fn client_size(hwnd: HWND) -> windows::core::Result<(u32, u32)> {
+    let mut rect = RECT::default();
+    // SAFETY: `hwnd` is valid, `rect` is zero initialized.
+    unsafe { GetClientRect(hwnd, &mut rect) }?;
+    Ok((
+        (rect.right - rect.left).cast_unsigned(),
+        (rect.bottom - rect.top).cast_unsigned(),
+    ))
+}
+
+/// Applies the bounds Windows recommends after a per-monitor DPI change.
+///
+/// # Safety
+///
+/// `hwnd` must be valid and `lparam` must be the value from the current
+/// `WM_DPICHANGED` message.
+pub(crate) unsafe fn apply_dpi_change(hwnd: HWND, lparam: LPARAM) -> windows::core::Result<()> {
+    let rect = ptr::with_exposed_provenance::<RECT>(lparam.0.cast_unsigned());
+    // SAFETY: Win32 guarantees that `lparam` points to a `RECT` for the
+    // duration of `WM_DPICHANGED`.
+    let rect = unsafe { &*rect };
+    // SAFETY: `hwnd` is valid and the suggested rectangle came from Win32.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+    }
+}
+
+/// Invalidates the window so the message loop receives `WM_PAINT`.
+///
+/// # Safety
+///
+/// `hwnd` must be a valid window handle.
+pub(crate) unsafe fn request_paint(hwnd: HWND) -> windows::core::Result<()> {
+    // SAFETY: `hwnd` is valid; `None` invalidates the whole client area.
+    if unsafe { InvalidateRect(Some(hwnd), None, false) }.as_bool() {
+        Ok(())
+    } else {
+        Err(windows::core::Error::from_thread())
+    }
+}
+
+/// Validates the update region associated with `WM_PAINT`.
+///
+/// # Safety
+///
+/// `hwnd` must be valid and this must run while handling `WM_PAINT`.
+unsafe fn validate_paint(hwnd: HWND) {
+    let mut paint = PAINTSTRUCT::default();
+    // SAFETY: `paint` is valid for both calls and this is the `WM_PAINT`
+    // handler for `hwnd`.
+    unsafe {
+        BeginPaint(hwnd, &mut paint);
+        let _ = EndPaint(hwnd, &paint);
+    }
+}
+
+/// Runs the Win32 message loop until `WM_QUIT`.
+///
+/// # Safety
+///
+/// Must be called on the thread that created the window this loop is pumping messages for.
+pub(crate) unsafe fn run_message_loop() -> windows::core::Result<()> {
+    let mut msg = MSG::default();
+
+    loop {
+        // SAFETY: `msg` is initialized and this is the window's owning thread.
+        let status = unsafe { GetMessageW(&mut msg, None, 0, 0) }.0;
+        match status {
+            -1 => return Err(windows::core::Error::from_thread()),
+            0 => return Ok(()),
+            _ => unsafe {
+                // SAFETY: `msg` was populated by `GetMessageW`.
+                _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            },
+        };
+    }
+}
+
+/// Returns the DPI scale factor for `hwnd` (1.0 at 96 DPI).
+///
+/// # Safety
+///
+/// `hwnd` must be a valid window handle.
+pub(crate) unsafe fn dpi_scale_factor(hwnd: HWND) -> f64 {
+    const BASE_DPI: f64 = 96.;
+    // SAFETY: `hwnd` is valid.
+    let dpi = unsafe { HiDpi::GetDpiForWindow(hwnd) };
+    if dpi == 0 { 1. } else { dpi as f64 / BASE_DPI }
+}
+
+/// Arms (or re-arms) the Win32 timer used to wake the message loop
+/// for the next `frameclock`-scheduled frame, or clears it if nothing is pending.
+///
+/// Called by the window procedure after every message owned by this host.
+pub(crate) fn arm_next_wakeup(
+    hwnd: HWND,
+    duration: Option<std::time::Duration>,
+) -> windows::core::Result<()> {
+    match duration {
+        Some(duration) => {
+            let millis = u32::try_from(duration.as_millis())
+                .unwrap_or(u32::MAX)
+                .max(1);
+            // SAFETY: `hwnd` is a window owned by this crate, on this thread.
+            if unsafe { SetTimer(Some(hwnd), WAKEUP_TIMER_ID, millis, None) } == 0 {
+                return Err(windows::core::Error::from_thread());
+            }
+        }
+        None => {
+            // SAFETY: `hwnd` is a window owned by this crate, on this thread.
+            //          Killing a timer that isn't currently set is a no-op.
+            let _ = unsafe { KillTimer(Some(hwnd), WAKEUP_TIMER_ID) };
+        }
+    }
+    Ok(())
+}
+
+/// The `WNDPROC` for this crate's window class.
+///
+/// # Safety
+///
+/// This function is only ever called by the Win32 message dispatcher via the function pointer
+/// installed in [`register_window_class`], which guarantees the standard `WNDPROC` contract
+/// (valid `hwnd`, message dispatched on the window's owning thread).
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if msg == WM_GETOBJECT {
+        // SAFETY: `hwnd` is valid, and any retained pointer was installed by
+        // `WindowState::attach`.
+        if let Some(state) = unsafe { super::WindowState::fetch(hwnd) }
+            && let Some(result) = state.handle_wm_getobject(wparam, lparam)
+        {
+            return result;
+        }
+        // SAFETY: always valid to call from a window procedure.
+        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+    }
+
+    if msg == WM_PAINT {
+        // SAFETY: this is `hwnd`'s `WM_PAINT` handler.
+        unsafe { validate_paint(hwnd) };
+    }
+
+    let mut accesskit_events = Vec::new();
+    let outcome = if super::state::would_handle_message(msg, wparam)
+        // SAFETY: `hwnd` is valid.
+        && let Some(mut state) = unsafe { super::WindowState::fetch(hwnd) }
+    {
+        let outcome = state.handle_message(msg, wparam, lparam);
+        accesskit_events = state.take_accesskit_events();
+        outcome
+    } else if msg == WM_DESTROY {
+        // SAFETY: `hwnd` is valid.
+        if let Some(state) = unsafe { super::WindowState::fetch(hwnd) } {
+            state.destroy();
+            // This host has one top-level window, so destroying its attached
+            // state ends the active message loop.
+            // SAFETY: always valid to call from a window procedure.
+            unsafe { PostQuitMessage(0) };
+            super::state::MessageOutcome::Handled(0)
+        } else {
+            // Initialization and error cleanup can destroy a window before
+            // state is attached; no message loop belongs to that window yet.
+            super::state::MessageOutcome::Forward
+        }
+    } else {
+        super::state::MessageOutcome::Forward
+    };
+
+    // Raising UIA events can synchronously dispatch `WM_GETOBJECT`, so the
+    // state guard must be gone before this point.
+    for events in accesskit_events {
+        events.raise();
+    }
+
+    match outcome {
+        super::state::MessageOutcome::Forward => {
+            // SAFETY: always valid to call from a window procedure.
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+        super::state::MessageOutcome::ForwardWithParameters(wparam, lparam) => {
+            // SAFETY: the reducer supplied replacement parameters for this message.
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+        super::state::MessageOutcome::Handled(result) => LRESULT(result),
+        super::state::MessageOutcome::Close => {
+            // The state guard has been dropped and restored before this call.
+            // That lets the nested `WM_DESTROY` retrieve and drop it exactly once.
+            // SAFETY: `hwnd` is this live window.
+            if let Err(error) = unsafe { DestroyWindow(hwnd) } {
+                eprintln!("overstory_host_windows: failed to destroy window: {error}");
+            }
+            LRESULT(0)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{PM_REMOVE, PeekMessageW, WM_QUIT};
+
+    use super::*;
+
+    #[test]
+    fn logical_client_size_scales_for_the_initial_dpi() {
+        assert_eq!(logical_to_physical(800, 96).unwrap(), 800);
+        assert_eq!(logical_to_physical(800, 144).unwrap(), 1_200);
+        assert_eq!(logical_to_physical(1, 120).unwrap(), 1);
+    }
+
+    #[test]
+    fn oversized_client_dimensions_are_rejected() {
+        assert!(logical_to_physical(u32::MAX, u32::MAX).is_err());
+    }
+
+    #[test]
+    fn destroying_an_unattached_window_does_not_end_a_future_message_loop() {
+        // SAFETY: this test creates and destroys the window on one thread.
+        let hwnd = unsafe { create_window(super::super::WindowOptions::default()) }
+            .expect("window should be created");
+        // SAFETY: `hwnd` was just created on this thread.
+        unsafe { DestroyWindow(hwnd) }.expect("window should be destroyed");
+
+        let mut message = MSG::default();
+        // SAFETY: `message` is initialized and this inspects the current
+        // thread's queue.
+        let found_quit =
+            unsafe { PeekMessageW(&mut message, None, WM_QUIT, WM_QUIT, PM_REMOVE) }.as_bool();
+        assert!(!found_quit, "cleanup must not post `WM_QUIT`");
+    }
+}
