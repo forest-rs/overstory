@@ -97,10 +97,13 @@ impl WidgetReads {
         self.0.get_mut().clear_reader(id);
     }
 
-    pub(crate) fn remove(&mut self, id: ElementId) -> impl Iterator<Item = Reader> + use<> {
+    pub(crate) fn remove(
+        &mut self,
+        id: ElementId,
+    ) -> impl Iterator<Item = (WidgetInput, Reader)> + use<> {
         self.0
             .get_mut()
             .remove(id)
-            .map(|(_, element, phase)| Reader { element, phase })
+            .map(|(input, element, phase)| (input, Reader { element, phase }))
     }
 }

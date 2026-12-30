@@ -32,7 +32,8 @@ use crate::timeline_runtime::{AnimationId, AnimationTimelineId};
 /// [`crate::Ui::widget_inputs`] to inspect the reverse direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WidgetInput {
-    /// A resolved property, including world-space bounds.
+    /// A resolved property, including world-space bounds. Look up the
+    /// registered name with `ui.registry().name(id)`.
     Property(understory_property::PropertyId),
     /// Direct child identities in document order.
     Children,
@@ -58,6 +59,23 @@ pub enum WidgetPhase {
     Realize,
     /// Recording a retained scene.
     Paint,
+}
+
+/// A tracked read that requested work during a live inspection interval.
+///
+/// A request may coalesce with another invalidation or be superseded by
+/// removal. Use the frame counters to see which work actually ran. Ordinary
+/// property metadata, untracked reads and explicit marks are not included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WidgetInvalidation {
+    /// Element whose input changed or disappeared.
+    pub source: ElementId,
+    /// The observed input on that source.
+    pub input: WidgetInput,
+    /// Element that consumed the input.
+    pub reader: ElementId,
+    /// Phase that must refresh its result.
+    pub phase: WidgetPhase,
 }
 
 /// Monotonic version of one UI's live inspection state.
@@ -235,6 +253,10 @@ pub struct OverlayGraceInspectionRow {
 /// batch carries a keyed element-tree patch plus revision-consistent snapshots
 /// of the other inspection domains. This deliberately favors a truthful mirror
 /// over fine-grained bookkeeping while live inspection is attached.
+///
+/// See [`crate::Ui::input_readers`] for an example tracing widget work.
+/// Use `..Default::default()` to initialize the new `widget_invalidations`
+/// field when constructing a batch by hand.
 #[derive(Clone, Debug, Default)]
 pub struct UiInspectionChanges {
     /// Revision of the snapshot or batch this change builds on.
@@ -243,6 +265,9 @@ pub struct UiInspectionChanges {
     pub revision: InspectionRevision,
     /// Retained-element tree changes.
     pub tree: ElementTreeInspectionPatch,
+    /// Distinct tracked requests since the last drain, sorted by source,
+    /// input, reader and phase. Identities can refer to removed elements.
+    pub widget_invalidations: Vec<WidgetInvalidation>,
     /// Revision-consistent layout stabilization facts for a non-empty batch.
     pub layout: Option<LayoutInspectionSnapshot>,
     /// Revision-consistent overlay state for a non-empty batch.
@@ -265,6 +290,7 @@ impl UiInspectionChanges {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.tree.is_empty()
+            && self.widget_invalidations.is_empty()
             && self.layout.is_none()
             && self.overlays.is_none()
             && self.composition.is_none()

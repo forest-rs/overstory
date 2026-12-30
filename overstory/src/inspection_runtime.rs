@@ -12,7 +12,9 @@ use alloc::vec::Vec;
 use hashbrown::HashSet;
 
 use crate::element::ElementId;
-use crate::inspection::{ElementInspectionRemoval, InspectionRevision, LiveInspectionRecording};
+use crate::inspection::{
+    ElementInspectionRemoval, InspectionRevision, LiveInspectionRecording, WidgetInvalidation,
+};
 
 #[derive(Debug, Default)]
 pub(crate) struct InspectionChangeRuntime {
@@ -93,6 +95,13 @@ impl InspectionChangeRuntime {
         }
     }
 
+    // The associated channel mark already advances the tree revision.
+    pub(crate) fn record_widget_invalidation(&mut self, cause: WidgetInvalidation) {
+        for recording in &mut self.recordings {
+            recording.changes.widget_invalidations.insert(cause);
+        }
+    }
+
     pub(crate) fn record_change(&mut self) {
         if !self.advance_revision() {
             return;
@@ -110,7 +119,10 @@ impl InspectionChangeRuntime {
         let index = self.recording_index(recording)?;
         let recording = &mut self.recordings[index];
         let changes = core::mem::take(&mut recording.changes);
+        let mut widget_invalidations: Vec<_> = changes.widget_invalidations.into_iter().collect();
+        widget_invalidations.sort_unstable();
         let pending = PendingInspectionChanges {
+            widget_invalidations,
             baseline_revision: recording.baseline_revision,
             revision,
             removed: changes.tree.removed,
@@ -158,12 +170,14 @@ struct InspectionRecordingRuntime {
 #[derive(Debug, Default)]
 struct PendingInspectionState {
     tree: ElementTreeChangeRuntime,
+    widget_invalidations: HashSet<WidgetInvalidation>,
     dirty: bool,
 }
 
 impl PendingInspectionState {
     fn clear(&mut self) {
         self.tree.clear();
+        self.widget_invalidations.clear();
         self.dirty = false;
     }
 }
@@ -175,6 +189,7 @@ pub(crate) struct PendingInspectionChanges {
     pub(crate) removed: Vec<ElementInspectionRemoval>,
     pub(crate) upserted: Vec<ElementId>,
     pub(crate) updated: Vec<ElementId>,
+    pub(crate) widget_invalidations: Vec<WidgetInvalidation>,
     pub(crate) dirty: bool,
 }
 
@@ -183,6 +198,7 @@ impl PendingInspectionChanges {
         self.removed.is_empty()
             && self.upserted.is_empty()
             && self.updated.is_empty()
+            && self.widget_invalidations.is_empty()
             && !self.dirty
     }
 }
