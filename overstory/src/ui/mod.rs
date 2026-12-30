@@ -183,6 +183,8 @@ pub struct Ui {
     semantic_callbacks: SemanticCallbackRuntime,
     /// Cheap counters for the current or most recently prepared frame.
     frame_stats: UiFrameStats,
+    arrange_hooks: layout::LayoutHooks,
+    realize_hooks: layout::LayoutHooks,
     /// Widgets that requested the final additional layout pass.
     layout_stabilization_causes: Vec<LayoutStabilizationCause>,
     /// Live inspection change accumulator drained by devtools/hosts.
@@ -388,6 +390,8 @@ impl Ui {
             scrolling: ScrollRuntime::new(),
             semantic_callbacks: SemanticCallbackRuntime::default(),
             frame_stats: UiFrameStats::default(),
+            arrange_hooks: layout::LayoutHooks::default(),
+            realize_hooks: layout::LayoutHooks::default(),
             layout_stabilization_causes: Vec::new(),
             inspection_changes: InspectionChangeRuntime::default(),
             style_vocabulary: StyleVocabulary::new(),
@@ -674,8 +678,7 @@ fn collect_preorder(ui: &Ui, start: ElementId) -> Vec<ElementId> {
 fn walk_preorder(ui: &Ui, id: ElementId, out: &mut Vec<ElementId>) {
     let Some(element) = ui.get(id) else { return };
     out.push(id);
-    let children: Vec<ElementId> = element.children().to_vec();
-    for child in children {
+    for &child in element.children() {
         walk_preorder(ui, child, out);
     }
 }

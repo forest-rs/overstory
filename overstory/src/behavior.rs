@@ -56,11 +56,16 @@ pub struct KnownDimensions {
 pub struct ArrangeContext<'a> {
     id: ElementId,
     ui: &'a mut Ui,
+    pub(crate) default_for: Option<core::any::TypeId>,
 }
 
 impl<'a> ArrangeContext<'a> {
     pub(crate) fn new(id: ElementId, ui: &'a mut Ui) -> Self {
-        Self { id, ui }
+        Self {
+            id,
+            ui,
+            default_for: None,
+        }
     }
 
     /// Returns the element whose widget is being arranged.
@@ -210,11 +215,16 @@ impl fmt::Debug for WidgetEventContext<'_> {
 pub struct ElementRealizeContext<'a> {
     id: ElementId,
     ui: &'a mut Ui,
+    pub(crate) default_for: Option<core::any::TypeId>,
 }
 
 impl<'a> ElementRealizeContext<'a> {
     pub(crate) fn new(id: ElementId, ui: &'a mut Ui) -> Self {
-        Self { id, ui }
+        Self {
+            id,
+            ui,
+            default_for: None,
+        }
     }
 
     /// Returns the element whose widget is realizing children.

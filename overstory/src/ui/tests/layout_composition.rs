@@ -140,6 +140,110 @@ fn clean_compute_layout_skips_widget_layout_work() {
 }
 
 #[test]
+fn layout_hooks_keep_delegating_widgets_in_preorder_across_passes() {
+    use alloc::rc::Rc;
+    use core::cell::RefCell;
+
+    #[derive(Debug)]
+    struct Empty;
+    impl Widget for Empty {}
+
+    #[derive(Debug, Clone)]
+    struct Wrapper(Rc<RefCell<Vec<ElementId>>>);
+    impl Widget for Wrapper {
+        fn arrange(&mut self, ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
+            self.0.borrow_mut().push(ctx.id());
+            Empty.arrange(ctx)
+        }
+
+        fn realize_elements(
+            &mut self,
+            ctx: &mut crate::ElementRealizeContext<'_>,
+        ) -> crate::ElementRealizeResult {
+            self.0.borrow_mut().push(ctx.id());
+            Empty.realize_elements(ctx)
+        }
+    }
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let probe = Wrapper(Rc::clone(&calls));
+    let parent = ui.append_widget(root, Box::new(probe.clone()));
+    let sibling = ui.append_widget(root, Box::new(probe.clone()));
+    let branch = ui.append_widget(parent, Box::new(Empty));
+    let child = ui.append_widget(branch, Box::new(probe));
+
+    for width in [120.0, 140.0] {
+        calls.borrow_mut().clear();
+        ui.reset_frame_stats();
+        ui.compute_layout(Size::new(width, 80.0));
+        assert_eq!(
+            *calls.borrow(),
+            [parent, child, sibling, parent, child, sibling]
+        );
+    }
+    assert_eq!(ui.frame_stats().element_realize_visits, 3);
+    assert_eq!(ui.frame_stats().element_realize_changes, 0);
+}
+
+#[test]
+fn realization_replaces_a_child_without_visiting_its_stale_slot() {
+    use alloc::rc::Rc;
+    use core::cell::Cell;
+
+    #[derive(Debug)]
+    struct ReplaceOnce(Rc<Cell<bool>>);
+    impl Widget for ReplaceOnce {
+        fn realize_elements(
+            &mut self,
+            ctx: &mut crate::ElementRealizeContext<'_>,
+        ) -> crate::ElementRealizeResult {
+            if !self.0.replace(false) {
+                return crate::ElementRealizeResult::UNCHANGED;
+            }
+            let parent = ctx.id();
+            let old = ctx.ui().get(parent).unwrap().children()[0];
+            ctx.ui_mut().remove(old);
+            ctx.ui_mut().append_widget(parent, Box::new(Child));
+            crate::ElementRealizeResult::CHANGED
+        }
+    }
+
+    #[derive(Debug)]
+    struct Child;
+    impl Widget for Child {
+        fn realize_elements(
+            &mut self,
+            _ctx: &mut crate::ElementRealizeContext<'_>,
+        ) -> crate::ElementRealizeResult {
+            crate::ElementRealizeResult::UNCHANGED
+        }
+    }
+
+    let mut ui = Ui::new();
+    let replace = Rc::new(Cell::new(false));
+    let parent = ui.append_widget(ui.root(), Box::new(ReplaceOnce(Rc::clone(&replace))));
+    let old = ui.append_widget(parent, Box::new(Child));
+    ui.compute_layout(Size::new(120.0, 80.0));
+
+    replace.set(true);
+    ui.reset_frame_stats();
+    ui.compute_layout(Size::new(140.0, 80.0));
+    assert!(ui.get(old).is_none());
+    assert_eq!(ui.frame_stats().layout_passes, 2);
+    assert_eq!(ui.frame_stats().element_realize_changes, 1);
+    // Only the parent runs before replacement. The second pass discovers
+    // the root default again and visits the parent and the new child.
+    assert_eq!(ui.frame_stats().element_realize_visits, 4);
+
+    ui.reset_frame_stats();
+    ui.compute_layout(Size::new(160.0, 80.0));
+    assert_eq!(ui.frame_stats().element_realize_visits, 2);
+    assert_eq!(ui.frame_stats().element_realize_changes, 0);
+}
+
+#[test]
 fn layout_stabilization_exhaustion_preserves_layout_work() {
     #[derive(Debug)]
     struct OscillatingLayout;

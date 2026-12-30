@@ -224,7 +224,9 @@ pub struct UiFrameStats {
     /// Writes to local bounds during arrangement. An element whose local
     /// rectangle is unchanged contributes zero, even when visited.
     pub bounds_written: usize,
-    /// Elements visited for element-realization hooks after arrange.
+    /// Calls to [`Widget::realize_elements`](crate::Widget::realize_elements)
+    /// after arrangement. Includes calls to discover default hooks after
+    /// tree edits. Skipped hooks and anonymous elements contribute zero.
     pub element_realize_visits: usize,
     /// Widgets whose element-realization hook reported a layout-affecting
     /// change.
