@@ -15,7 +15,8 @@ use std::sync::mpsc::{self, Receiver};
 use accesskit::{ActionRequest, TreeUpdate};
 use accesskit_windows::{Adapter, QueuedEvents};
 use frameclock::{
-    Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission, HostTime, OutputId,
+    Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission, FrameWait, HostTime,
+    OutputId,
 };
 use overstory::{CursorIcon, TimerInstant, Ui};
 use overstory_host::{FrameViewport, HostDispatchResult, UiHost};
@@ -23,9 +24,10 @@ use overstory_presenter_wgpu::{WgpuPresentResult, WgpuPresenter, WgpuPresenterDe
 use ui_events_windows::{MessageResponse, WindowMessageReducer};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWLP_USERDATA, HTCLIENT, SetWindowLongPtrW, WM_CHAR, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_KILLFOCUS, WM_PAINT,
-    WM_SETCURSOR, WM_SETFOCUS, WM_SIZE, WM_TIMER, WM_WINDOWPOSCHANGED,
+    GWLP_USERDATA, HTCLIENT, SIZE_MINIMIZED, SetWindowLongPtrW, WM_CHAR, WM_CLOSE,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP,
+    WM_EXITSIZEMOVE, WM_KILLFOCUS, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE, WM_TIMER,
+    WM_WINDOWPOSCHANGED,
 };
 
 use super::{HostResult, input, time::TimeMap, window::client_size};
@@ -58,6 +60,9 @@ pub(crate) struct WindowState {
     refresh_interval: FrameDuration,
     cursor: CursorIcon,
     time_map: TimeMap,
+    drawable: bool,
+    modal: bool,
+    retry_at: Option<HostTime>,
 }
 
 impl WindowState {
@@ -120,6 +125,9 @@ impl WindowState {
             refresh_interval,
             cursor: CursorIcon::Default,
             time_map: TimeMap::new(),
+            drawable: width != 0 && height != 0,
+            modal: false,
+            retry_at: None,
         })
     }
 
@@ -141,7 +149,20 @@ impl WindowState {
         }
 
         let result = self.handle_overstory_message(msg, wparam, lparam, now.ticks());
-        self.pump_frame(now);
+        if msg == WM_CLOSE {
+            return MessageOutcome::Close;
+        }
+        let now = self.time_map.now();
+        self.host.pump_timers(now.ticks());
+        // A live resize must present at the new size before returning to
+        // Windows. Otherwise coalesce input and draw on a paint or deadline.
+        let synchronous = matches!(msg, WM_SIZE | WM_DPICHANGED) && self.drawable;
+        if synchronous || (matches!(msg, WM_PAINT | WM_TIMER) && self.frame_due(now)) {
+            self.retry_at = None;
+            if let Err(err) = self.render(now, synchronous) {
+                eprintln!("overstory_host_windows: render error: {err}");
+            }
+        }
         // Layout, timers and accessibility actions can also move the caret.
         match self.ime.sync(self.host.ui(), &mut self.message_reducer) {
             Ok(Some(end)) => {
@@ -152,15 +173,31 @@ impl WindowState {
             Err(error) => eprintln!("overstory_host_windows: {error}"),
         }
 
-        // Re-arm this crate's `frameclock`-driven wakeup timer after every message.
-        if let Err(error) =
-            super::window::arm_next_wakeup(self.hwnd, self.duration_until_next_wakeup())
-        {
-            eprintln!("overstory_host_windows: failed to arm wakeup timer: {error}");
+        // A submitted or expired frame can leave fresh demand without
+        // any timer. InvalidateRect coalesces repeated redraw requests.
+        if self.frame_due(self.time_map.now()) {
+            // SAFETY: we own this live window on its UI thread.
+            if let Err(error) = unsafe { super::window::request_paint(self.hwnd) } {
+                eprintln!("overstory_host_windows: failed to request paint: {error}");
+            }
         }
-
+        let was_modal = self.modal;
         match msg {
-            WM_CLOSE => MessageOutcome::Close,
+            WM_ENTERSIZEMOVE | WM_ENTERMENULOOP => self.modal = true,
+            WM_EXITSIZEMOVE | WM_EXITMENULOOP => self.modal = false,
+            _ => {}
+        }
+        if self.modal || was_modal {
+            let delay = if self.modal {
+                self.duration_until_next_wakeup()
+            } else {
+                None
+            };
+            if let Err(error) = super::window::arm_modal_wakeup(self.hwnd, delay) {
+                eprintln!("overstory_host_windows: failed to arm modal timer: {error}");
+            }
+        }
+        match msg {
             WM_TIMER => MessageOutcome::Handled(0),
             super::accessibility::ACCESSKIT_ACTION_MESSAGE => MessageOutcome::Handled(0),
             _ => result,
@@ -198,6 +235,10 @@ impl WindowState {
         }
 
         let result = match msg {
+            WM_SIZE if wparam.0 == SIZE_MINIMIZED as usize => {
+                self.drawable = false;
+                Some(0)
+            }
             WM_SIZE => {
                 self.resize();
                 self.request_frame(FrameDemand::CONTINUOUS_INPUT);
@@ -233,7 +274,7 @@ impl WindowState {
                     // SAFETY: called on this window's owning thread,
                     //          in response to a message this window received.
                     unsafe { super::cursor::set_cursor(self.cursor) };
-                    Some(0)
+                    Some(1)
                 } else {
                     None
                 }
@@ -272,26 +313,27 @@ impl WindowState {
         core::mem::take(&mut self.pending_accesskit_events)
     }
 
-    /// Renders one frame if `frameclock` says a planned frame is due.
-    ///
-    /// Called after every message that might have produced frame demand.
-    pub(crate) fn pump_frame(&mut self, now: HostTime) {
-        self.host.pump_timers(now.ticks());
-        if self.host.pending_frame_demand().is_empty() && self.host.pending_frame_start().is_none()
-        {
-            return;
-        }
-        if let Err(err) = self.render(now) {
-            eprintln!("overstory_host_windows: render error: {err}");
-        }
+    fn frame_due(&self, now: HostTime) -> bool {
+        self.drawable
+            && self.retry_at.is_none_or(|at| at <= now)
+            && redraw_due(self.host.next_frame_wake(), now)
     }
 
-    /// Returns the duration until the next pending wakeup, if any.
-    ///
-    /// The caller uses this to size a `SetTimer`-driven wait.
     pub(crate) fn duration_until_next_wakeup(&self) -> Option<core::time::Duration> {
-        self.host
-            .duration_until_next_wakeup_at(self.time_map.now().ticks())
+        let now = self.time_map.now();
+        if !self.drawable {
+            let ui = self.host.ui();
+            return ui.next_wakeup_deadline().map(|deadline| {
+                core::time::Duration::from_nanos(deadline.saturating_sub(now.ticks().max(ui.now())))
+            });
+        }
+        let wait = self.host.duration_until_next_wakeup_at(now.ticks());
+        if let Some(at) = self.retry_at {
+            let delay = core::time::Duration::from_nanos(at.ticks().saturating_sub(now.ticks()));
+            Some(wait.map_or(delay, |wait| wait.min(delay)))
+        } else {
+            wait
+        }
     }
 
     fn finish_dispatch(&mut self, result: HostDispatchResult) {
@@ -340,7 +382,12 @@ impl WindowState {
     fn resize(&mut self) {
         // SAFETY: `self.hwnd` is this window's own valid handle.
         match unsafe { client_size(self.hwnd) } {
-            Ok((width, height)) => self.presenter.resize(width, height),
+            Ok((width, height)) => {
+                self.drawable = width != 0 && height != 0;
+                if self.drawable {
+                    self.presenter.resize(width, height);
+                }
+            }
             Err(error) => {
                 eprintln!("overstory_host_windows: failed to read client size: {error}");
             }
@@ -398,7 +445,7 @@ impl WindowState {
         self.time_map.now()
     }
 
-    fn render(&mut self, now: HostTime) -> HostResult<()> {
+    fn render(&mut self, now: HostTime, synchronous: bool) -> HostResult<()> {
         let (width, height) = self.size();
         if width == 0 || height == 0 {
             return Ok(());
@@ -406,15 +453,23 @@ impl WindowState {
 
         let viewport = FrameViewport::from_physical_size(width, height, self.scale_factor);
         let opportunity = self.frame_opportunity(now);
-        let present = {
-            let Some(prepared) = self.host.prepare_requested_frame(viewport, opportunity) else {
+        let (present, demand) = {
+            let prepared = if synchronous {
+                self.host.prepare_synchronous_frame(viewport, now)
+            } else if let Some(prepared) = self.host.prepare_requested_frame(viewport, opportunity)
+            {
+                prepared
+            } else {
                 return Ok(());
             };
             debug_assert!(
                 !prepared.demand().is_empty(),
                 "requested frames should carry non-empty planned demand"
             );
-            self.presenter.present_scene(prepared.scene())
+            (
+                self.presenter.present_scene(prepared.scene()),
+                prepared.demand(),
+            )
         };
 
         let present = match present {
@@ -424,13 +479,19 @@ impl WindowState {
                 return Err(Box::new(err));
             }
         };
+        let submitted_at = self.submitted_at();
         self.sync_accessibility();
         let WgpuPresentResult::Presented(timings) = present else {
-            self.host.discard_prepared_frame();
+            // Avoid an immediate paint loop on an occluded or lost surface.
+            let delay = match present {
+                WgpuPresentResult::SurfaceReconfigured => self.refresh_interval,
+                _ => FrameDuration(100_000_000),
+            };
+            self.retry_at = Some(retry_frame(&mut self.host, demand, submitted_at, delay));
             return Ok(());
         };
         self.host
-            .record_frame_submission(timings, FrameSubmission::new(self.submitted_at(), None));
+            .record_frame_submission(timings, FrameSubmission::new(submitted_at, None));
         Ok(())
     }
 
@@ -515,6 +576,25 @@ impl WindowStateMut {
     }
 }
 
+fn retry_frame(
+    host: &mut UiHost,
+    demand: FrameDemand,
+    now: HostTime,
+    delay: FrameDuration,
+) -> HostTime {
+    host.discard_prepared_frame();
+    host.request_frame(demand);
+    now.checked_add(delay).unwrap_or(HostTime(u64::MAX))
+}
+
+fn redraw_due(wake: Option<FrameWait>, now: HostTime) -> bool {
+    match wake {
+        Some(FrameWait::NextTick) => true,
+        Some(FrameWait::Until(start)) => start <= now,
+        None => false,
+    }
+}
+
 fn input_outcome(response: MessageResponse, handled: bool) -> MessageOutcome {
     match response {
         MessageResponse::ConsumeIfHandled(result) if handled => MessageOutcome::Handled(result),
@@ -554,6 +634,35 @@ pub(crate) const fn would_handle_message(msg: u32, wparam: WPARAM) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redraw_after_submission_needs_no_incidental_message() {
+        let now = HostTime(5);
+        assert!(redraw_due(Some(FrameWait::NextTick), now));
+        assert!(!redraw_due(Some(FrameWait::Until(HostTime(6))), now));
+        assert!(redraw_due(Some(FrameWait::Until(now)), now));
+        assert!(!redraw_due(None, now));
+    }
+
+    #[test]
+    fn surface_reconfiguration_keeps_the_last_resize_alive() {
+        let mut host = UiHost::new(Ui::new());
+        let viewport = FrameViewport::from_physical_size(600, 400, 1.0);
+        host.request_frame(FrameDemand::CONTINUOUS_INPUT);
+        let demand = host
+            .prepare_synchronous_frame(viewport, HostTime(0))
+            .demand();
+        let retry = retry_frame(&mut host, demand, HostTime(10), FALLBACK_REFRESH_INTERVAL);
+        assert_eq!(retry, HostTime(16_666_677));
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::NextTick));
+        let next = FrameOpportunity::pacing_only(retry, FALLBACK_REFRESH_INTERVAL, DEFAULT_OUTPUT);
+        assert_eq!(
+            host.prepare_requested_frame(viewport, next)
+                .unwrap()
+                .demand(),
+            demand
+        );
+    }
 
     #[test]
     fn native_input_responses_preserve_ownership_and_results() {

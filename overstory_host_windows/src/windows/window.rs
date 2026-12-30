@@ -25,10 +25,10 @@ use windows::Win32::UI::HiDpi;
 use windows::Win32::UI::Input::Touch::{REGISTER_TOUCH_WINDOW_FLAGS, RegisterTouchWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
-    DispatchMessageW, GetClientRect, GetMessageW, KillTimer, MSG, PostQuitMessage,
-    RegisterClassExW, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetTimer, SetWindowPos, ShowWindow,
-    TranslateMessage, WINDOW_EX_STYLE, WM_DESTROY, WM_GETOBJECT, WM_PAINT, WNDCLASSEXW,
-    WS_EX_OVERLAPPEDWINDOW, WS_OVERLAPPEDWINDOW,
+    DispatchMessageW, GetClientRect, KillTimer, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage,
+    RegisterClassExW, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetTimer, SetWindowPos,
+    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_DESTROY, WM_GETOBJECT, WM_PAINT, WM_QUIT,
+    WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 const WINDOW_CLASS_NAME: windows::core::PCWSTR = windows::core::w!("OverstoryWin32Window");
@@ -116,7 +116,9 @@ pub(crate) unsafe fn create_window(options: super::WindowOptions) -> windows::co
     // SAFETY: `title` is valid null-terminated wide strings for the duration of this call.
     let hwnd = unsafe {
         CreateWindowExW(
-            WS_EX_OVERLAPPEDWINDOW,
+            // Match AdjustWindowRectExForDpi. WS_EX_OVERLAPPEDWINDOW
+            // adds a recessed client edge inside the actual resize frame.
+            WINDOW_EX_STYLE::default(),
             WINDOW_CLASS_NAME,
             &title,
             WS_OVERLAPPEDWINDOW,
@@ -237,21 +239,33 @@ unsafe fn validate_paint(hwnd: HWND) {
 /// # Safety
 ///
 /// Must be called on the thread that created the window this loop is pumping messages for.
-pub(crate) unsafe fn run_message_loop() -> windows::core::Result<()> {
+pub(crate) unsafe fn run_message_loop(hwnd: HWND) -> windows::core::Result<()> {
+    let timer = super::wake::DeadlineTimer::new();
     let mut msg = MSG::default();
-
     loop {
-        // SAFETY: `msg` is initialized and this is the window's owning thread.
-        let status = unsafe { GetMessageW(&mut msg, None, 0, 0) }.0;
-        match status {
-            -1 => return Err(windows::core::Error::from_thread()),
-            0 => return Ok(()),
-            _ => unsafe {
-                // SAFETY: `msg` was populated by `GetMessageW`.
+        // SAFETY: pump all messages for this thread, including WM_QUIT.
+        if unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
+            if msg.message == WM_QUIT {
+                return Ok(());
+            }
+            // SAFETY: the queue supplied a valid message.
+            unsafe {
                 _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
-            },
-        };
+            }
+            continue;
+        }
+        // PeekMessage can dispatch sent messages. Re-read the deadline after
+        // it returns, and release the state guard before any reentrant call.
+        // SAFETY: this thread owns the host window until WM_DESTROY posts quit.
+        let delay = unsafe { super::WindowState::fetch(hwnd) }
+            .and_then(|state| state.duration_until_next_wakeup());
+        if timer.wait(delay)? {
+            // SAFETY: the window proc will check the actual monotonic deadline.
+            unsafe {
+                SendMessageW(hwnd, WM_TIMER, Some(WPARAM(WAKEUP_TIMER_ID)), None);
+            }
+        }
     }
 }
 
@@ -267,17 +281,15 @@ pub(crate) unsafe fn dpi_scale_factor(hwnd: HWND) -> f64 {
     if dpi == 0 { 1. } else { dpi as f64 / BASE_DPI }
 }
 
-/// Arms (or re-arms) the Win32 timer used to wake the message loop
-/// for the next `frameclock`-scheduled frame, or clears it if nothing is pending.
-///
-/// Called by the window procedure after every message owned by this host.
-pub(crate) fn arm_next_wakeup(
+/// Native menu and sizing loops take over message dispatch. Only those
+/// nested loops need a `WM_TIMER` fallback.
+pub(crate) fn arm_modal_wakeup(
     hwnd: HWND,
     duration: Option<std::time::Duration>,
 ) -> windows::core::Result<()> {
     match duration {
         Some(duration) => {
-            let millis = u32::try_from(duration.as_millis())
+            let millis = u32::try_from(duration.as_nanos().div_ceil(1_000_000))
                 .unwrap_or(u32::MAX)
                 .max(1);
             // SAFETY: `hwnd` is a window owned by this crate, on this thread.
@@ -389,6 +401,52 @@ mod tests {
     #[test]
     fn oversized_client_dimensions_are_rejected() {
         assert!(logical_to_physical(u32::MAX, u32::MAX).is_err());
+    }
+
+    #[test]
+    fn client_edges_meet_the_resize_frame() {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::Graphics::Gdi::ClientToScreen;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowRect, HTBOTTOM, HTBOTTOMRIGHT, HTLEFT, HTRIGHT, WM_NCHITTEST,
+        };
+        // SAFETY: the hidden window belongs to this test thread and remains
+        // alive through all coordinate queries and synchronous hit tests.
+        unsafe {
+            let hwnd = create_window(super::super::WindowOptions::default().initial_size(600, 400))
+                .unwrap();
+            let (width, height) = client_size(hwnd).unwrap();
+            let right = i32::try_from(width).unwrap();
+            let bottom = i32::try_from(height).unwrap();
+            let hit_test = |point: POINT| {
+                let param = LPARAM(((point.y << 16) | (point.x & 0xffff)) as isize);
+                SendMessageW(hwnd, WM_NCHITTEST, None, Some(param)).0
+            };
+            for (x, y, expected) in [
+                (-1, bottom / 2, HTLEFT),
+                (right, bottom / 2, HTRIGHT),
+                (right / 2, bottom, HTBOTTOM),
+            ] {
+                let mut point = POINT { x, y };
+                assert!(ClientToScreen(hwnd, &mut point).as_bool());
+                assert_eq!(
+                    hit_test(point),
+                    expected as isize,
+                    "client point ({x}, {y})"
+                );
+            }
+
+            // Windows can classify the first pixel outside both client edges
+            // as HTRIGHT. Probe the diagonal grip at the outer frame corner.
+            let mut frame = RECT::default();
+            GetWindowRect(hwnd, &mut frame).unwrap();
+            let corner = POINT {
+                x: frame.right - 1,
+                y: frame.bottom - 1,
+            };
+            assert_eq!(hit_test(corner), HTBOTTOMRIGHT as isize);
+            DestroyWindow(hwnd).unwrap();
+        }
     }
 
     #[test]

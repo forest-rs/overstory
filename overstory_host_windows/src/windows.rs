@@ -19,6 +19,7 @@ mod cursor;
 mod input;
 mod state;
 mod time;
+mod wake;
 mod window;
 
 use state::WindowState;
@@ -111,7 +112,7 @@ where
     // SAFETY: this thread created `hwnd` and owns its message queue. Every
     // dispatched message, including this crate's `WM_TIMER` wakeups, is routed
     // through `window::wndproc`.
-    if let Err(error) = unsafe { window::run_message_loop() } {
+    if let Err(error) = unsafe { window::run_message_loop(hwnd) } {
         // Ensure the attached state and its surface are reclaimed if the
         // message pump itself fails.
         // SAFETY: `hwnd` was created on this thread and remains live here.
