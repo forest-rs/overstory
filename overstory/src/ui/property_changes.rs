@@ -13,7 +13,8 @@ use smallvec::SmallVec;
 use understory_property::{DependencyObject, PropertyId};
 
 use crate::element::ElementId;
-use crate::inspection::WidgetInput;
+use crate::inspection::{WidgetInput, WidgetInvalidation};
+use crate::widget_reads::Reader;
 
 use super::Ui;
 
@@ -89,8 +90,19 @@ impl Ui {
 
     pub(super) fn wake_readers(&mut self, source: ElementId, input: WidgetInput) {
         for reader in self.widget_reads.readers(source, input) {
-            self.mark_channels(reader.element, reader.phase.channel().into_set());
+            self.wake_reader(source, input, reader);
         }
+    }
+
+    pub(super) fn wake_reader(&mut self, source: ElementId, input: WidgetInput, reader: Reader) {
+        self.mark_channels(reader.element, reader.phase.channel().into_set());
+        self.inspection_changes
+            .record_widget_invalidation(WidgetInvalidation {
+                source,
+                input,
+                reader: reader.element,
+                phase: reader.phase,
+            });
     }
 
     fn mark_property_dependents(

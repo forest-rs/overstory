@@ -30,7 +30,7 @@ use overstory::inspection::{
     ElementPropertyInspectionGroup, ElementPropertyInspectionValue, ElementTreeInspectionPatch,
     InspectionRevision, LayerInspectionId, LiveInspectionRecording, OverlayInspectionSnapshot,
     SurfaceInspectionId, TemplateContractInspection, TemplateSlotInspectionRow,
-    UiInspectionChanges, UiInspectionSnapshot, UiStorageInspectionSnapshot,
+    UiInspectionChanges, UiInspectionSnapshot, UiStorageInspectionSnapshot, WidgetInvalidation,
 };
 use overstory::{
     ElementId, ElementSpecExt, Layout, OutlineView, Panel, ScrollArea, SurfaceSpecExt, Text,
@@ -306,6 +306,13 @@ fn filter_inspection_changes(
         }
     }
 
+    // Both endpoints must belong to this inspection scope, even if a
+    // source was removed between drains.
+    let visible = |id| target.element_is_included(id) || removed_decisions.contains(&(id, true));
+    changes
+        .widget_invalidations
+        .retain(|cause| visible(cause.source) && visible(cause.reader));
+
     let upserted = changes
         .tree
         .upserted
@@ -364,6 +371,7 @@ fn filter_inspection_row(
 #[derive(Clone, Debug)]
 pub struct DevtoolsSnapshot {
     inspection: UiInspectionSnapshot,
+    widget_invalidations: Vec<WidgetInvalidation>,
     element_index: Vec<(ElementId, usize)>,
     layer_index: Vec<(LayerInspectionId, usize)>,
     surface_index: Vec<(SurfaceInspectionId, usize)>,
@@ -397,6 +405,7 @@ impl DevtoolsSnapshot {
     pub fn new(inspection: UiInspectionSnapshot) -> Self {
         let mut snapshot = Self {
             inspection,
+            widget_invalidations: Vec::new(),
             element_index: Vec::new(),
             layer_index: Vec::new(),
             surface_index: Vec::new(),
@@ -409,6 +418,13 @@ impl DevtoolsSnapshot {
     #[must_use]
     pub const fn inspection(&self) -> &UiInspectionSnapshot {
         &self.inspection
+    }
+
+    /// Tracked widget work requested in the last non-empty live batch.
+    /// A full capture has no change history.
+    #[must_use]
+    pub fn widget_invalidations(&self) -> &[WidgetInvalidation] {
+        &self.widget_invalidations
     }
 
     /// Applies target-side inspection changes to the retained snapshot.
@@ -437,6 +453,7 @@ impl DevtoolsSnapshot {
         if is_empty {
             return Ok(());
         }
+        self.widget_invalidations = changes.widget_invalidations;
         if let Some(frame) = changes.frame {
             self.inspection.frame = frame;
         }
@@ -2422,6 +2439,43 @@ mod tests {
             let mut target = UiLiveInspectionTarget::new(&mut ui).excluding(&excluded);
             target.end_live_inspection_recording(recording);
         }
+    }
+
+    #[cfg(feature = "live-inspection")]
+    #[test]
+    fn live_snapshot_hides_causes_crossing_the_inspection_boundary() {
+        use overstory::inspection::{WidgetInput, WidgetPhase};
+        let mut ui = Ui::new();
+        let root = ui.root();
+        let included = ui.append(root, Panel::new());
+        let excluded = [ui.append(root, Panel::new())];
+        let mut snapshot =
+            DevtoolsSnapshot::capture(&UiInspectionTarget::new(&ui).excluding(&excluded));
+        let recording = ui.begin_live_inspection_recording();
+        ui.set_local(included, ui.properties().opacity, 0.5);
+        let mut changes = ui.drain_inspection_changes(recording).unwrap();
+        let cause = WidgetInvalidation {
+            source: root,
+            input: WidgetInput::Children,
+            reader: included,
+            phase: WidgetPhase::Paint,
+        };
+        changes.widget_invalidations.extend([
+            cause,
+            WidgetInvalidation {
+                source: excluded[0],
+                ..cause
+            },
+            WidgetInvalidation {
+                reader: excluded[0],
+                ..cause
+            },
+        ]);
+        let target = UiLiveInspectionTarget::new(&mut ui).excluding(&excluded);
+        snapshot
+            .apply_inspection_changes(filter_inspection_changes(changes, &target))
+            .unwrap();
+        assert_eq!(snapshot.widget_invalidations(), [cause]);
     }
 
     #[cfg(feature = "live-inspection")]

@@ -577,8 +577,8 @@ impl Ui {
         let _ = self.elements.remove_slot(id);
         self.style.remove(id);
         self.invalidation.remove_key(id);
-        for reader in self.widget_reads.remove(id) {
-            self.mark_channels(reader.element, reader.phase.channel().into_set());
+        for (input, reader) in self.widget_reads.remove(id) {
+            self.wake_reader(id, input, reader);
         }
         self.binding_graph().clear_owner(BindingOwner::element(id));
         self.templates.remove_element(id);

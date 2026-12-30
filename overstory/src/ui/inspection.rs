@@ -62,6 +62,38 @@ impl Ui {
     /// [`crate::channels::ARRANGE_WIDGET`] and [`crate::channels::REALIZE_ELEMENTS`]
     /// respectively. [`Self::compute_layout`] dispatches these on current bounds
     /// before deciding whether to solve layout. Paint reads request repaint.
+    ///
+    /// # Example
+    ///
+    /// Find out why a slider repositions its thumb after an edit. The first
+    /// layout discovers the read. Live inspection then links the write to the
+    /// request, even after layout has drained the work.
+    ///
+    /// ```
+    /// # #[cfg(feature = "system-fonts")] {
+    /// use overstory::{Size, Slider, Ui};
+    /// use overstory::inspection::{WidgetInvalidation, WidgetPhase};
+    ///
+    /// let mut ui = Ui::new();
+    /// let slider = ui.append(ui.root(), Slider::new());
+    /// let viewport = Size::new(300., 80.);
+    /// ui.compute_layout(viewport);
+    /// let value = ui.properties().value;
+    /// assert!(ui.input_readers(slider, value).contains(&(slider, WidgetPhase::Arrange)));
+    ///
+    /// let recording = ui.begin_live_inspection_recording();
+    /// ui.set_local(slider, value, 0.75);
+    /// ui.compute_layout(viewport);
+    /// let changes = ui.drain_inspection_changes(recording).unwrap();
+    /// assert!(changes.widget_invalidations.contains(&WidgetInvalidation {
+    ///     source: slider,
+    ///     input: value.into(),
+    ///     reader: slider,
+    ///     phase: WidgetPhase::Arrange,
+    /// }));
+    /// assert!(ui.end_live_inspection_recording(recording));
+    /// # }
+    /// ```
     #[must_use]
     pub fn input_readers(
         &self,
@@ -78,7 +110,8 @@ impl Ui {
         readers
     }
 
-    /// Lists additional inputs of a widget phase, sorted by source and input. This is the reverse of [`Self::input_readers`].
+    /// Lists additional inputs of a widget phase, sorted by source and input.
+    /// This is the reverse of [`Self::input_readers`].
     /// A stale or unread widget has no inputs.
     #[must_use]
     pub fn widget_inputs(
@@ -210,6 +243,7 @@ impl Ui {
         Some(UiInspectionChanges {
             baseline_revision: pending.baseline_revision,
             revision: pending.revision,
+            widget_invalidations: pending.widget_invalidations,
             tree: ElementTreeInspectionPatch {
                 root: Some(root),
                 removed: pending.removed,

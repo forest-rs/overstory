@@ -514,17 +514,51 @@ fn channel_free_property_wakes_only_its_readers_on_change() {
     ui.set_layout(meter, Layout::new().logical_size(20., 20.));
     ui.compute_layout(Size::new(200., 80.));
     ui.refresh_presentation_surfaces();
+    let first = ui.begin_live_inspection_recording();
+    let second = ui.begin_live_inspection_recording();
+    let cause = crate::inspection::WidgetInvalidation {
+        source,
+        input: signal.into(),
+        reader: meter,
+        phase: Paint,
+    };
+    ui.set_local(source, signal, 0.25);
     ui.set_local(source, signal, 0.5);
     assert!(ui.invalidation().is_invalidated(meter, PAINT));
     assert_eq!(ui.input_readers(source, signal), [(meter, Paint)]);
     assert_eq!(ui.widget_inputs(meter, Paint), [(source, signal.into())]);
     assert!(!ui.invalidation().is_invalidated(source, PAINT));
     assert!(!ui.invalidation().has_invalidated(LAYOUT));
+    let batch = ui.drain_inspection_changes(first).unwrap();
+    assert_eq!(batch.widget_invalidations, [cause]);
+    assert!(batch.revision > batch.baseline_revision);
     ui.refresh_presentation_surfaces();
     ui.set_local(source, signal, 0.5);
     assert!(!ui.invalidation().has_invalidated(PAINT));
+    assert!(
+        ui.drain_inspection_changes(first)
+            .unwrap()
+            .widget_invalidations
+            .is_empty()
+    );
+    assert_eq!(
+        ui.drain_inspection_changes(second)
+            .unwrap()
+            .widget_invalidations,
+        [cause]
+    );
     assert!(ui.clear_local(source, signal));
     assert!(ui.invalidation().is_invalidated(meter, PAINT));
+    assert!(ui.clear_inspection_changes(first));
+    assert!(ui.drain_inspection_changes(first).unwrap().is_empty());
+    ui.remove(source);
+    assert_eq!(
+        ui.drain_inspection_changes(first)
+            .unwrap()
+            .widget_invalidations,
+        [cause]
+    );
+    assert!(ui.widget_inputs(meter, Paint).is_empty());
 }
 
 #[test]
