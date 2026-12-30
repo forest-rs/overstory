@@ -14,8 +14,7 @@
 use understory_property::{DependencyObject, ParentLookup, PropertyStore};
 use understory_style::{MatchState, ResolveParent, ResolveParentLookup};
 
-use crate::element::{Element, ElementId};
-use crate::element_store::ElementStore;
+use crate::element::{Element, ElementId, ElementStore};
 use crate::style_runtime::StyleRuntime;
 use crate::ui::Ui;
 

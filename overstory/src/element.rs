@@ -30,6 +30,9 @@ use understory_style::{ClassId, PartTag, PseudoClassId, TypeTag};
 
 use crate::widget::Widget;
 
+mod store;
+pub(crate) use store::ElementStore;
+
 /// Stable, generational handle to an [`Element`].
 ///
 /// IDs are local to a single [`crate::Ui`]. Two UIs may issue the same ID.
@@ -285,17 +288,6 @@ impl Element {
     #[inline]
     pub(crate) fn widget_mut(&mut self) -> Option<&mut dyn Widget> {
         self.widget.as_deref_mut()
-    }
-
-    pub(crate) fn take_widget(&mut self) -> Option<Box<dyn Widget>> {
-        self.widget.take()
-    }
-
-    pub(crate) fn restore_widget(&mut self, widget: Box<dyn Widget>) {
-        debug_assert!(self.widget.is_none(), "restoring over an existing widget");
-        if self.widget.is_none() {
-            self.widget = Some(widget);
-        }
     }
 
     pub(crate) fn children_mut(&mut self) -> &mut SmallVec<[ElementId; CHILDREN_INLINE]> {

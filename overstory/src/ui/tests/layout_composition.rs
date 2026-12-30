@@ -1688,3 +1688,45 @@ fn arrangement_rechecks_picking_only_in_the_dirty_branch_when_bounds_match() {
     ui.compute_layout(viewport);
     assert!(checked.get());
 }
+
+#[test]
+fn replacing_a_widget_in_place_discovers_its_layout_hooks() {
+    use alloc::rc::Rc;
+    use core::cell::Cell;
+
+    #[derive(Debug)]
+    struct Empty;
+    impl Widget for Empty {}
+
+    #[derive(Debug)]
+    struct Active(Rc<Cell<usize>>);
+    impl Widget for Active {
+        fn arrange(&mut self, _ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
+            self.0.set(self.0.get() + 1);
+            crate::ArrangeResult::UNCHANGED
+        }
+
+        fn realize_elements(
+            &mut self,
+            _ctx: &mut crate::ElementRealizeContext<'_>,
+        ) -> crate::ElementRealizeResult {
+            self.0.set(self.0.get() + 1);
+            crate::ElementRealizeResult::UNCHANGED
+        }
+    }
+
+    let mut ui = Ui::new();
+    let id = ui.append_widget(ui.root(), Box::new(Empty));
+    let size = Size::new(120.0, 80.0);
+    ui.compute_layout(size);
+    let calls = Rc::new(Cell::new(0));
+    ui.replace_widget(id, Box::new(Active(Rc::clone(&calls))), LAYOUT.into());
+    ui.compute_layout(size);
+    assert_eq!(calls.get(), 2);
+
+    ui.reset_frame_stats();
+    ui.mark_channels(id, LAYOUT.into());
+    ui.compute_layout(size);
+    assert_eq!(calls.get(), 4);
+    assert_eq!(ui.frame_stats().element_realize_visits, 1);
+}
