@@ -165,3 +165,24 @@ fn inherited_expression_input_invalidates_paint_only_where_consumed() {
     assert_eq!(ui.resolved_value(child, background), Some(None));
     assert!(ui.invalidation().is_invalidated(child, PAINT));
 }
+
+#[test]
+fn a_painted_value_can_still_drive_layout_through_an_expression() {
+    let mut ui = Ui::new();
+    let props = *ui.properties();
+    let style = StyleBuilder::new()
+        .set_expr(props.font_size, expr::prop(props.value) * 8.0 + 12.0)
+        .build();
+    let selector = SelectorBuilder::new(SelectorStep::type_tag(TYPE_GENERIC)).build();
+    ui.set_cascade(
+        StyleCascadeBuilder::new()
+            .push_rule(StyleOrigin::Base, selector, style)
+            .build(),
+    );
+    let panel = ui.append(ui.root(), Panel::column(0.0));
+    let label = ui.append(panel, Text::new("Level"));
+    ui.invalidation.clear(LAYOUT);
+    ui.set_local(panel, props.value, 0.5);
+    assert_eq!(ui.resolved_value(label, props.font_size), Some(16.0));
+    assert!(ui.invalidation().is_invalidated(label, LAYOUT));
+}

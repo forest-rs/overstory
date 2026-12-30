@@ -317,6 +317,8 @@ pub struct PaintContext<'a> {
     pub match_state: MatchState,
     /// Parent-walking lookup the [`ResolveCx`] uses for style-aware inheritance.
     pub(crate) lookup: ElementResolveLookup<'a>,
+    pub(crate) reads: &'a crate::property_reads::PropertyReads,
+    pub(crate) reader: crate::property_reads::Reader,
     /// Drawing bounds, with the origin at this element's top left.
     pub bounds: Rect,
     pub(crate) text: &'a RefCell<TextEngine>,
@@ -332,11 +334,16 @@ impl<'a> PaintContext<'a> {
 
     /// Resolves `property` for `element` through [`understory_style::ResolveCx`],
     /// including inherited styled values from ancestors.
+    ///
+    /// This read tracks changes for the widget even when the property has
+    /// no default invalidation channels. See [`Ui::property_readers`].
     #[must_use]
     pub fn get_value<T>(&self, element: &Element, property: Property<T>) -> T
     where
         T: Clone + 'static,
     {
+        self.reads
+            .observe(self.reader, element.id(), property.id(), self.registry);
         ResolveCx::new(self.registry, self.theme, self.expressions, self.lookup).get_value(
             element,
             property,
@@ -371,6 +378,8 @@ pub struct MeasureContext<'a> {
     pub match_state: MatchState,
     /// Parent-walking lookup the [`ResolveCx`] uses for style-aware inheritance.
     pub(crate) lookup: ElementResolveLookup<'a>,
+    pub(crate) reads: &'a crate::property_reads::PropertyReads,
+    pub(crate) reader: crate::property_reads::Reader,
     /// Shared text shaping engine.
     pub text: &'a RefCell<TextEngine>,
 }
@@ -385,11 +394,16 @@ impl<'a> MeasureContext<'a> {
 
     /// Resolves a measure-time property value through [`understory_style::ResolveCx`],
     /// including inherited styled values from ancestors.
+    ///
+    /// This read tracks changes for the widget even when the property has
+    /// no default invalidation channels. See [`Ui::property_readers`].
     #[must_use]
     pub fn get_value<T>(&self, element: &Element, property: Property<T>) -> T
     where
         T: Clone + 'static,
     {
+        self.reads
+            .observe(self.reader, element.id(), property.id(), self.registry);
         ResolveCx::new(self.registry, self.theme, self.expressions, self.lookup).get_value(
             element,
             property,

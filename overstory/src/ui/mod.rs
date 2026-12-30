@@ -132,6 +132,8 @@ pub struct Ui {
     content_offset: Property<kurbo::Vec2>,
     /// Dirty-channel tracker keyed by element id.
     invalidation: InvalidationTracker<ElementId>,
+    property_reads: crate::property_reads::PropertyReads,
+    layout_reader: Option<crate::property_reads::Reader>,
     arrange_batch: InvalidationBatch<ElementId>,
     /// Box-tree geometry, hit testing, spatial index, and focus flags.
     geometry: GeometryRuntime,
@@ -365,6 +367,8 @@ impl Ui {
             properties,
             content_offset,
             invalidation,
+            property_reads: crate::property_reads::PropertyReads::default(),
+            layout_reader: None,
             arrange_batch: InvalidationBatch::new(),
             geometry: GeometryRuntime::new(),
             composition: CompositionRuntime::new(),
@@ -496,6 +500,7 @@ impl Ui {
         affected: ChannelSet,
     ) {
         self.elements.replace_widget(id, widget);
+        self.property_reads.forget_widget_inputs(id);
         self.mark_channels(id, affected);
     }
 

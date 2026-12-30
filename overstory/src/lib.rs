@@ -80,6 +80,7 @@ pub mod motion;
 mod overlay;
 mod paragraph_direction;
 mod properties;
+mod property_reads;
 pub mod pseudos;
 mod resolved_properties;
 mod scroll_runtime;

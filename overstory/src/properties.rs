@@ -274,6 +274,9 @@ pub struct BuiltInProperties {
     /// `ProgressBar`, …). Default `0.0`. Checked writes are validated as
     /// finite and coerced into the unordered range formed by
     /// [`Self::minimum`] and [`Self::maximum`].
+    ///
+    /// A change repaints this element. A resolved read during measurement,
+    /// arrangement or child realization also requests layout on change.
     pub value: Property<f64>,
 
     /// Small keyboard increment for value-bearing controls. `Slider` uses this
@@ -319,10 +322,7 @@ impl BuiltInProperties {
         let value = registry.register(
             "Value",
             PropertyMetadataBuilder::new(0.0_f64)
-                // `Value` changes drive layout updates on controls like
-                // Slider (thumb position) plus the natural PAINT/COMPOSE
-                // cascade.
-                .affects_channels(LAYOUT.into_set())
+                .affects_channels(PAINT.into_set())
                 .validate(|value| value.is_finite())
                 .coerce_with(move |cx, value| {
                     let minimum: f64 = cx.get(minimum);

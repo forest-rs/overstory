@@ -80,10 +80,11 @@ impl Ui {
         property: PropertyId,
         channels: ChannelSet,
     ) {
-        if channels.is_empty() {
-            return;
-        }
+        // A custom property may have readers without intrinsic work on its owner.
         self.mark_channels(element, channels);
+        for reader in self.property_reads.readers(element, property) {
+            self.mark_channels(reader.element, reader.phase.channel().into_set());
+        }
         self.mark_template_owner_property_dependents(element, property, channels);
     }
 

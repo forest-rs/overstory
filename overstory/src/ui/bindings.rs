@@ -94,9 +94,14 @@ impl Ui {
         let channels = {
             let registry = &self.registry;
             let element = self.elements.get_mut(id)?;
-            element
+            let Some(channels) = element
                 .set_local_notifying(property, value, registry)
-                .notified_channels()
+                .cascade_channels()
+            else {
+                // Preserve reverse binding propagation even for a masked or equal write.
+                return Some(ChannelSet::empty());
+            };
+            channels
         };
         let channels = self.apply_property_change(PropertyChange {
             element: id,
@@ -128,9 +133,13 @@ impl Ui {
             {
                 return Some(false);
             }
-            element
+            let Some(channels) = element
                 .clear_local_notifying(property, &self.registry)
-                .notified_channels()
+                .cascade_channels()
+            else {
+                return Some(true);
+            };
+            channels
         };
         self.apply_property_change(PropertyChange {
             element: id,

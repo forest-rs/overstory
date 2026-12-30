@@ -545,6 +545,9 @@ impl Ui {
         let _ = self.elements.remove_slot(id);
         self.style.remove(id);
         self.invalidation.remove_key(id);
+        for reader in self.property_reads.remove(id) {
+            self.mark_channels(reader.element, reader.phase.channel().into_set());
+        }
         self.binding_graph().clear_owner(BindingOwner::element(id));
         self.templates.remove_element(id);
         self.events.remove_target(id);

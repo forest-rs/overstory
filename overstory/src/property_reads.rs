@@ -1,0 +1,95 @@
+// Copyright 2026 the Overstory Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! Extra invalidation edges learned from resolved widget reads.
+//!
+//! The property registry covers ordinary reads on the owning element. We
+//! only retain edges that add work, such as a paint property used by measure
+//! or another element's value painted by a meter.
+
+use alloc::vec::Vec;
+use core::cell::RefCell;
+use smallvec::SmallVec;
+use understory_property::{PropertyId, PropertyRegistry, ReadDependencies};
+
+use crate::ElementId;
+use crate::channels::{ARRANGE, GEOMETRY, LAYOUT, PAINT};
+
+pub(crate) use crate::inspection::PropertyReadPhase as Phase;
+
+impl Phase {
+    pub(crate) fn channel(self) -> invalidation::Channel {
+        match self {
+            Self::Paint => PAINT,
+            Self::Measure | Self::Arrange | Self::Realize => LAYOUT,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Reader {
+    pub(crate) element: ElementId,
+    pub(crate) phase: Phase,
+}
+
+#[derive(Default)]
+pub(crate) struct PropertyReads(RefCell<ReadDependencies<ElementId, Phase>>);
+
+impl PropertyReads {
+    // A cached Taffy measure may still refer to a result for a different
+    // constraint. Keep the union of its inputs until the element leaves.
+    pub(crate) fn begin(&self, element: ElementId, phase: Phase) -> Reader {
+        let reader = Reader { element, phase };
+        if phase != Phase::Measure {
+            self.0.borrow_mut().clear_phase(element, phase);
+        }
+        reader
+    }
+
+    pub(crate) fn observe(
+        &self,
+        reader: Reader,
+        source: ElementId,
+        property: PropertyId,
+        registry: &PropertyRegistry,
+    ) {
+        let channels = registry.affects_channels(property);
+        if source == reader.element
+            && (channels.contains(LAYOUT)
+                || (reader.phase == Phase::Paint
+                    && (channels.contains(PAINT)
+                        || channels.contains(GEOMETRY)
+                        || channels.contains(ARRANGE))))
+        {
+            return;
+        }
+        self.0
+            .borrow_mut()
+            .record(reader.element, reader.phase, source, property);
+    }
+
+    pub(crate) fn readers(&self, id: ElementId, property: PropertyId) -> SmallVec<[Reader; 2]> {
+        self.0
+            .borrow()
+            .readers(id, property)
+            .map(|(element, phase)| Reader { element, phase })
+            .collect()
+    }
+
+    pub(crate) fn inputs(&self, id: ElementId, phase: Phase) -> Vec<(ElementId, PropertyId)> {
+        let mut inputs: Vec<_> = self.0.borrow().inputs(id, phase).collect();
+        inputs.sort_unstable();
+        inputs
+    }
+
+    pub(crate) fn forget_widget_inputs(&mut self, id: ElementId) {
+        self.0.get_mut().clear_reader(id);
+    }
+
+    pub(crate) fn remove(&mut self, id: ElementId) -> impl Iterator<Item = Reader> + use<> {
+        self.0
+            .get_mut()
+            .remove(id)
+            .map(|(_, element, phase)| Reader { element, phase })
+    }
+}
