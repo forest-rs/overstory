@@ -459,13 +459,36 @@ impl UiHost {
         opportunity: FrameOpportunity,
     ) -> Option<PreparedFrame<'_>> {
         let planned = self.take_ready_frame(opportunity)?;
+        Some(self.prepare_planned_frame(viewport, planned))
+    }
+
+    /// Prepares a frame for a platform callback that must present before
+    /// returning, such as a live window resize. Consumes queued demand without
+    /// training the scheduler on the cost of this synchronous frame.
+    ///
+    /// Use the same nanosecond clock as for ordinary frame opportunities.
+    pub fn prepare_synchronous_frame(
+        &mut self,
+        viewport: FrameViewport,
+        now: HostTime,
+    ) -> PreparedFrame<'_> {
+        self.discard_active_frame();
+        let planned = self.frame_driver.begin_synchronous_frame(now);
+        self.prepare_planned_frame(viewport, planned)
+    }
+
+    fn prepare_planned_frame(
+        &mut self,
+        viewport: FrameViewport,
+        planned: ActiveFrame,
+    ) -> PreparedFrame<'_> {
         let plan = planned.plan();
         let sample_time = planned.sample_time().ticks();
         #[cfg(feature = "footfall")]
         self.capture.begin_frame(&planned);
         self.active_frame = Some(planned);
         self.ui.reset_frame_stats();
-        Some(self.prepare_frame_inner(viewport, sample_time, Some(plan)))
+        self.prepare_frame_inner(viewport, sample_time, Some(plan))
     }
 
     /// Discards the currently prepared frame without feeding presentation
@@ -968,6 +991,30 @@ mod tests {
         assert_eq!(first.demand(), FrameDemand::ANIMATION);
         host.record_frame_submission(renderer_timings(), FrameSubmission::new(HostTime(1), None));
         host
+    }
+
+    #[test]
+    fn synchronous_resize_consumes_the_pending_plan_at_the_new_size() {
+        let mut host = after_first_paint();
+        host.request_frame(FrameDemand::ANIMATION);
+        assert!(
+            host.prepare_requested_frame(test_viewport(), pacing_only(HostTime(2)))
+                .is_none()
+        );
+        assert!(host.pending_frame_start().is_some());
+        host.request_frame(FrameDemand::CONTINUOUS_INPUT);
+        let frame = host.prepare_synchronous_frame(
+            FrameViewport::from_physical_size(640, 480, 1.0),
+            HostTime(3),
+        );
+        assert!(
+            frame
+                .demand()
+                .contains(FrameDemand::ANIMATION | FrameDemand::CONTINUOUS_INPUT)
+        );
+        host.record_frame_submission(renderer_timings(), FrameSubmission::new(HostTime(4), None));
+        assert!(host.last_frame_timing_summary().unwrap().synchronous);
+        assert_eq!(host.next_frame_wake(), None);
     }
 
     #[test]
