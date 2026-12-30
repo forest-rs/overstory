@@ -164,8 +164,24 @@ impl Widget for TextInputWidget {
             }
         }
         if event.previous == Some(input) && event.focused != Some(input) {
-            self.edit.clear_composition(ctx);
-            self.refresh_parts(ctx, input);
+            // Resolve the old editor before its edit session closes. An
+            // explicit IME cancellation has already restored the old text.
+            if self.is_composing()
+                && event.focused.is_some()
+                && ctx.is_enabled(input)
+                && !read_only_from_ctx(ctx)
+            {
+                self.edit.finish_composition(ctx);
+                self.finish_input(
+                    ctx,
+                    input,
+                    EditOutcome::Changed,
+                    TextInputTextChangeSource::TextInput,
+                );
+            } else {
+                self.edit.clear_composition(ctx);
+                self.refresh_parts(ctx, input);
+            }
             self.commit_edit_session(ctx, input, TextInputEditCommitReason::FocusLost);
         }
     }
