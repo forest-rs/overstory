@@ -12,7 +12,12 @@ use ui_events_windows::{ImeAssociationError, InputEvent, WindowMessageReducer};
 pub(super) fn create_host(mut ui: Ui) -> UiHost {
     // TranslateMessage supplies WM_CHAR, including dead-key combinations.
     ui.set_key_text_fallback(false);
-    UiHost::new(ui)
+    // DXGI can supply a measured refresh grid. Keep redraw pacing for
+    // opportunities without fresh statistics, including non-DX12 surfaces.
+    let mut config = frameclock::SchedulerConfig::estimated(frameclock::time::Timebase::NANOS);
+    config.pace_redraws = true;
+    config.nominal_latency = super::state::FALLBACK_REFRESH_INTERVAL;
+    UiHost::with_scheduler_config(ui, config)
 }
 
 pub(super) fn dispatch(

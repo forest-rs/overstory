@@ -8,8 +8,8 @@ use core::{fmt, time::Duration};
 use accesskit::{ActionRequest, TreeUpdate};
 use frameclock::timing::FramePlan;
 use frameclock::{
-    ActiveFrame, FrameBeginResult, FrameDemand, FrameDriver, FrameOpportunity, FrameSubmission,
-    FrameTimingSummary, FrameWait, HostTime, SchedulerConfig,
+    ActiveFrame, FrameBeginResult, FrameDemand, FrameDriver, FrameOpportunity, FrameReport,
+    FrameSubmission, FrameTimingSummary, FrameWait, HostTime, SchedulerConfig,
 };
 use imaging::record::Scene;
 use overstory::{
@@ -632,6 +632,16 @@ impl UiHost {
         self.last_frame_diagnostics.frame_timing = self.last_frame_timing;
     }
 
+    /// Resolves a submission made with [`FrameSubmission::reported`].
+    ///
+    /// Use the frame index from [`PreparedFrame::plan`] and the same host
+    /// clock as the submission. Duplicate and expired reports are ignored.
+    pub fn report_frame(&mut self, frame_index: u64, report: FrameReport) {
+        if let Some(summary) = self.frame_driver.report_frame(frame_index, report) {
+            self.record_frame_timing_summary(summary);
+        }
+    }
+
     fn include_active_presentation_motion(&self, result: &mut HostDispatchResult) {
         if self.ui.has_active_presentation_motion() {
             result.include_frame_demand(FrameDemand::ANIMATION);
@@ -991,6 +1001,36 @@ mod tests {
         assert_eq!(first.demand(), FrameDemand::ANIMATION);
         host.record_frame_submission(renderer_timings(), FrameSubmission::new(HostTime(1), None));
         host
+    }
+
+    #[test]
+    fn late_present_resolves_only_its_reported_frame() {
+        let mut host = UiHost::new(Ui::new());
+        host.request_frame(FrameDemand::INPUT);
+        let index = host
+            .prepare_requested_frame(test_viewport(), pacing_only(HostTime(0)))
+            .unwrap()
+            .plan()
+            .unwrap()
+            .frame_index;
+        host.record_frame_submission(renderer_timings(), FrameSubmission::reported(HostTime(10)));
+        let report = FrameReport {
+            work: None,
+            outcome: frameclock::PresentOutcome::Presented(HostTime(20)),
+        };
+        host.report_frame(index + 1, report);
+        assert!(host.last_frame_timing_summary().is_none());
+        host.report_frame(index, report);
+        let timing = host.last_frame_timing_summary().unwrap();
+        assert_eq!(timing.actual_present, Some(HostTime(20)));
+        host.report_frame(
+            index,
+            FrameReport {
+                work: None,
+                outcome: frameclock::PresentOutcome::Unknown,
+            },
+        );
+        assert_eq!(host.last_frame_timing_summary(), Some(timing));
     }
 
     #[test]
