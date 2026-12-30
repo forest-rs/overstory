@@ -20,15 +20,15 @@ use frameclock::{
 use overstory::{CursorIcon, TimerInstant, Ui};
 use overstory_host::{FrameViewport, HostDispatchResult, UiHost};
 use overstory_presenter_wgpu::{WgpuPresentResult, WgpuPresenter, WgpuPresenterDescriptor};
-use ui_events_windows::{InputEvent, MessageResponse, WindowMessageReducer};
+use ui_events_windows::{MessageResponse, WindowMessageReducer};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWLP_USERDATA, HTCLIENT, SetWindowLongPtrW, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    GWLP_USERDATA, HTCLIENT, SetWindowLongPtrW, WM_CHAR, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED,
     WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_KILLFOCUS, WM_PAINT,
     WM_SETCURSOR, WM_SETFOCUS, WM_SIZE, WM_TIMER, WM_WINDOWPOSCHANGED,
 };
 
-use super::{HostResult, time::TimeMap, window::client_size};
+use super::{HostResult, input, time::TimeMap, window::client_size};
 
 const FALLBACK_REFRESH_INTERVAL: FrameDuration = FrameDuration(16_666_667);
 const DEFAULT_OUTPUT: OutputId = OutputId(0);
@@ -51,6 +51,7 @@ pub(crate) struct WindowState {
     presenter: WgpuPresenter,
     host: UiHost,
     message_reducer: WindowMessageReducer,
+    ime: input::Ime,
     accesskit_actions: Receiver<ActionRequest>,
     pending_accesskit_events: Vec<QueuedEvents>,
     scale_factor: f64,
@@ -102,7 +103,7 @@ impl WindowState {
             false,
             super::accessibility::AccessKitActions::new(hwnd, accesskit_sender),
         );
-        let host = UiHost::new(build_ui());
+        let host = input::create_host(build_ui());
         let refresh_interval = Self::refresh_interval(hwnd).unwrap_or(FALLBACK_REFRESH_INTERVAL);
 
         Ok(Self {
@@ -112,6 +113,7 @@ impl WindowState {
             host,
             // SAFETY: the reducer stays in the state of this live HWND on its owning thread.
             message_reducer: unsafe { WindowMessageReducer::new(hwnd.0, scale_factor) },
+            ime: input::Ime::default(),
             accesskit_actions,
             pending_accesskit_events: Vec::new(),
             scale_factor,
@@ -132,10 +134,23 @@ impl WindowState {
         lparam: LPARAM,
     ) -> MessageOutcome {
         let now = self.time_map.now();
-        self.dispatch_queued_accesskit_actions(now.ticks());
+        // Keep queued focus changes in message order. Draining them ahead of
+        // a character or IME message could redirect an edit to a new field.
+        if msg == super::accessibility::ACCESSKIT_ACTION_MESSAGE {
+            self.dispatch_queued_accesskit_actions(now.ticks());
+        }
 
         let result = self.handle_overstory_message(msg, wparam, lparam, now.ticks());
         self.pump_frame(now);
+        // Layout, timers and accessibility actions can also move the caret.
+        match self.ime.sync(self.host.ui(), &mut self.message_reducer) {
+            Ok(Some(end)) => {
+                let result = input::dispatch(&mut self.host, end, now.ticks());
+                self.finish_dispatch(result);
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("overstory_host_windows: {error}"),
+        }
 
         // Re-arm this crate's `frameclock`-driven wakeup timer after every message.
         if let Err(error) =
@@ -159,15 +174,27 @@ impl WindowState {
         lparam: LPARAM,
         now: TimerInstant,
     ) -> MessageOutcome {
+        // WM_CHAR is decoded independently of the IMM32 association. Don't
+        // carry a queued character or half a surrogate across a focus gap.
+        if msg == WM_CHAR && !(self.ime.window_focused && self.host.ui().text_input_status().active)
+        {
+            return MessageOutcome::Forward;
+        }
         if WindowMessageReducer::handles_message(msg) {
             // SAFETY: the window procedure passes through the original parameters
             // for this HWND. The reducer owns any touch handle it consumes.
             let reduction = unsafe { self.message_reducer.reduce(msg, wparam.0, lparam.0, now) };
             let mut handled = false;
             for event in reduction.events {
-                handled |= self.dispatch_translated_event(event, now);
+                let result = input::dispatch(&mut self.host, event, now);
+                handled |= result.handled;
+                self.finish_dispatch(result);
             }
             return input_outcome(reduction.response, handled);
+        }
+
+        if matches!(msg, WM_SETFOCUS | WM_KILLFOCUS) {
+            self.ime.window_focused = msg == WM_SETFOCUS;
         }
 
         let result = match msg {
@@ -265,25 +292,6 @@ impl WindowState {
     pub(crate) fn duration_until_next_wakeup(&self) -> Option<core::time::Duration> {
         self.host
             .duration_until_next_wakeup_at(self.time_map.now().ticks())
-    }
-
-    fn dispatch_translated_event(&mut self, translation: InputEvent, now: TimerInstant) -> bool {
-        match translation {
-            InputEvent::Pointer(pointer) => {
-                let result = self.host.dispatch_pointer_event_at(&pointer, now);
-                self.finish_dispatch(result);
-                result.handled
-            }
-            InputEvent::Keyboard(key) => {
-                let result = self.host.dispatch_key_at(&key, now);
-                self.finish_dispatch(result);
-                result.handled
-            }
-            InputEvent::Text(_) => {
-                // Overstory does not yet expose a host-level text input dispatch path.
-                false
-            }
-        }
     }
 
     fn finish_dispatch(&mut self, result: HostDispatchResult) {
