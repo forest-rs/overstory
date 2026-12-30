@@ -45,9 +45,8 @@ use crate::controls::menu::ContextMenu;
 use crate::diagnostics::{
     LayoutStabilizationCause, UiFrameStats, UiFrameTimings, UiRendererTimings,
 };
-use crate::element::{Element, ElementId};
+use crate::element::{Element, ElementId, ElementStore};
 use crate::element_side_map::ElementSideMap;
-use crate::element_store::ElementStore;
 use crate::event_runtime::EventRuntime;
 use crate::focus_runtime::FocusRuntime;
 use crate::geometry_runtime::GeometryRuntime;
@@ -487,6 +486,17 @@ impl Ui {
     #[must_use]
     pub fn widget_state_mut<T: Widget>(&mut self, id: ElementId) -> Option<&mut T> {
         self.get_mut(id)?.widget_mut()?.downcast_mut::<T>()
+    }
+
+    /// Replace a widget in place, preserving its element and selector identity.
+    pub(crate) fn replace_widget(
+        &mut self,
+        id: ElementId,
+        widget: Box<dyn Widget>,
+        affected: ChannelSet,
+    ) {
+        self.elements.replace_widget(id, widget);
+        self.mark_channels(id, affected);
     }
 
     /// Marks every channel in `set` dirty for `id` in the tracker.

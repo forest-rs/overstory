@@ -18,8 +18,20 @@ use alloc::vec::Vec;
 
 use understory_style::PartTag;
 
-use crate::element::{Element, ElementId};
+use super::{Element, ElementId};
 use crate::widget::Widget;
+
+/// Only the original widget can be returned after a callback.
+pub(crate) struct DispatchedWidget {
+    id: ElementId,
+    widget: Box<dyn Widget>,
+}
+
+impl DispatchedWidget {
+    pub(crate) fn widget_mut(&mut self) -> &mut dyn Widget {
+        self.widget.as_mut()
+    }
+}
 
 /// Retained element arena plus parent/child links for one UI tree.
 pub(crate) struct ElementStore {
@@ -80,7 +92,36 @@ impl ElementStore {
         }
     }
 
-    /// Changes whenever the reachable preorder can change.
+    pub(crate) fn take_for_dispatch(&mut self, id: ElementId) -> Option<DispatchedWidget> {
+        let widget = self.get_mut(id)?.widget.take()?;
+        Some(DispatchedWidget { id, widget })
+    }
+
+    pub(crate) fn restore_after_dispatch(&mut self, dispatched: DispatchedWidget) {
+        if let Some(element) = self.get_mut(dispatched.id) {
+            debug_assert!(element.widget.is_none(), "widget replaced during dispatch");
+            element.widget = Some(dispatched.widget);
+        }
+    }
+
+    /// Specialize a live widget without changing its selector identity. The
+    /// caller marks the work required by the new behavior.
+    pub(crate) fn replace_widget(&mut self, id: ElementId, widget: Box<dyn Widget>) {
+        let element = self.get_mut(id).expect("live widget");
+        assert!(
+            element.widget.is_some(),
+            "widget unavailable during dispatch"
+        );
+        assert_eq!(
+            element.type_tag,
+            widget.type_tag(),
+            "replacement must preserve selector identity"
+        );
+        element.widget = Some(widget);
+        self.tree_revision = self.tree_revision.wrapping_add(1);
+    }
+
+    /// Changes when the reachable preorder or its widget implementations change.
     pub(crate) fn tree_revision(&self) -> u64 {
         self.tree_revision
     }

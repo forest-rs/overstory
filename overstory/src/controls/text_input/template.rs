@@ -64,22 +64,17 @@ pub(super) fn set_selection_fragments(ui: &mut Ui, part: ElementId, fragments: &
         }
         highlight.fragments.clear();
         highlight.fragments.extend_from_slice(fragments);
-    } else if !fragments.is_empty()
-        && let Some(element) = ui.get_mut(part)
-        && element
-            .widget()
-            .and_then(|widget| widget.downcast_ref::<SurfacePartWidget>())
-            .is_some()
-    {
-        element.take_widget();
-        element.restore_widget(Box::new(SelectionHighlight {
-            fragments: fragments.to_vec(),
-        }));
-    } else {
-        return;
+        // Interior edges can move without changing the slot bounds.
+        ui.mark_channels(part, crate::channels::PAINT.into_set());
+    } else if !fragments.is_empty() && ui.widget_state::<SurfacePartWidget>(part).is_some() {
+        ui.replace_widget(
+            part,
+            Box::new(SelectionHighlight {
+                fragments: fragments.to_vec(),
+            }),
+            crate::channels::PAINT.into_set(),
+        );
     }
-    // Interior edges can move without changing the slot bounds.
-    ui.mark_channels(part, crate::channels::PAINT.into_set());
 }
 
 impl Widget for SelectionHighlight {

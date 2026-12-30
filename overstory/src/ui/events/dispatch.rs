@@ -91,15 +91,12 @@ impl Ui {
         dispatch: impl FnOnce(&mut dyn Widget, &mut Self),
     ) {
         self.with_semantic_callback_boundary(|ui| {
-            let Some(mut widget) = ui.elements.get_mut(id).and_then(Element::take_widget) else {
+            let Some(mut widget) = ui.elements.take_for_dispatch(id) else {
                 return;
             };
 
-            dispatch(widget.as_mut(), ui);
-
-            if let Some(element) = ui.elements.get_mut(id) {
-                element.restore_widget(widget);
-            }
+            dispatch(widget.widget_mut(), ui);
+            ui.elements.restore_after_dispatch(widget);
         });
     }
 
