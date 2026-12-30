@@ -258,7 +258,7 @@ impl Widget for SliderWidget {
                 changed |= ruler.arrange(ctx.ui_mut(), slider);
             }
         }
-        ArrangeResult::from_layout_changed(changed)
+        ArrangeResult::from_layout_changed(changed).reuse_until_inputs_change()
     }
 
     fn handle_accessibility_action(
@@ -491,7 +491,7 @@ fn thumb_placement(
     let (track, thumb_size) = slider_track_geometry(ui, slider, thumb);
     // Templates can put the thumb in an inset container, so express its
     // placement relative to its actual parent.
-    let parent = ui.get(thumb).and_then(Element::parent).unwrap_or(slider);
+    let parent = ui.parent_id(thumb).unwrap_or(slider);
     let track = track - ui.effective_bounds(parent).origin().to_vec2();
     let travel = (track.width() - thumb_size.width).max(0.);
     LayoutPlacement::absolute_at(

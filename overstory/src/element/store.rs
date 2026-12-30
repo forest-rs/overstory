@@ -118,6 +118,7 @@ impl ElementStore {
             "replacement must preserve selector identity"
         );
         element.widget = Some(widget);
+        element.reuse_arrangement = false;
         self.tree_revision = self.tree_revision.wrapping_add(1);
     }
 

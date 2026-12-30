@@ -357,3 +357,33 @@ fn fill_width_slider_keeps_thumb_ticks_and_labels_aligned_on_resize_and_rtl() {
     assert_eq!(ui.resolved_value(slider, ui.properties().value), Some(100.));
     assert_eq!(ui.effective_bounds(thumb).center(), end);
 }
+
+#[test]
+fn moving_one_thumb_does_not_arrange_unrelated_sliders() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let viewport = Size::new(400., 120.);
+    let a = ui.append(root, Slider::new());
+    let b = ui.append(root, Slider::new());
+    let idle = ui.slot(b, SLOT_SLIDER_THUMB).unwrap();
+    let active = ui.slot(a, SLOT_SLIDER_THUMB).unwrap();
+    ui.compute_layout(viewport);
+    let before = ui.effective_bounds(active);
+    let unchanged = ui.effective_bounds(idle);
+    ui.reset_frame_stats();
+    ui.set_local(a, ui.properties().value, 0.75);
+    ui.compute_layout(viewport);
+    assert!(ui.effective_bounds(active).x0 > before.x0);
+    assert_eq!(ui.effective_bounds(idle), unchanged);
+    assert_eq!(ui.frame_stats().layout_passes, 1);
+    // Update the placement, then observe the new thumb bounds.
+    assert_eq!(ui.frame_stats().arrange_widget_visits, 2);
+    assert_eq!(ui.frame_stats().arrange_widget_reuses, 1);
+
+    // A separate layout edit to the thumb must still reach its owner.
+    ui.reset_frame_stats();
+    ui.set_layout(idle, Layout::new().logical_size(36., 12.));
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(idle).width(), 36.);
+    assert!(ui.frame_stats().arrange_widget_visits > 0);
+}

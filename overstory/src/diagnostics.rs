@@ -248,6 +248,9 @@ pub struct UiFrameStats {
     /// Calls to [`Widget::arrange`](crate::Widget::arrange), including
     /// discovery and callbacks that run without a layout pass.
     pub arrange_widget_visits: usize,
+    /// Stable arrangement callbacks skipped during solves because their
+    /// tracked inputs were unchanged. Excludes default hooks and idle frames.
+    pub arrange_widget_reuses: usize,
     /// Calls to [`Widget::realize_elements`](crate::Widget::realize_elements)
     /// after arrangement. Includes calls to discover default hooks after
     /// tree edits. Skipped hooks and anonymous elements contribute zero.

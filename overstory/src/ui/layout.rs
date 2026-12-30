@@ -99,36 +99,44 @@ impl LayoutHooks {
             keep
         };
         // Take a snapshot before dispatch so that callbacks can schedule more work.
-        if scope == HookScope::Readers {
-            if !ui.invalidation.has_invalidated(channel) {
-                return;
+        if scope == HookScope::Readers && !ui.invalidation.has_invalidated(channel) {
+            return;
+        }
+        ui.invalidation.drain_into(channel, &mut self.pending);
+        // A single reader needs no ordering or discovery pass.
+        if scope == HookScope::Readers && self.pending.len() == 1 {
+            for id in self.pending.iter() {
+                dispatch(id, ui);
             }
-            ui.invalidation.drain_into(channel, &mut self.pending);
-            // A single reader needs no ordering or discovery pass.
-            if self.pending.len() == 1 {
-                for id in self.pending.iter() {
-                    dispatch(id, ui);
-                }
-                return;
-            }
-        } else {
-            // The normal pass already visits every participant.
-            ui.invalidation.clear(channel);
+            return;
         }
 
         let revision = ui.elements.tree_revision();
-        if self.revision != Some(revision) {
+        let discover = self.revision != Some(revision);
+        if discover {
             self.ids.clear();
             super::walk_preorder(ui, ui.root(), &mut self.ids);
-            self.revision = Some(revision);
+            // A partial run cannot validate the other widgets' inputs after
+            // structural changes. Discover them on the next full pass.
+            self.revision = (scope == HookScope::All).then_some(revision);
         }
 
         self.ids.retain(|&id| {
-            if !ui.get(id).is_some_and(Element::has_widget_identity) {
+            let Some(element) = ui.get(id).filter(|el| el.has_widget_identity()) else {
                 return false;
-            }
-            if scope == HookScope::Readers && !self.pending.contains(id) {
-                return true;
+            };
+            if !self.pending.contains(id) {
+                if scope == HookScope::Readers {
+                    return true;
+                }
+                if phase == Phase::Arrange
+                    && !discover
+                    && element.reuse_arrangement
+                    && !ui.arrange_batch.contains(id)
+                {
+                    ui.frame_stats.arrange_widget_reuses += 1;
+                    return true;
+                }
             }
             dispatch(id, ui)
         });
@@ -163,8 +171,7 @@ impl Ui {
     /// Returns the resolved inline direction for an element.
     #[must_use]
     pub fn layout_direction(&self, id: ElementId) -> Option<LayoutDirection> {
-        let element = self.get(id)?;
-        Some(self.resolve_value_for(element, self.properties.layout_direction))
+        self.resolved_value(id, self.properties.layout_direction)
     }
 
     /// Sets an element's layout contribution.
@@ -366,7 +373,18 @@ impl Ui {
     /// Resolves the effective `LayoutPlacement` for `id` through the cascade.
     #[must_use]
     pub fn effective_layout_placement(&self, id: ElementId) -> LayoutPlacement {
-        self.effective_layout(id).placement()
+        // The placement longhand overrides the shorthand only when non-auto.
+        // Avoid resolving unrelated size, spacing, alignment and visibility.
+        let placement = self
+            .resolved_value(id, self.properties.layout_placement)
+            .unwrap_or_default();
+        if placement == LayoutPlacement::Auto {
+            self.resolved_value(id, self.properties.layout)
+                .unwrap_or_default()
+                .placement()
+        } else {
+            placement
+        }
     }
 
     /// Computes layout for the tree against the given viewport size and
@@ -616,13 +634,18 @@ impl Ui {
         hooks.run(self, Phase::Arrange, scope, |id, widget, ui| {
             ui.frame_stats.arrange_widget_visits += 1;
             let mut ctx = crate::behavior::ArrangeContext::new(id, ui);
-            if widget.arrange(&mut ctx).layout_changed() {
+            let result = widget.arrange(&mut ctx);
+            let default_for = ctx.default_for;
+            if let Some(element) = ui.elements.get_mut(id) {
+                element.reuse_arrangement = result.reusable;
+            }
+            if result.layout_changed() {
                 causes.push(LayoutStabilizationCause {
                     element: id,
                     phase: LayoutStabilizationPhase::Arrange,
                 });
             }
-            ctx.default_for
+            default_for
         });
         self.arrange_hooks = hooks;
     }
