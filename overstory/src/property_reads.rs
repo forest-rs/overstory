@@ -13,7 +13,7 @@ use smallvec::SmallVec;
 use understory_property::{PropertyId, PropertyRegistry, ReadDependencies};
 
 use crate::ElementId;
-use crate::channels::{ARRANGE, GEOMETRY, LAYOUT, PAINT};
+use crate::channels::{ARRANGE, ARRANGE_WIDGET, GEOMETRY, LAYOUT, PAINT, REALIZE_ELEMENTS};
 
 pub(crate) use crate::inspection::PropertyReadPhase as Phase;
 
@@ -21,7 +21,9 @@ impl Phase {
     pub(crate) fn channel(self) -> invalidation::Channel {
         match self {
             Self::Paint => PAINT,
-            Self::Measure | Self::Arrange | Self::Realize => LAYOUT,
+            Self::Measure => LAYOUT,
+            Self::Arrange => ARRANGE_WIDGET,
+            Self::Realize => REALIZE_ELEMENTS,
         }
     }
 }

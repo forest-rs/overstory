@@ -205,6 +205,9 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     /// state writes layout-affecting properties and the UI should run another
     /// layout pass before element realization and presentation.
     ///
+    /// A tracked input change can also invoke this hook on the current
+    /// bounds without another layout pass.
+    ///
     /// Overriding this method is sufficient to participate. Returning
     /// `UNCHANGED` keeps the hook active on subsequent layout passes.
     fn arrange(&mut self, ctx: &mut ArrangeContext<'_>) -> ArrangeResult {
@@ -219,6 +222,9 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     /// here. Return [`ElementRealizeResult::CHANGED`] when synchronization
     /// changed the element tree or layout and the UI should run another layout
     /// pass before presenting.
+    ///
+    /// A tracked input change can also invoke this hook on the current
+    /// bounds without another layout pass.
     ///
     /// Overriding this method is sufficient to participate. Returning
     /// `UNCHANGED` keeps the hook active on subsequent layout passes.

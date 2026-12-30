@@ -9,6 +9,10 @@
 //! STYLE -> TEMPLATE -> LAYOUT -> ARRANGE -> GEOMETRY -> PAINT -> COMPOSE
 //! ```
 //!
+//! Widget reads can also request `ARRANGE_WIDGET` or `REALIZE_ELEMENTS`
+//! independently. Both cascade to `PAINT` because a callback can cache
+//! presentation state. Neither forces a new layout solve on its own.
+//!
 //! These are wired as a channel cascade on
 //! [`invalidation::InvalidationTracker::add_cascade`] in
 //! [`crate::Ui::new`]: marking any upstream channel auto-marks every
@@ -69,3 +73,9 @@ pub const COMPOSE: Channel = Channel::new(6);
 /// to track dirty bindings. Not part of the regular cascade; Overstory
 /// reserves channel id 7 so the binding set has a unique slot.
 pub const BINDING: Channel = Channel::new(7);
+
+/// Run a widget's arrangement callback on the current solved geometry.
+pub const ARRANGE_WIDGET: Channel = Channel::new(8);
+
+/// Reconcile a widget's children against the current solved geometry.
+pub const REALIZE_ELEMENTS: Channel = Channel::new(9);

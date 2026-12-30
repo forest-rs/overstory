@@ -309,8 +309,16 @@ mod tests {
         let progress = ui.append(root, ProgressBar::new().value(0.25).size(200.0, 20.0));
         ui.compute_layout(Size::new(300.0, 40.0));
 
+        ui.reset_frame_stats();
         ui.set_local(progress, ui.properties().value, 0.75);
+        assert!(!ui.invalidation().has_invalidated(crate::channels::LAYOUT));
+        assert!(
+            ui.invalidation()
+                .is_invalidated(progress, crate::channels::ARRANGE_WIDGET)
+        );
         ui.compute_layout(Size::new(300.0, 40.0));
+        // Updating the fill width requires one real solve after the callback.
+        assert_eq!(ui.frame_stats().layout_passes, 1);
 
         let fill = ui.slot(progress, SLOT_PROGRESS_BAR_FILL).unwrap();
         let label = ui.slot(progress, SLOT_PROGRESS_BAR_LABEL).unwrap();
@@ -337,8 +345,16 @@ mod tests {
         );
         ui.compute_layout(Size::new(300.0, 40.0));
 
+        ui.reset_frame_stats();
         ui.set_local(progress, ui.properties().value, 0.75);
+        assert!(!ui.invalidation().has_invalidated(crate::channels::LAYOUT));
+        assert!(
+            ui.invalidation()
+                .is_invalidated(progress, crate::channels::ARRANGE_WIDGET)
+        );
         ui.compute_layout(Size::new(300.0, 40.0));
+        // Updating the fill width requires one real solve after the callback.
+        assert_eq!(ui.frame_stats().layout_passes, 1);
 
         let fill = ui.slot(progress, SLOT_PROGRESS_BAR_FILL).unwrap();
         let label = ui.slot(progress, SLOT_PROGRESS_BAR_LABEL).unwrap();

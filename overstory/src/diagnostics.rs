@@ -77,6 +77,10 @@ pub struct LayoutStabilizationCause {
 }
 
 /// Count of invalidation-channel marks observed during a frame.
+///
+/// Multiple marks for one reader can result in a single callback. Use
+/// `..Default::default()` to initialize the new `arrange_widget` and
+/// `realize_elements` fields when constructing counters.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ChannelMarkStats {
     /// Number of `STYLE` channel marks.
@@ -93,6 +97,10 @@ pub struct ChannelMarkStats {
     pub paint: usize,
     /// Number of `COMPOSE` channel marks.
     pub compose: usize,
+    /// Requests for arrangement callbacks on already solved geometry.
+    pub arrange_widget: usize,
+    /// Requests for child realization on already solved geometry.
+    pub realize_elements: usize,
     /// Number of binding-runtime channel marks.
     pub binding: usize,
 }
@@ -113,6 +121,10 @@ impl ChannelMarkStats {
             self.paint += 1;
         } else if channel == COMPOSE {
             self.compose += 1;
+        } else if channel == crate::channels::ARRANGE_WIDGET {
+            self.arrange_widget += 1;
+        } else if channel == crate::channels::REALIZE_ELEMENTS {
+            self.realize_elements += 1;
         } else if channel == BINDING {
             self.binding += 1;
         }
@@ -169,6 +181,9 @@ impl BindingWorkStats {
 }
 
 /// Counters collected while driving one UI frame.
+///
+/// Use `..Default::default()` for the new `arrange_widget_visits` counter
+/// when constructing stats by hand.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct UiFrameStats {
     /// Host-supplied wall-clock timings for the most recently prepared frame.
@@ -224,6 +239,9 @@ pub struct UiFrameStats {
     /// Writes to local bounds during arrangement. An element whose local
     /// rectangle is unchanged contributes zero, even when visited.
     pub bounds_written: usize,
+    /// Calls to [`Widget::arrange`](crate::Widget::arrange), including
+    /// discovery and callbacks that run without a layout pass.
+    pub arrange_widget_visits: usize,
     /// Calls to [`Widget::realize_elements`](crate::Widget::realize_elements)
     /// after arrangement. Includes calls to discover default hooks after
     /// tree edits. Skipped hooks and anonymous elements contribute zero.
