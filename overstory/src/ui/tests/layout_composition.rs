@@ -1730,3 +1730,150 @@ fn replacing_a_widget_in_place_discovers_its_layout_hooks() {
     assert_eq!(calls.get(), 4);
     assert_eq!(ui.frame_stats().element_realize_visits, 1);
 }
+
+#[test]
+fn arrangement_checks_rounding_below_an_unchanged_sibling() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let first = ui.insert_child(root);
+    let sibling = ui.insert_child(root);
+    let leaf = ui.insert_child(sibling);
+    ui.set_layout(root, Layout::row(0.).logical_size(120., 40.));
+    ui.set_layout(first, Layout::new().logical_size(10., 40.));
+    ui.set_layout(sibling, Layout::new().logical_size(50., 40.));
+    ui.set_layout(leaf, Layout::new().logical_size(10.375, 10.));
+    let viewport = Size::new(120., 40.);
+    ui.compute_layout(viewport);
+    let old = ui.effective_bounds(sibling);
+    assert_eq!(ui.effective_bounds(leaf).width(), 10.);
+    ui.reset_frame_stats();
+    // The sibling rounds to the same rectangle, but its child's cumulative
+    // fractional right edge crosses a pixel boundary.
+    ui.set_layout(first, Layout::new().logical_size(10.25, 40.));
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(sibling), old);
+    assert_eq!(ui.effective_bounds(leaf).width(), 11.);
+    assert_eq!(ui.hit_test(Point::new(20.5, 5.)), Some(leaf));
+    assert_eq!(ui.frame_stats().bounds_written, 1);
+    assert_eq!(ui.frame_stats().geometry_refreshes, 2);
+}
+
+#[test]
+fn arrangement_without_a_solve_visits_only_the_requested_subtree() {
+    #[derive(Debug)]
+    struct Viewport;
+    impl Widget for Viewport {
+        fn child_layout_offset(&self, _: &Element) -> Vec2 {
+            Vec2::new(-5., 0.)
+        }
+        fn is_hit_test_subtree_visible(&self, _: &Element) -> bool {
+            false
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let viewport = Size::new(200., 80.);
+    let parent = ui.append_widget(root, Box::new(Viewport));
+    let middle = ui.insert_child(parent);
+    let target = ui.insert_child(middle);
+    let child = ui.insert_child(target);
+    let sibling = ui.insert_child(root);
+    ui.set_layout(
+        parent,
+        Layout::new().logical_size(90., 80.).absolute_at(30., 0.),
+    );
+    ui.set_layout(
+        sibling,
+        Layout::new().logical_size(40., 40.).absolute_at(150., 0.),
+    );
+    for id in [middle, target, child] {
+        ui.set_layout(id, Layout::new().logical_size(50., 40.));
+    }
+    ui.compute_layout(viewport);
+    let point = Point::new(35., 10.);
+    let original_hit = ui.hit_test(point);
+    assert_ne!(original_hit, Some(child));
+    ui.reset_frame_stats();
+    ui.mark_channels(target, ARRANGE.into());
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(child).x0, 25.);
+    assert_eq!(ui.hit_test(point), original_hit);
+    assert_eq!(ui.frame_stats().layout_passes, 0);
+    assert_eq!(ui.frame_stats().bounds_written, 0);
+    assert_eq!(ui.frame_stats().layout_boxes_rounded, 0);
+    assert_eq!(ui.frame_stats().geometry_refreshes, 2);
+
+    // A marked child must not be visited twice if an ancestor is also dirty.
+    ui.reset_frame_stats();
+    ui.mark_channels(child, ARRANGE.into());
+    ui.mark_channels(middle, ARRANGE.into());
+    ui.compute_layout(viewport);
+    assert_eq!(ui.frame_stats().layout_boxes_rounded, 0);
+    assert_eq!(ui.frame_stats().geometry_refreshes, 3);
+    assert_eq!(ui.hit_test(point), original_hit);
+}
+
+#[test]
+fn arranging_one_descendant_keeps_the_placed_overlay_origin() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let viewport = Size::new(200., 120.);
+    let overlay = ui.insert_child(root);
+    let content = ui.insert_child(overlay);
+    ui.set_layout(overlay, Layout::new().logical_size(50., 50.));
+    ui.set_layout(content, Layout::new().logical_size(20., 20.));
+    ui.compute_layout(viewport);
+    let placed = Point::new(70., 40.);
+    ui.arrange_overlay_at(overlay, placed);
+    assert_eq!(ui.effective_bounds(content).origin(), placed);
+    ui.set_layout(content, Layout::new().logical_size(30., 20.));
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(content).origin(), placed);
+    assert_eq!(ui.hit_test(Point::new(95., 48.)), Some(content));
+}
+
+#[test]
+fn resizing_the_viewport_keeps_fixed_branches_intact() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let fixed = ui.insert_child(root);
+    let fluid = ui.insert_child(root);
+    ui.set_layout(root, Layout::column(0.).percent_size(1., 1.));
+    ui.set_layout(
+        fixed,
+        Layout::new().logical_size(50., 20.).absolute_at(0., 0.),
+    );
+    ui.set_layout(
+        fluid,
+        Layout::new().percent_size(0.5, 0.5).absolute_at(0., 40.),
+    );
+    ui.compute_layout(Size::new(200., 80.));
+    let original = ui.effective_bounds(fixed);
+    assert_eq!(ui.effective_bounds(fluid).width(), 100.);
+    ui.reset_frame_stats();
+    ui.compute_layout(Size::new(300., 80.));
+    assert_eq!(ui.effective_bounds(fixed), original);
+    assert_eq!(ui.effective_bounds(fluid).width(), 150.);
+    assert_eq!(ui.hit_test(Point::new(140., 60.)), Some(fluid));
+    let stats = ui.frame_stats();
+    assert_eq!(stats.layout_style_updates, 0);
+    assert_eq!(stats.layout_boxes_rounded, 3);
+    assert_eq!(stats.geometry_refreshes, 2);
+}
+
+#[test]
+fn resizing_moves_descendants_with_a_fixed_width_rtl_root() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let child = ui.insert_child(root);
+    ui.set_layout_direction(root, crate::LayoutDirection::Rtl);
+    ui.set_layout(root, Layout::row(0.).logical_size(100., 40.));
+    ui.set_layout(child, Layout::new().logical_size(20., 20.));
+    ui.compute_layout(Size::new(200., 40.));
+    let before = ui.effective_bounds(child);
+    ui.compute_layout(Size::new(240., 40.));
+    let after = ui.effective_bounds(child);
+    assert_eq!(after, before + Vec2::new(40., 0.));
+    assert_eq!(ui.hit_test(after.center()), Some(child));
+    assert_ne!(ui.hit_test(before.center()), Some(child));
+}

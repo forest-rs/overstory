@@ -182,8 +182,8 @@ impl BindingWorkStats {
 
 /// Counters collected while driving one UI frame.
 ///
-/// Use `..Default::default()` for the new `arrange_widget_visits` counter
-/// when constructing stats by hand.
+/// Use `..Default::default()` when constructing stats by hand to initialize
+/// the arrangement counters.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct UiFrameStats {
     /// Host-supplied wall-clock timings for the most recently prepared frame.
@@ -236,6 +236,12 @@ pub struct UiFrameStats {
     pub layout_style_updates: usize,
     /// Widget measure callbacks invoked by the layout engine.
     pub measured_widgets: usize,
+    /// Solver boxes visited during pixel rounding, including unchanged
+    /// boxes. Each stabilization pass contributes its own traversal.
+    pub layout_boxes_rounded: usize,
+    /// Elements whose picking, clip and composition state was refreshed
+    /// during arrangement. A refresh can leave the stored geometry unchanged.
+    pub geometry_refreshes: usize,
     /// Writes to local bounds during arrangement. An element whose local
     /// rectangle is unchanged contributes zero, even when visited.
     pub bounds_written: usize,

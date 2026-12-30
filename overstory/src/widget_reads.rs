@@ -24,6 +24,7 @@ impl Phase {
             Self::Paint => PAINT,
             Self::Measure => LAYOUT,
             Self::Arrange => ARRANGE_WIDGET,
+            Self::ChildOffset => ARRANGE,
             Self::Realize => REALIZE_ELEMENTS,
         }
     }
