@@ -111,6 +111,8 @@ pub struct Element {
     /// Whether this element was created with widget identity. Kept separate
     /// from `widget` because event dispatch temporarily takes the widget out.
     has_widget_identity: bool,
+    /// The last stable arrangement opted into reuse between input changes.
+    pub(crate) reuse_arrangement: bool,
     /// Stable selector type identity copied from the widget at insertion.
     type_tag: Option<TypeTag>,
 }
@@ -153,6 +155,7 @@ impl Element {
             pseudos: SmallVec::new(),
             widget,
             has_widget_identity,
+            reuse_arrangement: false,
             type_tag,
         }
     }

@@ -202,7 +202,9 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     /// bounds without another layout pass.
     ///
     /// Overriding this method is sufficient to participate. Returning
-    /// `UNCHANGED` keeps the hook active on subsequent layout passes.
+    /// `UNCHANGED` keeps the hook active on subsequent layout passes. Use
+    /// [`ArrangeResult::reuse_until_inputs_change`] when the result depends
+    /// entirely on tracked inputs.
     fn arrange(&mut self, ctx: &mut ArrangeContext<'_>) -> ArrangeResult {
         ctx.default_for = Some(core::any::TypeId::of::<Self>());
         ArrangeResult::UNCHANGED

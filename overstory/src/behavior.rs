@@ -104,23 +104,47 @@ impl fmt::Debug for ArrangeContext<'_> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ArrangeResult {
     layout_changed: bool,
+    pub(crate) reusable: bool,
 }
 
 impl ArrangeResult {
     /// No layout-affecting arranged state changed.
     pub const UNCHANGED: Self = Self {
         layout_changed: false,
+        reusable: false,
     };
 
     /// Layout-affecting arranged state changed.
     pub const LAYOUT_CHANGED: Self = Self {
         layout_changed: true,
+        reusable: false,
     };
 
     /// Creates a result from a layout-change flag.
     #[must_use]
     pub const fn from_layout_changed(layout_changed: bool) -> Self {
-        Self { layout_changed }
+        Self {
+            layout_changed,
+            reusable: false,
+        }
+    }
+
+    /// Allows reuse of a stable result across unrelated layout solves.
+    ///
+    /// Only opt in when every input is tracked, for example via
+    /// [`ArrangeContext::effective_bounds`] or [`Ui::resolved_value`].
+    /// Raw element and property-store reads do not register dependencies.
+    /// Explicitly mark [`crate::channels::ARRANGE_WIDGET`] if untracked state
+    /// changes. See [`Ui::input_readers`] to inspect the subscriptions.
+    ///
+    /// The widget still runs on changes to the retained tree, its own layout
+    /// or a tracked input. A result requesting another solve always gets a
+    /// follow-up call. A later call can return [`Self::UNCHANGED`] to resume
+    /// participating in every solve.
+    #[must_use]
+    pub const fn reuse_until_inputs_change(mut self) -> Self {
+        self.reusable = !self.layout_changed;
+        self
     }
 
     /// Returns whether arrangement changed layout-affecting state and the UI

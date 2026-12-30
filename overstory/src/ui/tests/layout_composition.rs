@@ -1814,6 +1814,48 @@ fn arrangement_without_a_solve_visits_only_the_requested_subtree() {
 }
 
 #[test]
+fn reusable_arrangement_observes_inputs_and_can_return_to_every_pass() {
+    #[derive(Debug)]
+    struct Probe(ElementId);
+    impl Widget for Probe {
+        fn arrange(&mut self, ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
+            let ui = ctx.ui();
+            if ui.resolved_value(self.0, ui.properties().value) == Some(0.) {
+                crate::ArrangeResult::UNCHANGED.reuse_until_inputs_change()
+            } else {
+                crate::ArrangeResult::UNCHANGED
+            }
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let source = ui.insert_child(root);
+    let reader = ui.append_widget(root, Box::new(Probe(source)));
+    let viewport = Size::new(120., 40.);
+    ui.compute_layout(viewport);
+    ui.reset_frame_stats();
+    ui.mark_channels(source, LAYOUT.into());
+    ui.compute_layout(viewport);
+    assert_eq!(ui.frame_stats().arrange_widget_reuses, 1);
+    assert_eq!(ui.frame_stats().arrange_widget_visits, 0);
+    ui.mark_channels(reader, LAYOUT.into());
+    ui.compute_layout(viewport);
+    assert_eq!(ui.frame_stats().arrange_widget_visits, 1);
+    ui.reset_frame_stats();
+    ui.insert_child(root);
+    ui.compute_layout(viewport);
+    // Structural changes rediscover both the root and our probe.
+    assert_eq!(ui.frame_stats().arrange_widget_visits, 2);
+    ui.reset_frame_stats();
+    ui.set_local(source, ui.properties().value, 0.5);
+    ui.compute_layout(viewport);
+    assert_eq!(ui.frame_stats().arrange_widget_visits, 1);
+    ui.mark_channels(source, LAYOUT.into());
+    ui.compute_layout(viewport);
+    assert_eq!(ui.frame_stats().arrange_widget_visits, 2);
+}
+
+#[test]
 fn arranging_one_descendant_keeps_the_placed_overlay_origin() {
     let mut ui = Ui::new();
     let root = ui.root();
