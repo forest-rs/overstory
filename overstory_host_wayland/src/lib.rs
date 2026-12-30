@@ -10,6 +10,11 @@
 //! delegated to `overstory_presenter_wgpu`. It explicitly does not own
 //! Overstory UI semantics, input normalization, or platform-independent frame
 //! scheduling policy.
+//!
+//! When the compositor advertises `text-input-v3`, the host synchronizes
+//! the focused editor's surrounding text and caret and applies IME edits at
+//! the protocol's `done` boundary. Keyboard input also works without this
+//! optional protocol.
 
 extern crate alloc;
 
@@ -24,3 +29,6 @@ mod unsupported;
 
 #[cfg(not(target_os = "linux"))]
 pub use unsupported::{HostResult, UnsupportedPlatform, WindowOptions, run};
+
+#[cfg(any(target_os = "linux", test))]
+mod text_input;

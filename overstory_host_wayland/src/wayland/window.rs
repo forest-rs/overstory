@@ -38,6 +38,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
 };
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use super::{HostResult, WaylandHostError, WindowOptions};
@@ -94,12 +95,14 @@ pub(super) struct App {
     compositor: Option<wl_compositor::WlCompositor>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,
     seat: Option<wl_seat::WlSeat>,
+    text_manager: Option<ZwpTextInputManagerV3>,
+    pub(super) ime: Option<super::ime::Ime>,
     output: Option<wl_output::WlOutput>,
     /// `wp_presentation` global, bound when the compositor offers it. Its clock
     /// and per-frame feedback are what lift pacing to vsync-aligned prediction;
     /// `None` keeps the host on monotonic, pacing-only timing.
     presentation: Option<wp_presentation::WpPresentation>,
-    wl_surface: Option<wl_surface::WlSurface>,
+    pub(super) wl_surface: Option<wl_surface::WlSurface>,
     xdg_surface: Option<xdg_surface::XdgSurface>,
     xdg_toplevel: Option<xdg_toplevel::XdgToplevel>,
     configured: bool,
@@ -142,6 +145,8 @@ impl App {
             compositor: None,
             wm_base: None,
             seat: None,
+            text_manager: None,
+            ime: None,
             output: None,
             presentation: None,
             wl_surface: None,
@@ -509,6 +514,9 @@ where
             app.ensure_frame_callback(&qh);
         }
 
+        // Layout and timers can move the caret without a seat event.
+        app.sync_ime(false);
+
         // Flush every request queued above — surface acks, a resize commit, a
         // woken frame callback — before parking on the socket.
         connection.flush()?;
@@ -607,6 +615,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
             // batches scroll axes by `frame` on pointers that support it.
             state.seat_reducer = SeatReducer::for_version(seat_version);
             state.seat = Some(seat);
+        } else if interface.as_str() == ZwpTextInputManagerV3::interface().name {
+            state.text_manager = Some(registry.bind(name, 1, qh, ()));
         } else if interface.as_str() == wl_output::WlOutput::interface().name {
             let output: wl_output::WlOutput = registry.bind(name, version.min(4), qh, ());
             state.output = Some(output);
@@ -622,6 +632,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for App {
             let manager: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1 =
                 registry.bind(name, version.min(2), qh, ());
             state.cursor_shape_manager = Some(manager);
+        }
+        // The optional manager and seat globals may arrive in either order.
+        if state.ime.is_none()
+            && let (Some(manager), Some(seat)) = (&state.text_manager, &state.seat)
+        {
+            state.ime = Some(super::ime::Ime::new(manager, seat, qh));
         }
     }
 }

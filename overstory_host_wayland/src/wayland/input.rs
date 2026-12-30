@@ -56,6 +56,7 @@ impl App {
                 }
             }
             cursor = host.cursor_update();
+            self.sync_ime(false);
         }
         if let Some(cursor) = cursor {
             self.cursor_icon = cursor;
