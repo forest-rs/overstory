@@ -330,7 +330,10 @@ fn slider_row(
                     .small_change(step)
                     .value(initial)
                     .fill_width()
-                    .on_value_changed(move |ui, event| {
+                    .on_edit(move |ui, event| {
+                        if event.phase == overstory::controls::edit::EditPhase::Began {
+                            return;
+                        }
                         apply_for_cb(ui, subject, event.value);
                         let text_prop = ui.properties().text;
                         ui.set_local(readout, text_prop, format_value(event.value, unit));

@@ -15,6 +15,7 @@ pub mod checkbox;
 pub(crate) mod choice;
 pub(crate) mod disclosure;
 pub mod divider;
+pub mod edit;
 pub mod expander;
 pub mod indexed_stack;
 pub mod list;

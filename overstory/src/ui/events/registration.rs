@@ -15,7 +15,7 @@ use super::super::Ui;
 ///
 /// This is the escape hatch for app code that needs pointer, key, focus,
 /// scroll, click, or drag routing directly. Prefer semantic control callbacks
-/// such as `Button::on_activate`, `Slider::on_value_changed`, or
+/// such as `Button::on_activate`, `Slider::on_edit`, or
 /// `TextInput::on_submit` when the code is responding to control intent rather
 /// than low-level input.
 pub struct RoutedEvents<'a> {

@@ -113,6 +113,13 @@ fn is_primary_activation_contact(event: &PointerButtonEvent) -> bool {
         || (event.button.is_none() && matches!(event.pointer.pointer_type, PointerType::Touch))
 }
 
+impl PointerRoutedEvent<'_> {
+    pub(crate) fn is_primary_release(&self) -> bool {
+        self.kind == RoutedEventKind::PointerUp
+            && matches!(self.raw, Some(PointerEvent::Up(event)) if is_primary_activation_contact(event))
+    }
+}
+
 fn is_context_menu_contact(event: &PointerButtonEvent) -> bool {
     event.button == Some(PointerButton::Secondary)
 }

@@ -1,7 +1,7 @@
 // Copyright 2026 the Overstory Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use ui_events::keyboard::KeyboardEvent;
+use ui_events::keyboard::{Key, KeyState, KeyboardEvent, NamedKey};
 use understory_focus::Navigation;
 
 use crate::event_runtime::{KeyDispatchResult, RoutedEventKind};
@@ -9,8 +9,6 @@ use crate::event_runtime::{KeyDispatchResult, RoutedEventKind};
 use super::super::Ui;
 
 fn focus_navigation_for_key(event: &KeyboardEvent) -> Option<Navigation> {
-    use ui_events::keyboard::{Key, KeyState, NamedKey};
-
     if event.state != KeyState::Down || !matches!(&event.key, Key::Named(NamedKey::Tab)) {
         return None;
     }
@@ -22,8 +20,6 @@ fn focus_navigation_for_key(event: &KeyboardEvent) -> Option<Navigation> {
 }
 
 fn is_context_menu_key(event: &KeyboardEvent) -> bool {
-    use ui_events::keyboard::{Key, KeyState, NamedKey};
-
     event.state == KeyState::Down
         && (matches!(&event.key, Key::Named(NamedKey::ContextMenu))
             || (event.modifiers.shift() && matches!(&event.key, Key::Named(NamedKey::F10))))
@@ -43,6 +39,7 @@ impl Ui {
     /// Routes `event` through the framework keyboard policy and,
     /// when appropriate, to the currently focused element.
     ///
+    /// Escape cancels an active pointer edit before dismissing popups.
     /// Tab / Shift+Tab focus navigation is handled by `Ui` before
     /// ordinary key handlers run. Other keys route along the
     /// responder capture → target → bubble path rooted at the
@@ -51,6 +48,18 @@ impl Ui {
     #[must_use]
     pub fn dispatch_key(&mut self, event: &KeyboardEvent) -> KeyDispatchResult {
         let previous_focus = self.focus.focused();
+        if self.events.pointer_edit.is_some()
+            && event.state == KeyState::Down
+            && matches!(event.key, Key::Named(NamedKey::Escape))
+        {
+            self.clear_pointer_session();
+            return KeyDispatchResult {
+                handled: true,
+                propagation_stopped: true,
+                focus_changed: previous_focus != self.focus.focused(),
+                focused: self.focus.focused(),
+            };
+        }
         if self.dismiss_popup_for_escape(event) {
             return KeyDispatchResult {
                 handled: true,

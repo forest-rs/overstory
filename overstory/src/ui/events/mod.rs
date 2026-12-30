@@ -6,7 +6,7 @@
 //! Event authoring has three layers:
 //!
 //! - Controls expose semantic callbacks such as `Button::on_activate` and
-//!   `Slider::on_value_changed`. App code should use these when responding to
+//!   `Slider::on_edit`. App code should use these when responding to
 //!   control intent.
 //! - [`crate::Ui::events`] exposes advanced raw routed input for app code that needs
 //!   route phases, handled-event observation, pointer capture, or custom

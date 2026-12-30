@@ -12,6 +12,7 @@ use understory_property::{DependencyObjectExt, Property};
 
 use crate::ElementSpecExt;
 use crate::behavior::{ArrangeContext, ArrangeResult};
+use crate::controls::edit::ValueEdit;
 use crate::controls::scroll::ScrollBar;
 use crate::element::Element;
 use crate::element::ElementId;
@@ -121,6 +122,15 @@ impl<E: 'static> CallbackSlot<E> {
         if should_restore {
             *self.handler.borrow_mut() = Some(callback);
         }
+    }
+}
+
+// A closing snapshot must survive removal, including removal by a preview
+// handler. Other callbacks still require a live source at dispatch time.
+impl<T: 'static> CallbackSlot<ValueEdit<T>> {
+    pub(crate) fn dispatch_edit(&self, ui: &mut Ui, event: ValueEdit<T>) {
+        let slot = self.clone();
+        ui.enqueue_edit_snapshot(move |ui| slot.dispatch_now(ui, event));
     }
 }
 

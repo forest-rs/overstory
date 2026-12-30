@@ -137,7 +137,7 @@ impl HandlerFamily for PointerHandlers {
 ///
 /// Handler options are the raw-input escape hatch. Ordinary app code should
 /// prefer semantic callbacks such as `Button::on_activate` or
-/// `Slider::on_value_changed`; use these options when code needs capture,
+/// `Slider::on_edit`; use these options when code needs capture,
 /// bubble, handled-event observation, or custom gesture routing.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoutedHandlerOptions {
@@ -1035,6 +1035,13 @@ impl ScrollEvent<'_> {
     }
 }
 
+/// A control can tie one reversible edit to primary pointer capture.
+/// The control owns its value and rollback policy.
+pub(crate) struct PointerEdit {
+    pub(crate) owner: ElementId,
+    pub(crate) cancel: fn(&mut Ui, ElementId),
+}
+
 /// Routed event handler stores and in-flight removal tracking.
 pub(crate) struct EventRuntime {
     /// App raw click handlers keyed by current route element.
@@ -1057,6 +1064,7 @@ pub(crate) struct EventRuntime {
     press_target: Option<ElementId>,
     /// Explicit pointer capture target for move/up/cancel routing.
     pointer_capture: Option<ElementId>,
+    pub(crate) pointer_edit: Option<PointerEdit>,
     /// Only one contact drives the shared hover, click and drag recognizers.
     pub(crate) primary_contact: Option<(PointerInfo, ElementId)>,
     /// Concurrent contacts keep their own raw routes until up or cancellation.
@@ -1084,6 +1092,7 @@ impl EventRuntime {
             clicks: ClickState::new(),
             press_target: None,
             pointer_capture: None,
+            pointer_edit: None,
             primary_contact: None,
             other_contacts: Vec::new(),
             routing_other_contact: false,
