@@ -1162,7 +1162,7 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed8fc5fa81f4bf159a67873d2536575bc7b6e4cc21453aa232573372b19aac6b"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "linebender_resource_handle",
  "memmap2",
  "objc2 0.6.5",
@@ -1187,7 +1187,7 @@ dependencies = [
  "footfall_core",
  "footfall_runtime",
  "footfall_session",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -1203,7 +1203,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf31ac21426cc0e5ceffe0cc81388c1233ad17497728a9584ba1f84c0ceca1f8"
 dependencies = [
  "footfall_core",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -1214,7 +1214,7 @@ checksum = "665b89b8ac534b819262bc0f2d09bf164f1c5193d258b22292f04220a0f6c480"
 dependencies = [
  "footfall_core",
  "footfall_runtime",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -1406,7 +1406,7 @@ checksum = "8f12d45bbb0eaf85805a439703c636124b4e70d7a5b5ca97affac0171189c603"
 dependencies = [
  "bytemuck",
  "foldhash",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "log",
  "peniko",
  "png",
@@ -1506,9 +1506,9 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.17.1"
+version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
  "foldhash",
  "rustc-std-workspace-alloc",
@@ -1751,16 +1751,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d466e9454f08e4a911e14806c24e16fba1b4c121d1ea474396f396069cf949d9"
 dependencies = [
  "equivalent",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
 name = "invalidation"
-version = "0.2.0"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2217040acf2f123ec9ed6c37c368ba66d1e5a9f2048478c1fdd861bb5cfdecd"
+checksum = "164f781df604f76a376e35e1c02edbd8bf65089c728a752ce3d48b3ea92b0491"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -2170,7 +2170,7 @@ dependencies = [
  "cfg_aliases",
  "codespan-reporting",
  "half",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "indexmap",
  "libm",
  "log",
@@ -2189,7 +2189,7 @@ version = "30.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "590afbf58a6f4f62873cd5cff4468061844bafa1cdf399cc954537c22d768d49"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "indexmap",
  "rustc-hash",
  "thiserror 2.0.18",
@@ -2630,7 +2630,7 @@ dependencies = [
  "accesskit",
  "cursor-icon",
  "frameclock",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "imaging",
  "invalidation",
  "kurbo",
@@ -3015,7 +3015,7 @@ checksum = "61c998861be0826caf644770d2c2471af7c8167d39094dc863fa02e46de7ae73"
 dependencies = [
  "core_maths",
  "fontique",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "linebender_resource_handle",
  "parlance",
  "parley_engine",
@@ -4226,7 +4226,7 @@ dependencies = [
 [[package]]
 name = "understory_animation"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "libm",
  "understory_animation_timeline",
@@ -4237,7 +4237,7 @@ dependencies = [
 [[package]]
 name = "understory_animation_timeline"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "understory_timing",
 ]
@@ -4245,7 +4245,7 @@ dependencies = [
 [[package]]
 name = "understory_axis"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "libm",
 ]
@@ -4253,7 +4253,7 @@ dependencies = [
 [[package]]
 name = "understory_box_decoration"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "kurbo",
  "libm",
@@ -4262,7 +4262,7 @@ dependencies = [
 [[package]]
 name = "understory_box_tree"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "bitflags 2.11.1",
  "kurbo",
@@ -4272,7 +4272,7 @@ dependencies = [
 [[package]]
 name = "understory_event_state"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "kurbo",
 ]
@@ -4284,7 +4284,7 @@ version = "0.0.1"
 [[package]]
 name = "understory_focus"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "kurbo",
  "understory_box_tree",
@@ -4294,16 +4294,16 @@ dependencies = [
 [[package]]
 name = "understory_index"
 version = "0.0.1"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "smallvec",
 ]
 
 [[package]]
 name = "understory_layer_tree"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=be8b76085edfca84780889f8a4fcf1ea1cce7900#be8b76085edfca84780889f8a4fcf1ea1cce7900"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "kurbo",
 ]
@@ -4311,7 +4311,7 @@ dependencies = [
 [[package]]
 name = "understory_motion"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "kurbo",
  "libm",
@@ -4322,9 +4322,9 @@ dependencies = [
 [[package]]
 name = "understory_node_graph"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "invalidation",
  "kurbo",
  "understory_selection",
@@ -4334,9 +4334,9 @@ dependencies = [
 [[package]]
 name = "understory_outline"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -4352,7 +4352,7 @@ dependencies = [
 [[package]]
 name = "understory_precise_hit"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "kurbo",
 ]
@@ -4360,9 +4360,9 @@ dependencies = [
 [[package]]
 name = "understory_presentation"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "parlance",
  "peniko",
  "smallvec",
@@ -4372,7 +4372,7 @@ dependencies = [
 [[package]]
 name = "understory_presentation_properties"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "invalidation",
  "kurbo",
@@ -4384,9 +4384,9 @@ dependencies = [
 [[package]]
 name = "understory_property"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "invalidation",
  "smallvec",
 ]
@@ -4394,9 +4394,9 @@ dependencies = [
 [[package]]
 name = "understory_property_binding"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "invalidation",
  "understory_property",
 ]
@@ -4404,7 +4404,7 @@ dependencies = [
 [[package]]
 name = "understory_property_expression"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "color",
  "libm",
@@ -4415,7 +4415,7 @@ dependencies = [
 [[package]]
 name = "understory_responder"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "kurbo",
  "understory_box_tree",
@@ -4425,12 +4425,12 @@ dependencies = [
 [[package]]
 name = "understory_selection"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 
 [[package]]
 name = "understory_style"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "invalidation",
  "understory_property",
@@ -4440,7 +4440,7 @@ dependencies = [
 [[package]]
 name = "understory_timeline_model"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 
 [[package]]
 name = "understory_timing"
@@ -4451,15 +4451,15 @@ checksum = "cd51bfaa2fed0422a43d7a29fcd928356376740422ac07191604039cfa3be4cd"
 [[package]]
 name = "understory_transcript"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
 name = "understory_transition"
 version = "0.1.0"
-source = "git+https://github.com/forest-rs/understory.git?rev=52d9c442a2119198b4323e1dc09d6a9e2aed0c4c#52d9c442a2119198b4323e1dc09d6a9e2aed0c4c"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "peniko",
  "understory_motion",
@@ -4470,8 +4470,7 @@ dependencies = [
 [[package]]
 name = "understory_view2d"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1963c2efba155369442ad0b5d76b0169de2566c0c8cda1dab72b3fb1720571c4"
+source = "git+https://github.com/forest-rs/understory.git?rev=f0a927fb5117fb9466967cfd2fd334e86a6f8131#f0a927fb5117fb9466967cfd2fd334e86a6f8131"
 dependencies = [
  "kurbo",
 ]
@@ -4592,7 +4591,7 @@ dependencies = [
  "fearless_simd",
  "fearless_simd_macros",
  "glifo",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "png",
  "vello_common",
 ]
@@ -4605,7 +4604,7 @@ checksum = "ab70f080aabe06f8cba8283491fff132e0d1c5aede9f2d7e8b2d40c9c4a5f6fb"
 dependencies = [
  "bytemuck",
  "guillotiere",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "peniko",
  "skrifa",
  "smallvec",
@@ -4619,7 +4618,7 @@ checksum = "4e374f6044abd027edf2fffbccb74bb7de396ad94d748f0430a8e2b2639b1670"
 dependencies = [
  "bytemuck",
  "glifo",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "log",
  "thiserror 2.0.18",
  "vello_common",
@@ -4904,7 +4903,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "document-features",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "js-sys",
  "log",
  "naga",
@@ -4935,7 +4934,7 @@ dependencies = [
  "bytemuck",
  "cfg_aliases",
  "document-features",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "indexmap",
  "log",
  "naga",
@@ -5001,7 +5000,7 @@ dependencies = [
  "glow",
  "glutin_wgl_sys",
  "gpu-allocator",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "js-sys",
  "khronos-egl",
  "libc",
