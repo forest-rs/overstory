@@ -2807,6 +2807,7 @@ version = "0.0.1"
 dependencies = [
  "accesskit",
  "accesskit_windows",
+ "dpi",
  "frameclock",
  "frameclock_windows",
  "overstory",

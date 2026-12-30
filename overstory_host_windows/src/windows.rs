@@ -16,6 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::DestroyWindow;
 
 mod accessibility;
 mod cursor;
+mod input;
 mod state;
 mod time;
 mod window;

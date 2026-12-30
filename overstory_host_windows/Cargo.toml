@@ -19,6 +19,7 @@ overstory = { features = ["std"], workspace = true }
 [target.'cfg(target_os = "windows")'.dependencies]
 accesskit.workspace = true
 accesskit_windows.workspace = true
+dpi.workspace = true
 frameclock.workspace = true
 frameclock_windows.workspace = true
 overstory_host.workspace = true
@@ -37,6 +38,9 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Input_Touch",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+overstory = { features = ["system-fonts"], workspace = true }
 
 [lints]
 workspace = true
