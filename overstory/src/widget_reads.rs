@@ -14,8 +14,9 @@ use understory_property::{PropertyId, PropertyRegistry, ReadDependencies};
 
 use crate::ElementId;
 use crate::channels::{ARRANGE, ARRANGE_WIDGET, GEOMETRY, LAYOUT, PAINT, REALIZE_ELEMENTS};
+use crate::inspection::WidgetInput;
 
-pub(crate) use crate::inspection::PropertyReadPhase as Phase;
+pub(crate) use crate::inspection::WidgetPhase as Phase;
 
 impl Phase {
     pub(crate) fn channel(self) -> invalidation::Channel {
@@ -35,9 +36,9 @@ pub(crate) struct Reader {
 }
 
 #[derive(Default)]
-pub(crate) struct PropertyReads(RefCell<ReadDependencies<ElementId, Phase>>);
+pub(crate) struct WidgetReads(RefCell<ReadDependencies<ElementId, Phase, WidgetInput>>);
 
-impl PropertyReads {
+impl WidgetReads {
     // A cached Taffy measure may still refer to a result for a different
     // constraint. Keep the union until the node loses its cached measures.
     pub(crate) fn begin(&self, element: ElementId, phase: Phase) -> Reader {
@@ -65,20 +66,24 @@ impl PropertyReads {
         {
             return;
         }
-        self.0
-            .borrow_mut()
-            .record(reader.element, reader.phase, source, property);
+        self.record(reader, source, WidgetInput::Property(property));
     }
 
-    pub(crate) fn readers(&self, id: ElementId, property: PropertyId) -> SmallVec<[Reader; 2]> {
+    pub(crate) fn record(&self, reader: Reader, source: ElementId, input: WidgetInput) {
+        self.0
+            .borrow_mut()
+            .record(reader.element, reader.phase, source, input);
+    }
+
+    pub(crate) fn readers(&self, id: ElementId, input: WidgetInput) -> SmallVec<[Reader; 2]> {
         self.0
             .borrow()
-            .readers(id, property)
+            .readers(id, input)
             .map(|(element, phase)| Reader { element, phase })
             .collect()
     }
 
-    pub(crate) fn inputs(&self, id: ElementId, phase: Phase) -> Vec<(ElementId, PropertyId)> {
+    pub(crate) fn inputs(&self, id: ElementId, phase: Phase) -> Vec<(ElementId, WidgetInput)> {
         let mut inputs: Vec<_> = self.0.borrow().inputs(id, phase).collect();
         inputs.sort_unstable();
         inputs

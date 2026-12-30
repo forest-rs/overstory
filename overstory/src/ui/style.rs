@@ -199,7 +199,7 @@ impl Ui {
     /// exist.
     ///
     /// During widget arrangement and realization this also registers a dependency
-    /// even when the property has no default channels. Use [`Self::property_readers`] to inspect it.
+    /// even when the property has no default channels. Use [`Self::input_readers`] to inspect it.
     #[must_use]
     pub fn resolved_value<T: Clone + 'static>(
         &self,
@@ -207,10 +207,8 @@ impl Ui {
         property: Property<T>,
     ) -> Option<T> {
         let element = self.get(id)?;
-        if let Some(reader) = self.layout_reader
-            && self.get(reader.element).is_some()
-        {
-            self.property_reads
+        if let Some(reader) = self.active_layout_reader() {
+            self.widget_reads
                 .observe(reader, id, property.id(), &self.registry);
         }
         Some(self.resolve_value_for(element, property))

@@ -157,7 +157,7 @@ impl Widget for ContentPresenterWidget {
     }
 
     fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut imaging::Painter<'_>) {
-        if !element.children().is_empty() {
+        if !ctx.child_ids(element).is_empty() {
             return;
         }
 
@@ -171,16 +171,12 @@ impl Widget for ContentPresenterWidget {
         ctx: &MeasureContext<'_>,
         constraints: MeasureConstraints,
     ) -> Option<Size> {
-        if !element.children().is_empty() {
+        if !ctx.child_ids(element).is_empty() {
             return None;
         }
 
         let content = content_presenter_text(element, ctx);
         Some(measure_plain_text(element, ctx, constraints, &content))
-    }
-
-    fn presentation_depends_on_children(&self, _element: &Element) -> bool {
-        true
     }
 
     fn routes_descendants_to_template_owner(&self, _element: &Element) -> bool {

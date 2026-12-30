@@ -380,7 +380,7 @@ fn numeric_value_only_runs_measure_for_widgets_that_need_it() {
 
 #[test]
 fn arrange_and_realization_track_separate_conditional_reads() {
-    use crate::inspection::PropertyReadPhase::{Arrange, Realize};
+    use crate::inspection::WidgetPhase::{Arrange, Realize};
 
     #[derive(Debug)]
     struct Probe(ElementId, ElementId);
@@ -413,14 +413,14 @@ fn arrange_and_realization_track_separate_conditional_reads() {
     let value = ui.properties().value;
     ui.compute_layout(viewport);
     let opacity = ui.properties().opacity;
-    assert_eq!(ui.property_readers(a, value), [(reader, Arrange)]);
-    assert_eq!(ui.property_readers(a, opacity), [(reader, Realize)]);
-    assert!(ui.property_readers(b, value).is_empty());
+    assert_eq!(ui.input_readers(a, value), [(reader, Arrange)]);
+    assert_eq!(ui.input_readers(a, opacity), [(reader, Realize)]);
+    assert!(ui.input_readers(b, value).is_empty());
     ui.set_local(reader, value, 1.);
     ui.compute_layout(viewport);
-    assert!(ui.property_readers(a, value).is_empty());
-    assert_eq!(ui.property_readers(a, opacity), [(reader, Realize)]);
-    assert_eq!(ui.property_readers(b, value), [(reader, Arrange)]);
+    assert!(ui.input_readers(a, value).is_empty());
+    assert_eq!(ui.input_readers(a, opacity), [(reader, Realize)]);
+    assert_eq!(ui.input_readers(b, value), [(reader, Arrange)]);
     ui.set_local(a, value, 0.7);
     assert!(
         !ui.invalidation()
@@ -441,7 +441,7 @@ fn arrange_and_realization_track_separate_conditional_reads() {
 
 #[test]
 fn replacing_widget_retires_measurement_inputs() {
-    use crate::inspection::PropertyReadPhase::{Measure, Paint};
+    use crate::inspection::WidgetPhase::{Measure, Paint};
     #[derive(Debug)]
     struct Gauge;
     impl Widget for Gauge {
@@ -478,26 +478,23 @@ fn replacing_widget_retires_measurement_inputs() {
     ui.set_layout(meter, Layout::new().logical_size(20., 20.));
     ui.compute_layout(size);
     ui.refresh_presentation_surfaces();
-    assert_eq!(
-        ui.property_readers(id, value),
-        [(id, Measure), (meter, Paint)]
-    );
+    assert_eq!(ui.input_readers(id, value), [(id, Measure), (meter, Paint)]);
     ui.replace_widget(id, Box::new(Empty), LAYOUT.into());
-    assert_eq!(ui.property_readers(id, value), [(meter, Paint)]);
+    assert_eq!(ui.input_readers(id, value), [(meter, Paint)]);
     ui.compute_layout(size);
     ui.refresh_presentation_surfaces();
     ui.set_local(id, value, 0.3);
     assert!(
         !ui.invalidation().has_invalidated(LAYOUT),
         "Stale layout work after replacement: {:?}",
-        ui.property_readers(id, value)
+        ui.input_readers(id, value)
     );
     assert!(ui.invalidation().is_invalidated(meter, PAINT));
 }
 
 #[test]
 fn channel_free_property_wakes_only_its_readers_on_change() {
-    use crate::inspection::PropertyReadPhase::Paint;
+    use crate::inspection::WidgetPhase::Paint;
     use understory_property::{Property, PropertyMetadataBuilder};
     #[derive(Debug)]
     struct Meter(ElementId, Property<f64>);
@@ -519,8 +516,8 @@ fn channel_free_property_wakes_only_its_readers_on_change() {
     ui.refresh_presentation_surfaces();
     ui.set_local(source, signal, 0.5);
     assert!(ui.invalidation().is_invalidated(meter, PAINT));
-    assert_eq!(ui.property_readers(source, signal), [(meter, Paint)]);
-    assert_eq!(ui.property_inputs(meter, Paint), [(source, signal.id())]);
+    assert_eq!(ui.input_readers(source, signal), [(meter, Paint)]);
+    assert_eq!(ui.widget_inputs(meter, Paint), [(source, signal.into())]);
     assert!(!ui.invalidation().is_invalidated(source, PAINT));
     assert!(!ui.invalidation().has_invalidated(LAYOUT));
     ui.refresh_presentation_surfaces();
@@ -558,7 +555,7 @@ fn default_valued_override_masks_and_reveals_styled_opacity() {
 
 #[test]
 fn bounds_readers_share_one_layout_pass_on_resize() {
-    use crate::inspection::PropertyReadPhase::Arrange;
+    use crate::inspection::WidgetPhase::Arrange;
     #[derive(Debug)]
     struct Reader(ElementId, bool);
     impl Widget for Reader {
@@ -582,7 +579,7 @@ fn bounds_readers_share_one_layout_pass_on_resize() {
         let reader = ui.append_widget(root, Box::new(Reader(source, direct)));
         let bounds = ui.properties().bounds;
         ui.compute_layout(Size::new(200., 80.));
-        let readers = ui.property_readers(source, bounds);
+        let readers = ui.input_readers(source, bounds);
         ui.reset_frame_stats();
         ui.compute_layout(Size::new(240., 80.));
         assert_eq!(ui.frame_stats().layout_passes, 1);
@@ -599,7 +596,7 @@ fn bounds_readers_share_one_layout_pass_on_resize() {
 
 #[test]
 fn paint_reader_of_another_elements_bounds_skips_layout() {
-    use crate::inspection::PropertyReadPhase::Paint;
+    use crate::inspection::WidgetPhase::Paint;
     #[derive(Debug)]
     struct Reader(ElementId);
     impl Widget for Reader {
@@ -616,7 +613,7 @@ fn paint_reader_of_another_elements_bounds_skips_layout() {
     let size = Size::new(200., 80.);
     ui.compute_layout(size);
     ui.refresh_presentation_surfaces();
-    assert_eq!(ui.property_readers(source, bounds), [(reader, Paint)]);
+    assert_eq!(ui.input_readers(source, bounds), [(reader, Paint)]);
     ui.reset_frame_stats();
     ui.set_local(source, bounds, Rect::new(0., 0., 19., 23.));
     assert!(ui.invalidation().is_invalidated(reader, PAINT));
@@ -628,13 +625,13 @@ fn paint_reader_of_another_elements_bounds_skips_layout() {
 
 #[test]
 fn one_changed_source_among_many_dependent_widgets() {
-    use crate::inspection::PropertyReadPhase::{Arrange, Realize};
+    use crate::inspection::WidgetPhase::{Arrange, Realize};
     use alloc::rc::Rc;
     use core::cell::RefCell;
     #[derive(Debug)]
     struct Observer(
         ElementId,
-        Rc<RefCell<Vec<(ElementId, crate::inspection::PropertyReadPhase)>>>,
+        Rc<RefCell<Vec<(ElementId, crate::inspection::WidgetPhase)>>>,
     );
     impl Widget for Observer {
         fn arrange(&mut self, ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
@@ -699,7 +696,7 @@ fn one_changed_source_among_many_dependent_widgets() {
 
 #[test]
 fn new_measurement_retires_inputs_from_evicted_constraints() {
-    use crate::inspection::PropertyReadPhase::Measure;
+    use crate::inspection::WidgetPhase::Measure;
     #[derive(Debug)]
     struct Gauge;
     impl Widget for Gauge {
@@ -728,13 +725,73 @@ fn new_measurement_retires_inputs_from_evicted_constraints() {
     ui.set_local(gauge, checked, true);
     ui.compute_layout(viewport);
     assert_eq!(ui.effective_bounds(gauge).width(), 50.);
-    assert_eq!(ui.property_readers(gauge, value), [(gauge, Measure)]);
+    assert_eq!(ui.input_readers(gauge, value), [(gauge, Measure)]);
     ui.set_local(gauge, checked, false);
     ui.compute_layout(viewport);
     assert_eq!(ui.effective_bounds(gauge).width(), 20.);
-    assert!(ui.property_readers(gauge, value).is_empty());
+    assert!(ui.input_readers(gauge, value).is_empty());
     ui.reset_frame_stats();
     ui.set_local(gauge, value, 0.8);
     ui.compute_layout(viewport);
     assert_eq!(ui.frame_stats().layout_passes, 0);
+}
+
+#[test]
+fn reads_after_removal_cannot_resubscribe_a_retired_widget() {
+    use crate::inspection::WidgetInput::{Children, Parent};
+    #[derive(Debug)]
+    struct Ephemeral;
+    impl Widget for Ephemeral {
+        fn realize_elements(
+            &mut self,
+            ctx: &mut crate::ElementRealizeContext<'_>,
+        ) -> crate::ElementRealizeResult {
+            let id = ctx.id();
+            let ui = ctx.ui_mut();
+            let root = ui.root();
+            ui.remove(id);
+            let _ = ui.child_ids(root);
+            let _ = ui.parent_id(root);
+            let _ = ui.resolved_value(root, ui.properties().value);
+            crate::ElementRealizeResult::CHANGED
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let retired = ui.append_widget(root, Box::new(Ephemeral));
+    ui.compute_layout(Size::new(300., 80.));
+    assert!(ui.get(retired).is_none());
+    for input in [Children, Parent, ui.properties().value.into()] {
+        assert!(ui.input_readers(root, input).is_empty());
+    }
+}
+
+#[test]
+fn a_sibling_painting_child_count_tracks_structure() {
+    #[derive(Debug)]
+    struct Meter(ElementId);
+    impl Widget for Meter {
+        fn paint(&self, _: &Element, ctx: &crate::PaintContext<'_>, _: &mut crate::Painter<'_>) {
+            if let Some(source) = ctx.element(self.0) {
+                let _ = ctx.child_ids(source).len();
+            }
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let viewport = Size::new(300., 80.);
+    let source = ui.append(root, crate::Panel::new());
+    let meter = ui.append_widget(root, Box::new(Meter(source)));
+    ui.set_layout(meter, Layout::new().logical_size(20., 20.));
+    ui.compute_layout(viewport);
+    ui.refresh_presentation_surfaces();
+    use crate::inspection::{WidgetInput::Children, WidgetPhase::Paint};
+    assert_eq!(ui.input_readers(source, Children), [(meter, Paint)]);
+    assert_eq!(ui.widget_inputs(meter, Paint), [(source, Children)]);
+    let child = ui.append(source, crate::Panel::new());
+    assert!(ui.invalidation().is_invalidated(meter, PAINT));
+    ui.compute_layout(viewport);
+    ui.refresh_presentation_surfaces();
+    ui.remove(child);
+    assert!(ui.invalidation().is_invalidated(meter, PAINT));
 }

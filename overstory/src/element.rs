@@ -229,7 +229,7 @@ impl Element {
     }
 
     /// Returns the parent element's id, or `None` for the tree
-    /// root.
+    /// root. Use the widget context's `parent_id` to track reparenting.
     #[must_use]
     #[inline]
     pub fn parent(&self) -> Option<ElementId> {
@@ -266,7 +266,9 @@ impl Element {
         self.has_widget_identity
     }
 
-    /// Returns this element's children in document order.
+    /// Returns this element's children in document order. This raw read
+    /// does not track dependencies. Use the widget context's `child_ids`
+    /// when a change should wake the widget.
     #[must_use]
     #[inline]
     pub fn children(&self) -> &[ElementId] {

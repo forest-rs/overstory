@@ -10,8 +10,9 @@ use understory_box_tree::NodeFlags;
 use understory_style::PartTag;
 
 use crate::binding::{BindingOwner, LocalState};
-use crate::channels::{COMPOSE, LAYOUT, PAINT};
+use crate::channels::{COMPOSE, LAYOUT};
 use crate::element::ElementId;
+use crate::inspection::WidgetInput;
 use crate::template::{
     ControlTemplate, TemplateContext, TemplateExpansionReport, TemplateInstance, TemplateItemKey,
     TemplateSlot,
@@ -135,6 +136,29 @@ impl ChildUi<'_> {
 }
 
 impl Ui {
+    /// Reads direct children in document order. During arrangement or child
+    /// realization, changes to this list wake the current widget phase.
+    /// Returns `None` for a stale element.
+    #[must_use]
+    pub fn child_ids(&self, id: ElementId) -> Option<&[ElementId]> {
+        let element = self.get(id)?;
+        if let Some(reader) = self.active_layout_reader() {
+            self.widget_reads.record(reader, id, WidgetInput::Children);
+        }
+        Some(element.children())
+    }
+
+    /// Reads the direct parent and tracks reparenting during arrangement
+    /// or child realization. Returns `None` for the root or a stale element.
+    #[must_use]
+    pub fn parent_id(&self, id: ElementId) -> Option<ElementId> {
+        let element = self.get(id)?;
+        if let Some(reader) = self.active_layout_reader() {
+            self.widget_reads.record(reader, id, WidgetInput::Parent);
+        }
+        element.parent()
+    }
+
     /// Returns the retained template expansion for `owner`, if it has one.
     #[must_use]
     pub fn template_instance(&self, owner: ElementId) -> Option<&TemplateInstance> {
@@ -286,7 +310,7 @@ impl Ui {
         // `Layout` would sit in the cascade but never reach the layout engine.
         self.invalidation.mark(child, LAYOUT);
         self.invalidation.mark(parent, COMPOSE);
-        self.mark_child_dependent_presentation(parent);
+        self.wake_readers(parent, WidgetInput::Children);
         if expand_template {
             self.expand_resolved_template(child);
         }
@@ -386,10 +410,19 @@ impl Ui {
     // Slot teardown removes whole subtrees in the backing trees. Detach
     // authored content from all of them before retiring the generated parts.
     fn reparent_slot_child(&mut self, child: ElementId, parent: Option<ElementId>) {
-        if let Some(parent) = parent {
-            self.elements.move_child(child, parent);
+        let previous = if let Some(parent) = parent {
+            self.elements.move_child(child, parent)
         } else {
-            self.elements.detach_from_parent(child);
+            self.elements.detach_from_parent(child)
+        };
+        if let Some(old) = previous {
+            self.wake_readers(old, WidgetInput::Children);
+        }
+        if previous != parent {
+            if let Some(new) = parent {
+                self.wake_readers(new, WidgetInput::Children);
+            }
+            self.wake_readers(child, WidgetInput::Parent);
         }
         self.layout.reparent(child, parent);
         self.geometry.reparent(child, parent);
@@ -461,7 +494,6 @@ impl Ui {
                     self.invalidation.mark(id, LAYOUT);
                 }
                 self.invalidation.mark(target, LAYOUT);
-                self.mark_child_dependent_presentation(target);
                 self.record_element_tree_upsert(child);
             }
             self.record_element_tree_upsert(target);
@@ -517,7 +549,7 @@ impl Ui {
             // composition left retained layout stale until some unrelated
             // property happened to request a later layout pass.
             self.invalidation.mark(parent, LAYOUT);
-            self.mark_child_dependent_presentation(parent);
+            self.wake_readers(parent, WidgetInput::Children);
         }
         self.remove_subtree(id);
         for (id, parent) in removed {
@@ -545,7 +577,7 @@ impl Ui {
         let _ = self.elements.remove_slot(id);
         self.style.remove(id);
         self.invalidation.remove_key(id);
-        for reader in self.property_reads.remove(id) {
+        for reader in self.widget_reads.remove(id) {
             self.mark_channels(reader.element, reader.phase.channel().into_set());
         }
         self.binding_graph().clear_owner(BindingOwner::element(id));
@@ -558,20 +590,6 @@ impl Ui {
         self.layout.remove_element(id);
         self.geometry.remove_element(id);
         self.composition.remove_element(id);
-    }
-
-    fn mark_child_dependent_presentation(&mut self, id: ElementId) {
-        let depends_on_children = self
-            .get(id)
-            .and_then(|element| {
-                element
-                    .widget()
-                    .map(|widget| widget.presentation_depends_on_children(element))
-            })
-            .unwrap_or(false);
-        if depends_on_children {
-            self.invalidation.mark(id, PAINT);
-        }
     }
 
     pub(in crate::ui) fn template_owner_for_presented_descendant(
@@ -630,5 +648,55 @@ impl Ui {
             .and_then(|element| element.widget())
             .map_or_else(Default::default, |widget| widget.composition_policy());
         self.composition.insert_element(id, parent, policy);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::channels::ARRANGE_WIDGET;
+    use crate::inspection::WidgetInput::{Children, Parent};
+    use crate::inspection::WidgetPhase::Arrange;
+
+    #[test]
+    fn moving_slot_content_wakes_both_containers_and_parent_readers() {
+        #[derive(Debug)]
+        struct Observer(ElementId, WidgetInput);
+        impl Widget for Observer {
+            fn arrange(&mut self, ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
+                match self.1 {
+                    Parent => {
+                        let _ = ctx.ui().parent_id(self.0);
+                    }
+                    Children => {
+                        let _ = ctx.ui().child_ids(self.0);
+                    }
+                    _ => unreachable!(),
+                }
+                crate::ArrangeResult::UNCHANGED
+            }
+        }
+        let mut ui = Ui::new();
+        let root = ui.root();
+        let old = ui.append(root, crate::Panel::new());
+        let new = ui.append(root, crate::Panel::new());
+        let child = ui.append(old, crate::Panel::new());
+        let observers = [
+            (old, Children),
+            (new, Children),
+            (child, Parent),
+            (old, Parent),
+        ]
+        .map(|(source, input)| ui.append_widget(root, Box::new(Observer(source, input))));
+        ui.compute_layout(kurbo::Size::new(240., 80.));
+        assert_eq!(ui.input_readers(child, Parent), [(observers[2], Arrange)]);
+        ui.reparent_slot_child(child, Some(new));
+        assert_eq!(ui.parent_id(child), Some(new));
+        for (index, observer) in observers.into_iter().enumerate() {
+            assert_eq!(
+                ui.invalidation().is_invalidated(observer, ARRANGE_WIDGET),
+                index < 3
+            );
+        }
     }
 }

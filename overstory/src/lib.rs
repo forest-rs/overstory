@@ -80,13 +80,13 @@ pub mod motion;
 mod overlay;
 mod paragraph_direction;
 mod properties;
-mod property_reads;
 pub mod pseudos;
 mod resolved_properties;
 mod scroll_runtime;
 pub mod selectors;
 mod semantic_callback_runtime;
 mod spec_ext;
+mod widget_reads;
 
 /// Selectors, style sheets, resources and value provenance.
 ///

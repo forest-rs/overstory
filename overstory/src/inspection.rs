@@ -26,10 +26,30 @@ use crate::scroll_runtime::ScrollStateSnapshot;
 use crate::template::{TemplateDiagnostic, TemplateExpansionReport, TemplateSlotStatus};
 use crate::timeline_runtime::{AnimationId, AnimationTimelineId};
 
-/// Widget hook that consumed a resolved property. See
-/// [`Ui::property_readers`](crate::Ui::property_readers).
+/// An observed widget input on one source element.
+///
+/// Use [`crate::Ui::input_readers`] to inspect consumers and
+/// [`crate::Ui::widget_inputs`] to inspect the reverse direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum PropertyReadPhase {
+pub enum WidgetInput {
+    /// A resolved property, including world-space bounds.
+    Property(understory_property::PropertyId),
+    /// Direct child identities in document order.
+    Children,
+    /// The identity of the direct parent.
+    Parent,
+}
+
+impl<T> From<understory_property::Property<T>> for WidgetInput {
+    fn from(property: understory_property::Property<T>) -> Self {
+        Self::Property(property.id())
+    }
+}
+
+/// Widget hook that consumed an input. See
+/// [`Ui::input_readers`](crate::Ui::input_readers).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum WidgetPhase {
     /// Intrinsic sizing, including cached measurements at other constraints.
     Measure,
     /// Derived placement or geometry after layout.

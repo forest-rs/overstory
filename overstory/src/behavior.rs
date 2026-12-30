@@ -19,6 +19,7 @@
 //! - Prepare a clean path for reusable prepared resources, such as shaped text
 //!   and keyed picture primitives, without adding renderer-specific paint APIs.
 
+use crate::inspection::WidgetInput;
 use core::cell::RefCell;
 use core::fmt;
 use core::ops::{Deref, DerefMut};
@@ -317,14 +318,30 @@ pub struct PaintContext<'a> {
     pub match_state: MatchState,
     /// Parent-walking lookup the [`ResolveCx`] uses for style-aware inheritance.
     pub(crate) lookup: ElementResolveLookup<'a>,
-    pub(crate) reads: &'a crate::property_reads::PropertyReads,
-    pub(crate) reader: crate::property_reads::Reader,
+    pub(crate) reads: &'a crate::widget_reads::WidgetReads,
+    pub(crate) reader: crate::widget_reads::Reader,
     /// Drawing bounds, with the origin at this element's top left.
     pub bounds: Rect,
     pub(crate) text: &'a RefCell<TextEngine>,
 }
 
 impl<'a> PaintContext<'a> {
+    /// Reads direct children in document order and tracks changes for this widget.
+    #[must_use]
+    pub fn child_ids<'e>(&self, element: &'e Element) -> &'e [ElementId] {
+        self.reads
+            .record(self.reader, element.id(), WidgetInput::Children);
+        element.children()
+    }
+
+    /// Reads the direct parent and tracks reparenting for this widget.
+    #[must_use]
+    pub fn parent_id(&self, element: &Element) -> Option<ElementId> {
+        self.reads
+            .record(self.reader, element.id(), WidgetInput::Parent);
+        element.parent()
+    }
+
     /// Returns a live element by id.
     #[must_use]
     #[inline]
@@ -336,7 +353,7 @@ impl<'a> PaintContext<'a> {
     /// including inherited styled values from ancestors.
     ///
     /// This read tracks changes for the widget even when the property has
-    /// no default invalidation channels. See [`Ui::property_readers`].
+    /// no default invalidation channels. See [`Ui::input_readers`].
     #[must_use]
     pub fn get_value<T>(&self, element: &Element, property: Property<T>) -> T
     where
@@ -378,13 +395,29 @@ pub struct MeasureContext<'a> {
     pub match_state: MatchState,
     /// Parent-walking lookup the [`ResolveCx`] uses for style-aware inheritance.
     pub(crate) lookup: ElementResolveLookup<'a>,
-    pub(crate) reads: &'a crate::property_reads::PropertyReads,
-    pub(crate) reader: crate::property_reads::Reader,
+    pub(crate) reads: &'a crate::widget_reads::WidgetReads,
+    pub(crate) reader: crate::widget_reads::Reader,
     /// Shared text shaping engine.
     pub text: &'a RefCell<TextEngine>,
 }
 
 impl<'a> MeasureContext<'a> {
+    /// Reads direct children in document order and tracks changes for this widget.
+    #[must_use]
+    pub fn child_ids<'e>(&self, element: &'e Element) -> &'e [ElementId] {
+        self.reads
+            .record(self.reader, element.id(), WidgetInput::Children);
+        element.children()
+    }
+
+    /// Reads the direct parent and tracks reparenting for this widget.
+    #[must_use]
+    pub fn parent_id(&self, element: &Element) -> Option<ElementId> {
+        self.reads
+            .record(self.reader, element.id(), WidgetInput::Parent);
+        element.parent()
+    }
+
     /// Returns a live element by id.
     #[must_use]
     #[inline]
@@ -396,7 +429,7 @@ impl<'a> MeasureContext<'a> {
     /// including inherited styled values from ancestors.
     ///
     /// This read tracks changes for the widget even when the property has
-    /// no default invalidation channels. See [`Ui::property_readers`].
+    /// no default invalidation channels. See [`Ui::input_readers`].
     #[must_use]
     pub fn get_value<T>(&self, element: &Element, property: Property<T>) -> T
     where

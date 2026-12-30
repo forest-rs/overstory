@@ -387,8 +387,8 @@ impl Ui {
         for id in dirty {
             // Retire stale reads even when the surface now has zero area.
             let reader = self
-                .property_reads
-                .begin(id, crate::property_reads::Phase::Paint);
+                .widget_reads
+                .begin(id, crate::widget_reads::Phase::Paint);
             let lookup = ElementResolveLookup::new(&self.elements, &self.style);
             let attached = self.composition.record_surface(id, |size, scene| {
                 if size.width <= 0.0 || size.height <= 0.0 {
@@ -405,7 +405,7 @@ impl Ui {
                     cascade: self.style.cascade(),
                     match_state: lookup.match_state(id),
                     lookup,
-                    reads: &self.property_reads,
+                    reads: &self.widget_reads,
                     reader,
                     text: &self.text,
                     bounds: Rect::from_origin_size((0.0, 0.0), size),
