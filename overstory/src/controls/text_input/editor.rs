@@ -129,7 +129,11 @@ impl TextInputEditState {
         let Key::Character(text) = &event.key else {
             return EditOutcome::Ignored;
         };
-        if event.modifiers.ctrl() || event.modifiers.meta() || !editable_text(text) {
+        if !ui.key_text_fallback
+            || event.modifiers.ctrl()
+            || event.modifiers.meta()
+            || !editable_text(text)
+        {
             return EditOutcome::Ignored;
         }
         if read_only {

@@ -154,6 +154,8 @@ pub struct Ui {
     events: EventRuntime,
     /// Focused element, focusable preferences, and keyboard navigation policy.
     focus: FocusRuntime,
+    /// Allow editable fields to derive committed text from character keys.
+    pub(crate) key_text_fallback: bool,
     /// Subtree roots whose live responder paths are being retired before removal.
     ///
     /// Keeping them live until `FocusLost` finishes preserves routed-event
@@ -372,6 +374,7 @@ impl Ui {
             binding_sources: BindingSourceRuntime::new(id),
             events: EventRuntime::new(),
             focus: FocusRuntime::new(),
+            key_text_fallback: true,
             interaction_exit_roots: Vec::new(),
             timeline: TimelineRuntime::new(),
             motion_policy: MotionPolicy::new(),

@@ -30,6 +30,16 @@ fn is_context_menu_key(event: &KeyboardEvent) -> bool {
 }
 
 impl Ui {
+    /// Controls whether text fields insert printable characters from key presses.
+    ///
+    /// Enabled by default. Hosts that deliver all committed characters through
+    /// [text input events](Self::dispatch_text_input_event) should disable this
+    /// fallback when creating the UI. Key handlers, shortcuts and editing
+    /// commands still receive the original keyboard events.
+    pub fn set_key_text_fallback(&mut self, enabled: bool) {
+        self.key_text_fallback = enabled;
+    }
+
     /// Routes `event` through the framework keyboard policy and,
     /// when appropriate, to the currently focused element.
     ///
