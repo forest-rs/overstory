@@ -321,7 +321,10 @@ fn committing_a_drag_does_not_replay_thumb_motion_from_the_minimum() {
     let root = ui.root();
     let slider = ui.append(
         root,
-        Slider::new().value(0.4).on_value_changed(|ui, event| {
+        Slider::new().value(0.4).on_edit(|ui, event| {
+            if event.phase == crate::controls::edit::EditPhase::Began {
+                return;
+            }
             // Hosts can normalize a value during both changing and committed events.
             set_slider_value(ui, event.element, event.value);
         }),

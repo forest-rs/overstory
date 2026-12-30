@@ -8,23 +8,22 @@
 //!   the control; keep track, thumb, tick, and label visuals in templates.
 //! - Use `understory_axis` for tick generation and label placement so sliders,
 //!   rulers, and graph axes share the same scale vocabulary.
-//! - Add orientation, reversed direction, snapping, value formatting, major /
-//!   minor tick styling, and richer drag commit policy without hard-coding a
-//!   single visual layout.
+//! - Add orientation, reversed direction, snapping, value formatting, and tick
+//!   styling without hard-coding a single visual layout.
 //! - Make pointer, touch, and wheel behavior line up with native slider
 //!   expectations.
 //! - Keep keyboard and accessibility adjustments on the same value path as
 //!   pointer input, with range semantics exposed to accessibility clients.
 
 mod behavior;
-mod events;
 mod ids;
 mod template;
 
 use alloc::boxed::Box;
 
 use crate::binding::LocalState;
-use crate::controls::support::control_size;
+use crate::controls::edit::ValueEdit;
+use crate::controls::support::{EventHandler, control_size};
 use crate::element::ElementId;
 use crate::layouts::Layout;
 use crate::ui::Ui;
@@ -32,11 +31,9 @@ use crate::widget::BuiltInPropertyKey;
 use crate::widget::{AppendSpec, ControlTemplateSpec, ElementConfig, ElementSpec};
 
 use behavior::{SliderWidget, sync_slider_thumb_layout};
-use events::SliderValueChangedHandler;
 use ids::{SLIDER_HEIGHT, SLIDER_WIDTH};
 
 pub use behavior::set_slider_value;
-pub use events::{SliderValueChangePhase, SliderValueChangedEvent};
 pub use ids::{
     CLASS_SLIDER_MAJOR_TICK, CLASS_SLIDER_MINOR_TICK, PART_SLIDER_AXIS, PART_SLIDER_THUMB,
     PART_SLIDER_TICK, PART_SLIDER_TICK_LABEL, PART_SLIDER_TRACK, SLOT_SLIDER_AXIS,
@@ -47,17 +44,14 @@ pub(crate) use template::default_slider_template;
 /// Builder + spec for a `Slider`.
 pub struct Slider {
     value_state: Option<LocalState<f64>>,
-    on_value_changed: Option<SliderValueChangedHandler>,
+    on_edit: Option<EventHandler<ValueEdit<f64>>>,
     element: ElementConfig,
 }
 
 impl core::fmt::Debug for Slider {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Slider")
-            .field(
-                "has_value_changed_handler",
-                &self.on_value_changed.is_some(),
-            )
+            .field("has_edit_handler", &self.on_edit.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -75,7 +69,7 @@ impl Slider {
         element.set_focusable(true);
         Self {
             value_state: None,
-            on_value_changed: None,
+            on_edit: None,
             element,
         }
     }
@@ -98,7 +92,8 @@ impl Slider {
     /// The state supplies the initial value, overriding any explicit value.
     /// Subsequent edits flow in both directions when bindings are flushed.
     /// The slider clamps incoming values to its range without writing the
-    /// clamped value back to the state.
+    /// clamped value back to the state. Cancelling a drag or releasing at the
+    /// starting value restores the original source value, even when clamped.
     #[must_use]
     pub fn bind_value_two_way(mut self, state: LocalState<f64>) -> Self {
         self.value_state = Some(state);
@@ -124,18 +119,36 @@ impl Slider {
         self
     }
 
-    /// Registers a handler fired after user interaction changes the value.
+    /// Observes complete user edits, including interruption and no-net-change release.
     ///
-    /// Programmatic property writes and bindings should observe the value
-    /// property through the binding system. This callback is for immediate
-    /// side effects from slider input such as updating app state or previewing
-    /// a setting.
+    /// The first changed drag value begins an edit. Each changed value sends a
+    /// preview. Release commits once, even if the thumb returned to its start.
+    /// Escape, cancellation and loss of capture roll back. A different effective
+    /// value written externally supersedes the drag on the next move or finish.
+    /// Each click, key step or accessibility action that changes the value
+    /// begins and commits its own edit. If a drag is active, it finishes first.
+    /// [Programmatic changes](set_slider_value) never start an edit. A bound
+    /// source takes effect when [bindings are flushed](Ui::flush_bindings).
+    /// Flush pending previews before applying an external update, then flush
+    /// that update before dispatching more input.
+    ///
+    /// Each [phase](crate::controls::edit::EditPhase) carries a snapshot.
+    /// Callbacks run after widget dispatch, so use the snapshot for undo and
+    /// live feedback. A removed slider can still deliver its final event.
+    /// Check that the element still exists before accessing it.
+    ///
+    /// ```
+    /// use overstory::{Slider, controls::edit::EditPhase};
+    /// let mut undo = Vec::new();
+    /// let gain = Slider::new().on_edit(move |_, edit| {
+    ///     if edit.phase == EditPhase::Committed && edit.initial_value != edit.value {
+    ///         undo.push(edit.initial_value);
+    ///     }
+    /// });
+    /// ```
     #[must_use]
-    pub fn on_value_changed<F>(mut self, handler: F) -> Self
-    where
-        F: FnMut(&mut Ui, SliderValueChangedEvent) + 'static,
-    {
-        self.on_value_changed = Some(Box::new(handler));
+    pub fn on_edit(mut self, handler: impl FnMut(&mut Ui, ValueEdit<f64>) + 'static) -> Self {
+        self.on_edit = Some(Box::new(handler));
         self
     }
 }
@@ -155,7 +168,7 @@ impl AppendSpec for Slider {
         }
         let id = ui.append_widget_deferred_template(
             parent,
-            Box::new(SliderWidget::new(self.on_value_changed)),
+            Box::new(SliderWidget::new(self.on_edit, self.value_state)),
         );
         self.element.apply_to(ui, id);
         if let Some(state) = self.value_state {

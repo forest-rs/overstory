@@ -26,7 +26,12 @@ impl Ui {
         callback: impl FnOnce(&mut Self) + 'static,
     ) {
         self.semantic_callbacks
-            .enqueue(source, Box::new(callback) as SemanticCallback);
+            .enqueue(Some(source), Box::new(callback) as SemanticCallback);
+        self.drain_semantic_callbacks();
+    }
+
+    pub(crate) fn enqueue_edit_snapshot(&mut self, callback: impl FnOnce(&mut Self) + 'static) {
+        self.semantic_callbacks.enqueue(None, Box::new(callback));
         self.drain_semantic_callbacks();
     }
 
@@ -41,10 +46,11 @@ impl Ui {
             let Some(pending) = self.semantic_callbacks.pop_front() else {
                 break;
             };
-            if self
-                .get(pending.source)
-                .and_then(|element| element.widget())
-                .is_none()
+            if let Some(source) = pending.source
+                && self
+                    .get(source)
+                    .and_then(|element| element.widget())
+                    .is_none()
             {
                 continue;
             }

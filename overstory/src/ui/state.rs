@@ -623,11 +623,27 @@ impl Ui {
         }
     }
 
-    fn clear_pointer_session(&mut self) {
+    pub(crate) fn begin_pointer_edit(
+        &mut self,
+        owner: ElementId,
+        cancel: fn(&mut Self, ElementId),
+    ) {
+        debug_assert!(
+            self.events.pointer_edit.is_none(),
+            "only the primary drag owns an edit"
+        );
+        self.events.pointer_edit = Some(crate::event_runtime::PointerEdit { owner, cancel });
+    }
+
+    pub(crate) fn finish_pointer_edit(&mut self) {
+        self.events.pointer_edit = None;
+    }
+
+    pub(crate) fn clear_pointer_session(&mut self) {
         self.set_press_target(None);
-        self.set_pointer_capture(None);
         self.events.clear_press();
         self.events.cancel_click();
+        self.set_pointer_capture(None);
     }
 
     pub(in crate::ui) fn clear_hover_with_pointer(
@@ -757,6 +773,19 @@ impl Ui {
             return false;
         }
         self.events.set_pointer_capture(new);
+        // Normal release finishes the edit in the widget before capture
+        // clears. All other paths (including removal) must close it too.
+        if let Some(edit) = self.events.pointer_edit.take() {
+            self.events.cancel_click();
+            // Rollback can write a bound value. Wait until the graph is
+            // back in place if a binding disabled the control.
+            if self.bindings.is_none() {
+                self.binding_effects
+                    .push(super::bindings::BindingEffect::CancelPointerEdit(edit));
+            } else {
+                (edit.cancel)(self, edit.owner);
+            }
+        }
         if let Some(previous) = previous {
             self.record_element_tree_update(previous);
         }

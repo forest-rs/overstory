@@ -16,7 +16,9 @@ use crate::ui::Ui;
 pub(crate) type SemanticCallback = Box<dyn FnOnce(&mut Ui) + 'static>;
 
 pub(crate) struct PendingSemanticCallback {
-    pub(crate) source: ElementId,
+    /// Ordinary callbacks require a live source. Edit snapshots must also
+    /// deliver the closing notification when the source was removed.
+    pub(crate) source: Option<ElementId>,
     pub(crate) callback: SemanticCallback,
 }
 
@@ -49,7 +51,7 @@ impl SemanticCallbackRuntime {
             .expect("semantic callback boundary ended without a matching begin");
     }
 
-    pub(crate) fn enqueue(&mut self, source: ElementId, callback: SemanticCallback) {
+    pub(crate) fn enqueue(&mut self, source: Option<ElementId>, callback: SemanticCallback) {
         self.queue
             .push_back(PendingSemanticCallback { source, callback });
     }

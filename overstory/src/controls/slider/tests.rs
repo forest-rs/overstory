@@ -4,6 +4,7 @@
 use super::*;
 use crate::RangeSpecExt;
 use crate::accessibility::accesskit_node_id;
+use crate::controls::edit::EditPhase;
 use crate::test_support::{pointer_down, pointer_move, pointer_up};
 use accesskit::{Action, ActionData, ActionRequest, TreeId};
 use alloc::rc::Rc;
@@ -133,7 +134,7 @@ fn slider_and_progress_bar_share_one_value_through_keyboard_edits_and_removal() 
 }
 
 #[test]
-fn slider_value_changed_reports_keyboard_step() {
+fn slider_edit_reports_keyboard_step() {
     let observed = Rc::new(Cell::new(None));
     let observed_for_handler = Rc::clone(&observed);
     let mut ui = Ui::new();
@@ -144,7 +145,7 @@ fn slider_value_changed_reports_keyboard_step() {
             .range(0.0, 10.0)
             .small_change(2.0)
             .value(4.0)
-            .on_value_changed(move |_ui, event| {
+            .on_edit(move |_ui, event| {
                 observed_for_handler.set(Some(event));
             }),
     );
@@ -155,11 +156,11 @@ fn slider_value_changed_reports_keyboard_step() {
 
     assert_eq!(
         observed.get(),
-        Some(SliderValueChangedEvent {
+        Some(ValueEdit {
             element: slider,
-            previous_value: 4.0,
+            initial_value: 4.0,
             value: 6.0,
-            phase: SliderValueChangePhase::Committed,
+            phase: EditPhase::Committed,
         })
     );
     assert_eq!(
@@ -169,7 +170,7 @@ fn slider_value_changed_reports_keyboard_step() {
 }
 
 #[test]
-fn value_changed_handler_can_query_and_mutate_same_slider() {
+fn edit_handler_can_query_and_mutate_same_slider() {
     let slider_id = Rc::new(Cell::new(None));
     let slider_id_for_handler = Rc::clone(&slider_id);
     let observation = Rc::new(Cell::new(None));
@@ -182,7 +183,10 @@ fn value_changed_handler_can_query_and_mutate_same_slider() {
             .range(0.0, 10.0)
             .small_change(2.0)
             .value(4.0)
-            .on_value_changed(move |ui, event| {
+            .on_edit(move |ui, event| {
+                if event.phase != EditPhase::Committed {
+                    return;
+                }
                 let slider = slider_id_for_handler
                     .get()
                     .expect("slider id is installed before value changes");
@@ -209,7 +213,7 @@ fn value_changed_handler_can_query_and_mutate_same_slider() {
 }
 
 #[test]
-fn slider_value_changed_reports_accessibility_set_value() {
+fn slider_edit_reports_accessibility_set_value() {
     let observed = Rc::new(Cell::new(None));
     let observed_for_handler = Rc::clone(&observed);
     let mut ui = Ui::new();
@@ -219,7 +223,7 @@ fn slider_value_changed_reports_accessibility_set_value() {
         Slider::new()
             .range(0.0, 10.0)
             .value(4.0)
-            .on_value_changed(move |_ui, event| {
+            .on_edit(move |_ui, event| {
                 observed_for_handler.set(Some(event));
             }),
     );
@@ -229,11 +233,11 @@ fn slider_value_changed_reports_accessibility_set_value() {
     assert!(handled);
     assert_eq!(
         observed.get(),
-        Some(SliderValueChangedEvent {
+        Some(ValueEdit {
             element: slider,
-            previous_value: 4.0,
+            initial_value: 4.0,
             value: 8.0,
-            phase: SliderValueChangePhase::Committed,
+            phase: EditPhase::Committed,
         })
     );
     assert_eq!(
@@ -243,7 +247,7 @@ fn slider_value_changed_reports_accessibility_set_value() {
 }
 
 #[test]
-fn slider_value_changed_reports_drag_live_and_commit() {
+fn slider_edit_reports_drag_live_and_commit() {
     let observed = Rc::new(RefCell::new(Vec::new()));
     let observed_for_handler = Rc::clone(&observed);
     let mut ui = Ui::new();
@@ -254,7 +258,7 @@ fn slider_value_changed_reports_drag_live_and_commit() {
         Slider::new()
             .range(0.0, 1.0)
             .value(0.5)
-            .on_value_changed(move |_ui, event| {
+            .on_edit(move |_ui, event| {
                 observed_for_handler.borrow_mut().push(event);
             }),
     );
@@ -272,18 +276,20 @@ fn slider_value_changed_reports_drag_live_and_commit() {
     assert!(ui.dispatch_pointer_event(&pointer_up(drag, 3)).changed());
 
     let events = observed.borrow().clone();
-    assert_eq!(events.len(), 2);
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0].phase, EditPhase::Began);
+    let events = &events[1..];
     assert_eq!(events[0].element, slider);
-    assert_eq!(events[0].previous_value, 0.5);
+    assert_eq!(events[0].initial_value, 0.5);
     assert!(events[0].value > 0.5);
-    assert_eq!(events[0].phase, SliderValueChangePhase::Changing);
+    assert_eq!(events[0].phase, EditPhase::Preview);
     assert_eq!(
         events[1],
-        SliderValueChangedEvent {
+        ValueEdit {
             element: slider,
-            previous_value: 0.5,
+            initial_value: 0.5,
             value: events[0].value,
-            phase: SliderValueChangePhase::Committed,
+            phase: EditPhase::Committed,
         }
     );
 }
@@ -386,4 +392,336 @@ fn moving_one_thumb_does_not_arrange_unrelated_sliders() {
     ui.compute_layout(viewport);
     assert_eq!(ui.effective_bounds(idle).width(), 36.);
     assert!(ui.frame_stats().arrange_widget_visits > 0);
+}
+
+mod edits {
+    use super::*;
+    use crate::controls::edit::{EditPhase::*, ValueEdit};
+    use crate::test_support::pointer_info;
+    use ui_events::pointer::PointerEvent;
+
+    struct Gesture {
+        ui: Ui,
+        slider: ElementId,
+        state: LocalState<f64>,
+        press: Point,
+        events: Rc<RefCell<Vec<ValueEdit<f64>>>>,
+    }
+
+    impl Gesture {
+        fn new() -> Self {
+            Self::with_value(0.5)
+        }
+
+        fn with_value(initial: f64) -> Self {
+            let events = Rc::new(RefCell::new(Vec::new()));
+            let received = events.clone();
+            let mut ui = Ui::new();
+            let state = ui.local_state(initial);
+            let slider = ui.append(
+                ui.root(),
+                Slider::new()
+                    .range(0., 1.)
+                    .bind_value_two_way(state)
+                    .on_edit(move |_, event| received.borrow_mut().push(event)),
+            );
+            ui.compute_layout(Size::new(300., 80.));
+            let press = ui
+                .effective_bounds(ui.slot(slider, SLOT_SLIDER_THUMB).unwrap())
+                .center();
+            Self {
+                ui,
+                slider,
+                state,
+                press,
+                events,
+            }
+        }
+
+        fn drag(&mut self) {
+            let _ = self.ui.dispatch_pointer_event(&pointer_down(self.press, 1));
+            self.move_by(15., 2);
+            self.move_by(30., 3);
+            assert!(self.state.get(&self.ui).unwrap() > 0.5);
+        }
+
+        fn move_by(&mut self, dx: f64, time: u64) {
+            let point = Point::new(self.press.x + dx, self.press.y);
+            let _ = self
+                .ui
+                .dispatch_pointer_event(&pointer_move(point, time, true));
+            self.ui.flush_bindings();
+        }
+
+        fn release(&mut self, dx: f64) {
+            let point = Point::new(self.press.x + dx, self.press.y);
+            let _ = self.ui.dispatch_pointer_event(&pointer_up(point, 9));
+            self.ui.flush_bindings();
+        }
+
+        fn check(&self, phases: &[EditPhase], value: f64) {
+            let edits = self.events.borrow();
+            assert_eq!(edits.iter().map(|e| e.phase).collect::<Vec<_>>(), phases);
+            assert!(
+                edits
+                    .iter()
+                    .all(|e| e.element == self.slider && e.initial_value == 0.5)
+            );
+            assert_eq!(edits.first().unwrap().value, 0.5);
+            assert_eq!(edits.last().unwrap().value, value);
+            assert_eq!(self.state.get(&self.ui), Some(value));
+        }
+    }
+
+    #[test]
+    fn track_click_is_atomic_and_repeating_the_value_is_silent() {
+        let mut g = Gesture::new();
+        let point = Point::new(g.press.x + 30., g.press.y);
+        for time in [1, 3] {
+            g.ui.dispatch_pointer_event(&pointer_down(point, time));
+            g.ui.dispatch_pointer_event(&pointer_up(point, time + 1));
+            g.ui.flush_bindings();
+        }
+        let value = g.state.get(&g.ui).unwrap();
+        assert!(value > 0.5);
+        g.check(&[Began, Committed], value);
+    }
+
+    #[test]
+    fn only_the_active_contact_and_button_can_commit_a_drag() {
+        use crate::test_support::{secondary_pointer_up, touch_down, touch_up};
+
+        let mut g = Gesture::new();
+        g.drag();
+        let value = g.state.get(&g.ui).unwrap();
+        g.ui.dispatch_pointer_event(&touch_down(g.press, 4));
+        g.ui.dispatch_pointer_event(&touch_up(g.press, 5));
+        g.ui.dispatch_pointer_event(&secondary_pointer_up(g.press, 6));
+        g.check(&[Began, Preview, Preview], value);
+        g.release(30.);
+        g.check(&[Began, Preview, Preview, Committed], value);
+    }
+
+    #[test]
+    fn returning_to_start_closes_the_edit_without_a_net_change() {
+        let mut g = Gesture::new();
+        g.drag();
+        g.move_by(0., 4);
+        g.release(0.);
+        g.check(&[Began, Preview, Preview, Preview, Committed], 0.5);
+    }
+
+    #[test]
+    fn interruption_restores_the_bound_value_and_closes_exactly_once() {
+        for reason in ["cancel", "escape", "disable", "remove", "release_capture"] {
+            let mut g = Gesture::new();
+            g.drag();
+            match reason {
+                "cancel" => {
+                    let _ =
+                        g.ui.dispatch_pointer_event(&PointerEvent::Cancel(pointer_info()));
+                }
+                "escape" => {
+                    assert!(
+                        g.ui.dispatch_key(&KeyboardEvent::key_down(
+                            Key::Named(NamedKey::Escape),
+                            Code::Escape
+                        ))
+                        .handled
+                    );
+                }
+                "disable" => g.ui.set_enabled(g.slider, false),
+                "remove" => g.ui.remove(g.slider),
+                "release_capture" => {
+                    assert!(g.ui.release_pointer_capture(g.ui.pointer_capture().unwrap()));
+                }
+                _ => unreachable!(),
+            }
+            g.release(30.);
+            g.check(&[Began, Preview, Preview, Cancelled], 0.5);
+        }
+    }
+
+    #[test]
+    fn cancellation_leaves_unrelated_binding_work_for_the_caller() {
+        let mut g = Gesture::new();
+        let source = g.ui.local_state(1_i32);
+        let target = g.ui.local_state(1_i32);
+        g.ui.bind_two_way_map(
+            source.endpoint(),
+            target.endpoint(),
+            |value| *value,
+            |value| (*value >= 0).then_some(*value),
+        )
+        .unwrap();
+        g.drag();
+        target.set(&mut g.ui, -1);
+        g.ui.dispatch_pointer_event(&PointerEvent::Cancel(pointer_info()));
+        assert_eq!(g.ui.flush_bindings().reverse_rejected(), 1);
+        g.check(&[Began, Preview, Preview, Cancelled], 0.5);
+    }
+
+    #[test]
+    fn a_clamped_source_survives_a_noop_and_cancelled_previews() {
+        for flush_preview in [false, true] {
+            let mut g = Gesture::with_value(2.);
+            g.ui.dispatch_pointer_event(&pointer_down(g.press, 1));
+            g.move_by(30., 2);
+            assert_eq!(
+                g.state.get(&g.ui),
+                Some(2.),
+                "no-op drag wrote back the clamp"
+            );
+            assert!(g.events.borrow().is_empty());
+            let end = Point::new(g.press.x - 30., g.press.y);
+            g.ui.dispatch_pointer_event(&pointer_move(end, 3, true));
+            if flush_preview {
+                g.ui.flush_bindings();
+                assert!(g.state.get(&g.ui).unwrap() < 1.);
+            }
+            g.ui.dispatch_pointer_event(&PointerEvent::Cancel(pointer_info()));
+            g.ui.flush_bindings();
+            assert_eq!(g.state.get(&g.ui), Some(2.));
+            assert_eq!(
+                g.ui.resolved_value(g.slider, g.ui.properties().value),
+                Some(1.)
+            );
+            let events = g.events.borrow();
+            assert_eq!(
+                events.iter().map(|e| e.phase).collect::<Vec<_>>(),
+                [Began, Preview, Cancelled]
+            );
+            assert_eq!(events[2].value, 1.);
+            assert_eq!(events[2].initial_value, 1.);
+        }
+    }
+
+    #[test]
+    fn returning_to_a_clamped_start_keeps_the_source_and_the_binding() {
+        let mut g = Gesture::with_value(2.);
+        g.ui.dispatch_pointer_event(&pointer_down(g.press, 1));
+        g.move_by(-30., 2);
+        g.move_by(0., 3);
+        g.release(0.);
+        assert_eq!(g.state.get(&g.ui), Some(2.));
+        let last = *g.events.borrow().last().unwrap();
+        assert_eq!(
+            (last.phase, last.initial_value, last.value),
+            (Committed, 1., 1.)
+        );
+
+        // A subsequent edit must still reach the original source.
+        g.ui.dispatch_pointer_event(&pointer_down(g.press, 10));
+        g.move_by(-30., 11);
+        assert!(g.state.get(&g.ui).unwrap() < 1.);
+        g.ui.dispatch_pointer_event(&pointer_up(Point::new(g.press.x - 30., g.press.y), 12));
+    }
+
+    #[test]
+    fn automation_supersedes_preview_on_move_release_or_cancel() {
+        for action in ["move", "release", "cancel"] {
+            let mut g = Gesture::new();
+            g.drag();
+            g.state.set(&mut g.ui, 0.25);
+            g.ui.flush_bindings();
+            if action == "move" {
+                g.move_by(35., 4);
+            }
+            if action == "cancel" {
+                let _ =
+                    g.ui.dispatch_pointer_event(&PointerEvent::Cancel(pointer_info()));
+            }
+            g.release(35.);
+            g.check(&[Began, Preview, Preview, Superseded], 0.25);
+        }
+    }
+
+    #[test]
+    fn removing_the_slider_from_a_preview_preserves_the_final_snapshot() {
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let observed = events.clone();
+        let mut ui = Ui::new();
+        let slider = ui.append(
+            ui.root(),
+            Slider::new()
+                .range(0., 1.)
+                .value(0.5)
+                .on_edit(move |ui, e| {
+                    observed.borrow_mut().push(e.phase);
+                    if e.phase == Preview {
+                        ui.remove(e.element);
+                    }
+                }),
+        );
+        ui.compute_layout(Size::new(300., 80.));
+        let press = ui
+            .effective_bounds(ui.slot(slider, SLOT_SLIDER_THUMB).unwrap())
+            .center();
+        let _ = ui.dispatch_pointer_event(&pointer_down(press, 1));
+        let _ =
+            ui.dispatch_pointer_event(&pointer_move(Point::new(press.x + 20., press.y), 2, true));
+        assert_eq!(*events.borrow(), [Began, Preview, Cancelled]);
+        assert!(ui.get(slider).is_none());
+    }
+
+    #[test]
+    fn keyboard_and_accesskit_changes_are_atomic_edits() {
+        let mut g = Gesture::new();
+        g.ui.set_focus(Some(g.slider));
+        assert!(
+            g.ui.dispatch_key(&KeyboardEvent::key_down(
+                Key::Named(NamedKey::Home),
+                Code::Home
+            ))
+            .handled
+        );
+        assert!(g.ui.handle_accesskit_action(&numeric_action(g.slider, Action::SetValue, 0.75)));
+        let events = g.events.borrow();
+        assert_eq!(
+            events
+                .iter()
+                .map(|e| (e.phase, e.initial_value, e.value))
+                .collect::<Vec<_>>(),
+            [
+                (Began, 0.5, 0.5),
+                (Committed, 0.5, 0.),
+                (Began, 0., 0.),
+                (Committed, 0., 0.75)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_binding_can_disable_an_active_editor() {
+        let mut g = Gesture::new();
+        let enabled = g.ui.local_state(true);
+        g.ui.bind(
+            enabled.endpoint(),
+            Ui::element_endpoint(g.slider, g.ui.properties().is_enabled),
+        )
+        .unwrap();
+        g.ui.flush_bindings();
+        g.drag();
+        enabled.set(&mut g.ui, false);
+        g.ui.flush_bindings();
+        g.release(30.);
+        g.check(&[Began, Preview, Preview, Cancelled], 0.5);
+    }
+
+    #[test]
+    fn incoming_discrete_input_closes_the_drag_before_the_new_edit() {
+        let mut g = Gesture::new();
+        g.drag();
+        let preview = g.state.get(&g.ui).unwrap();
+        assert!(g.ui.handle_accesskit_action(&numeric_action(g.slider, Action::SetValue, 0.75)));
+        g.release(30.);
+        let events = g.events.borrow();
+        assert_eq!(
+            events.iter().map(|e| e.phase).collect::<Vec<_>>(),
+            [Began, Preview, Preview, Committed, Began, Committed]
+        );
+        assert_eq!(events[3].value, preview);
+        assert_eq!(events[4].initial_value, preview);
+        assert_eq!(events[5].value, 0.75);
+    }
 }

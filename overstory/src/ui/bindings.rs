@@ -23,6 +23,7 @@ use super::property_changes::{PropertyChange, StateProjectionPolicy, TemplateRef
 pub(super) enum BindingEffect {
     Retemplate(ElementId),
     CoercedValue(ElementId),
+    CancelPointerEdit(crate::event_runtime::PointerEdit),
 }
 
 impl Ui {
@@ -404,6 +405,29 @@ impl Ui {
         Ok(binding)
     }
 
+    /// Restores a control-owned identity binding without draining unrelated work.
+    pub(crate) fn restore_bound_value(
+        &mut self,
+        id: ElementId,
+        state: LocalState<f64>,
+        original: f64,
+        effective: f64,
+    ) {
+        state.set(self, original);
+        if original != effective {
+            // The target was clamped. Drop its pending preview write-back so it
+            // cannot overwrite the raw source. Only this private pair is reset.
+            let target = Self::element_endpoint(id, self.properties.value);
+            let graph = self.binding_graph();
+            let pair = graph
+                .two_way_for_target(target.key())
+                .expect("slider owns its value binding");
+            graph.unbind_two_way(pair);
+            self.bind_two_way(state.endpoint(), target)
+                .expect("restoring the same value binding");
+        }
+    }
+
     /// Registers an app-authored mapped two-way binding.
     ///
     /// `forward` maps source values into the target type. `reverse` may reject
@@ -477,6 +501,7 @@ impl Ui {
         self.bindings = Some(bindings);
         for effect in core::mem::take(&mut self.binding_effects) {
             match effect {
+                BindingEffect::CancelPointerEdit(edit) => (edit.cancel)(self, edit.owner),
                 BindingEffect::Retemplate(owner) => self.retemplate_if_needed(owner),
                 BindingEffect::CoercedValue(id) => {
                     let endpoint = Self::element_endpoint(id, self.properties.value);

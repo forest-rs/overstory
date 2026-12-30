@@ -250,7 +250,10 @@ fn build_animation_runtime_card(row: &mut ChildUi<'_>) {
                             .small_change(80.0)
                             .value(0.0)
                             .fill_width()
-                            .on_value_changed(move |ui, event| {
+                            .on_edit(move |ui, event| {
+                                if event.phase == overstory::controls::edit::EditPhase::Began {
+                                    return;
+                                }
                                 let time = rounded_millis(event.value);
                                 let _ = ui
                                     .seek_manual_animation_timeline(manual_timeline, millis(time));
@@ -286,7 +289,10 @@ fn build_expression_color_card(row: &mut ChildUi<'_>) {
                 .small_change(0.05)
                 .value(0.52)
                 .fill_width()
-                .on_value_changed(move |ui, event| {
+                .on_edit(move |ui, event| {
+                    if event.phase == overstory::controls::edit::EditPhase::Began {
+                        return;
+                    }
                     amount.set(ui, event.value);
                     status.set(ui, format!("bound value: {:.2}", event.value));
                 }),
