@@ -15,8 +15,7 @@ use std::sync::mpsc::{self, Receiver};
 use accesskit::{ActionRequest, TreeUpdate};
 use accesskit_windows::{Adapter, QueuedEvents};
 use frameclock::{
-    Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission, FrameWait, HostTime,
-    OutputId,
+    Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameWait, HostTime, OutputId,
 };
 use overstory::{CursorIcon, TimerInstant, Ui};
 use overstory_host::{FrameViewport, HostDispatchResult, UiHost};
@@ -32,8 +31,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::{HostResult, input, time::TimeMap, window::client_size};
 
-const FALLBACK_REFRESH_INTERVAL: FrameDuration = FrameDuration(16_666_667);
-const DEFAULT_OUTPUT: OutputId = OutputId(0);
+pub(super) const FALLBACK_REFRESH_INTERVAL: FrameDuration = FrameDuration(16_666_667);
+pub(super) const DEFAULT_OUTPUT: OutputId = OutputId(0);
 
 /// The disposition of a message after the state borrow has been released.
 pub(crate) enum MessageOutcome {
@@ -60,6 +59,7 @@ pub(crate) struct WindowState {
     refresh_interval: FrameDuration,
     cursor: CursorIcon,
     time_map: TimeMap,
+    display: super::display::Display,
     drawable: bool,
     modal: bool,
     retry_at: Option<HostTime>,
@@ -125,6 +125,7 @@ impl WindowState {
             refresh_interval,
             cursor: CursorIcon::Default,
             time_map: TimeMap::new(),
+            display: super::display::Display::default(),
             drawable: width != 0 && height != 0,
             modal: false,
             retry_at: None,
@@ -153,6 +154,14 @@ impl WindowState {
             return MessageOutcome::Close;
         }
         let now = self.time_map.now();
+        if self.display.next_poll().is_some_and(|at| at <= now) {
+            self.display.poll(
+                &self.presenter,
+                &mut self.host,
+                self.time_map,
+                self.refresh_interval,
+            );
+        }
         self.host.pump_timers(now.ticks());
         // A live resize must present at the new size before returning to
         // Windows. Otherwise coalesce input and draw on a paint or deadline.
@@ -236,6 +245,7 @@ impl WindowState {
 
         let result = match msg {
             WM_SIZE if wparam.0 == SIZE_MINIMIZED as usize => {
+                self.display.reset(&mut self.host);
                 self.drawable = false;
                 Some(0)
             }
@@ -328,7 +338,12 @@ impl WindowState {
             });
         }
         let wait = self.host.duration_until_next_wakeup_at(now.ticks());
-        if let Some(at) = self.retry_at {
+        if let Some(at) = self
+            .retry_at
+            .into_iter()
+            .chain(self.display.next_poll())
+            .min()
+        {
             let delay = core::time::Duration::from_nanos(at.ticks().saturating_sub(now.ticks()));
             Some(wait.map_or(delay, |wait| wait.min(delay)))
         } else {
@@ -375,11 +390,13 @@ impl WindowState {
     }
 
     fn update_refresh_interval(&mut self) {
+        self.display.reset(&mut self.host);
         self.refresh_interval =
             Self::refresh_interval(self.hwnd).unwrap_or(FALLBACK_REFRESH_INTERVAL);
     }
 
     fn resize(&mut self) {
+        self.display.reset(&mut self.host);
         // SAFETY: `self.hwnd` is this window's own valid handle.
         match unsafe { client_size(self.hwnd) } {
             Ok((width, height)) => {
@@ -399,7 +416,7 @@ impl WindowState {
     }
 
     fn frame_opportunity(&self, now: HostTime) -> FrameOpportunity {
-        FrameOpportunity::pacing_only(now, self.refresh_interval, DEFAULT_OUTPUT)
+        self.display.opportunity(now, self.refresh_interval)
     }
 
     #[expect(
@@ -453,7 +470,7 @@ impl WindowState {
 
         let viewport = FrameViewport::from_physical_size(width, height, self.scale_factor);
         let opportunity = self.frame_opportunity(now);
-        let (present, demand) = {
+        let (present, demand, index) = {
             let prepared = if synchronous {
                 self.host.prepare_synchronous_frame(viewport, now)
             } else if let Some(prepared) = self.host.prepare_requested_frame(viewport, opportunity)
@@ -469,6 +486,7 @@ impl WindowState {
             (
                 self.presenter.present_scene(prepared.scene()),
                 prepared.demand(),
+                prepared.plan().expect("scheduled frame").frame_index,
             )
         };
 
@@ -480,8 +498,9 @@ impl WindowState {
             }
         };
         let submitted_at = self.submitted_at();
-        self.sync_accessibility();
         let WgpuPresentResult::Presented(timings) = present else {
+            self.sync_accessibility();
+            self.display.reset(&mut self.host);
             // Avoid an immediate paint loop on an occluded or lost surface.
             let delay = match present {
                 WgpuPresentResult::SurfaceReconfigured => self.refresh_interval,
@@ -490,8 +509,15 @@ impl WindowState {
             self.retry_at = Some(retry_frame(&mut self.host, demand, submitted_at, delay));
             return Ok(());
         };
-        self.host
-            .record_frame_submission(timings, FrameSubmission::new(submitted_at, None));
+        let submission = self.display.submission(
+            &self.presenter,
+            &mut self.host,
+            index,
+            submitted_at,
+            self.refresh_interval,
+        );
+        self.host.record_frame_submission(timings, submission);
+        self.sync_accessibility();
         Ok(())
     }
 
