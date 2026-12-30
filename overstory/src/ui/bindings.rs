@@ -94,7 +94,9 @@ impl Ui {
         let channels = {
             let registry = &self.registry;
             let element = self.elements.get_mut(id)?;
-            element.set_local_notifying(property, value, registry)
+            element
+                .set_local_notifying(property, value, registry)
+                .notified_channels()
         };
         let channels = self.apply_property_change(PropertyChange {
             element: id,
@@ -126,7 +128,9 @@ impl Ui {
             {
                 return Some(false);
             }
-            element.clear_local_notifying(property, &self.registry)
+            element
+                .clear_local_notifying(property, &self.registry)
+                .notified_channels()
         };
         self.apply_property_change(PropertyChange {
             element: id,

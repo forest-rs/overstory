@@ -86,30 +86,30 @@ smallvec = { default-features = false, version = "1.13.2" }
 
 # Understory primitives.
 understory_anchor = { default-features = false, version = "0.1.0" }
-understory_animation = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_animation_timeline = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_axis = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_box_tree = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_event_state = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_focus = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_layer_tree = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_motion = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_node_graph = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_outline = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
+understory_animation = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_animation_timeline = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_axis = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_box_tree = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_event_state = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_focus = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_layer_tree = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_motion = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_node_graph = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_outline = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
 understory_overlay = { default-features = false, version = "0.1.0" }
-understory_precise_hit = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_presentation = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_presentation_properties = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_property = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_property_binding = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_responder = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_selection = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_style = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_timeline_model = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
+understory_precise_hit = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_presentation = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_presentation_properties = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_property = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_property_binding = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_responder = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_selection = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_style = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_timeline_model = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
 understory_timing = { default-features = false, version = "0.1.2" }
-understory_transcript = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_transition = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
-understory_view2d = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "f0a927fb5117fb9466967cfd2fd334e86a6f8131" }
+understory_transcript = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_transition = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
+understory_view2d = { default-features = false, git = "https://github.com/forest-rs/understory.git", rev = "c75afae2f4456d0ac9d89f6134fa720dbf5747e8" }
 understory_virtual_list = { default-features = false, version = "0.1.2" }
 
 # Imaging — rendering backend.
