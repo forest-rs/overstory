@@ -31,7 +31,7 @@ use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-use invalidation::{ChannelSet, InvalidationTracker};
+use invalidation::{ChannelSet, InvalidationBatch, InvalidationTracker};
 use understory_property::{
     LocalValueSource, Property, PropertyId, PropertyMetadataBuilder, PropertyRegistry,
 };
@@ -133,6 +133,7 @@ pub struct Ui {
     content_offset: Property<kurbo::Vec2>,
     /// Dirty-channel tracker keyed by element id.
     invalidation: InvalidationTracker<ElementId>,
+    arrange_batch: InvalidationBatch<ElementId>,
     /// Box-tree geometry, hit testing, spatial index, and focus flags.
     geometry: GeometryRuntime,
     /// Compositor-neutral layer topology and geometry.
@@ -363,6 +364,7 @@ impl Ui {
             properties,
             content_offset,
             invalidation,
+            arrange_batch: InvalidationBatch::new(),
             geometry: GeometryRuntime::new(),
             composition: CompositionRuntime::new(),
             style: StyleRuntime::new(crate::theme::default_cascade(&properties)),

@@ -500,23 +500,17 @@ impl Ui {
     }
 
     fn write_arranged_bounds(&mut self) {
-        let mut dirty: Vec<ElementId> = self.invalidation.drain_sorted(ARRANGE).collect();
-        if dirty.is_empty() {
+        // The tree supplies the order. Snapshot membership before writing
+        // bounds so new marks remain pending for the next pass.
+        self.invalidation
+            .drain_into(ARRANGE, &mut self.arrange_batch);
+        if self.arrange_batch.is_empty() {
             return;
         }
-        // Invalidation drains in dependency order, not element order.
-        dirty.sort_unstable();
         // A dirty branch needs all derived state, even if layout gives it
         // the same rectangle (visibility, picking, scrolling, motion). Still
         // inspect every sibling: flex and grid can move unmarked nodes.
-        self.write_bounds_recursive(
-            self.root(),
-            Point::ZERO,
-            Vec2::ZERO,
-            true,
-            true,
-            Some(&dirty),
-        );
+        self.write_bounds_recursive(self.root(), Point::ZERO, Vec2::ZERO, true, true, false);
     }
 
     pub(in crate::ui) fn arrange_overlay_at(&mut self, id: ElementId, origin: Point) {
@@ -547,7 +541,7 @@ impl Ui {
             translation,
             parent_visible,
             parent_hit_test_visible,
-            None,
+            true,
         );
     }
 
@@ -558,8 +552,7 @@ impl Ui {
         parent_child_offset: Vec2,
         parent_visible: bool,
         parent_hit_test_visible: bool,
-        // None forces a refresh of this entire subtree.
-        dirty: Option<&[ElementId]>,
+        force_subtree: bool,
     ) {
         let Some(taffy_node) = self.layout.node_for(id) else {
             return;
@@ -587,8 +580,8 @@ impl Ui {
                 .property_store()
                 .get_local_at_source(bounds_prop, LocalValueSource::Local)
         }) != Some(&rect);
-        let dirty = dirty.filter(|ids| !bounds_changed && ids.binary_search(&id).is_err());
-        if dirty.is_some()
+        let force_subtree = force_subtree || bounds_changed || self.arrange_batch.contains(id);
+        if !force_subtree
             && self
                 .get(id)
                 .is_some_and(|element| element.children().is_empty())
@@ -683,7 +676,7 @@ impl Ui {
                 child_offset,
                 visible,
                 subtree_hit_test_visible,
-                dirty,
+                force_subtree,
             );
         }
     }
