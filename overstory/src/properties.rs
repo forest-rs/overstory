@@ -275,8 +275,9 @@ pub struct BuiltInProperties {
     /// finite and coerced into the unordered range formed by
     /// [`Self::minimum`] and [`Self::maximum`].
     ///
-    /// A change repaints this element. A resolved read during measurement,
-    /// arrangement or child realization also requests layout on change.
+    /// A change repaints this element. Resolved reads during measurement
+    /// also request layout. Arrangement and realization readers run on
+    /// current bounds and may request layout if their output changes.
     pub value: Property<f64>,
 
     /// Small keyboard increment for value-bearing controls. `Slider` uses this

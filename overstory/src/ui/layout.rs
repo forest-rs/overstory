@@ -12,7 +12,7 @@ use understory_presentation::{BorderStyle, Edges};
 use understory_property::{DependencyObject, LocalValueSource};
 
 use crate::behavior::{KnownDimensions, MeasureConstraints};
-use crate::channels::{ARRANGE, LAYOUT};
+use crate::channels::{ARRANGE, ARRANGE_WIDGET, LAYOUT, REALIZE_ELEMENTS};
 use crate::diagnostics::{LayoutOutcome, LayoutStabilizationCause, LayoutStabilizationPhase};
 use crate::element::{Element, ElementId};
 use crate::layouts::{
@@ -33,6 +33,13 @@ const LAYOUT_PASS_BUDGET: usize = 4;
 pub(super) struct LayoutHooks {
     revision: Option<u64>,
     ids: Vec<ElementId>,
+    pending: invalidation::InvalidationBatch<ElementId>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HookScope {
+    All,
+    Readers,
 }
 
 impl LayoutHooks {
@@ -40,19 +47,11 @@ impl LayoutHooks {
         &mut self,
         ui: &mut Ui,
         phase: Phase,
+        scope: HookScope,
         mut visit: impl FnMut(ElementId, &mut dyn Widget, &mut Ui) -> Option<TypeId>,
     ) {
-        let revision = ui.elements.tree_revision();
-        if self.revision != Some(revision) {
-            self.ids.clear();
-            super::walk_preorder(ui, ui.root(), &mut self.ids);
-            self.revision = Some(revision);
-        }
-
-        self.ids.retain(|&id| {
-            if !ui.get(id).is_some_and(Element::has_widget_identity) {
-                return false;
-            }
+        let channel = phase.channel();
+        let mut dispatch = |id, ui: &mut Ui| {
             // A temporarily borrowed widget stays eligible. A wrapper may call
             // another widget's default hook, so only retire the default for
             // the actual receiver. An unchanged result is still a real hook.
@@ -66,6 +65,40 @@ impl LayoutHooks {
                 }
             });
             keep
+        };
+        // Take a snapshot before dispatch so that callbacks can schedule more work.
+        if scope == HookScope::Readers {
+            if !ui.invalidation.has_invalidated(channel) {
+                return;
+            }
+            ui.invalidation.drain_into(channel, &mut self.pending);
+            // A single reader needs no ordering or discovery pass.
+            if self.pending.len() == 1 {
+                for id in self.pending.iter() {
+                    dispatch(id, ui);
+                }
+                return;
+            }
+        } else {
+            // The normal pass already visits every participant.
+            ui.invalidation.clear(channel);
+        }
+
+        let revision = ui.elements.tree_revision();
+        if self.revision != Some(revision) {
+            self.ids.clear();
+            super::walk_preorder(ui, ui.root(), &mut self.ids);
+            self.revision = Some(revision);
+        }
+
+        self.ids.retain(|&id| {
+            if !ui.get(id).is_some_and(Element::has_widget_identity) {
+                return false;
+            }
+            if scope == HookScope::Readers && !self.pending.contains(id) {
+                return true;
+            }
+            dispatch(id, ui)
         });
     }
 }
@@ -260,10 +293,8 @@ impl Ui {
     /// Resolves the effective `Bounds` for `id` through the cascade.
     #[must_use]
     pub fn effective_bounds(&self, id: ElementId) -> Rect {
-        let Some(element) = self.get(id) else {
-            return Rect::ZERO;
-        };
-        self.resolve_value_for(element, self.properties.bounds)
+        self.resolved_value(id, self.properties.bounds)
+            .unwrap_or(Rect::ZERO)
     }
 
     /// Resolves the complete effective `Layout` for `id` through the cascade.
@@ -318,6 +349,11 @@ impl Ui {
     /// `Bounds` writes use the standard `set_local_notifying` path so
     /// GEOMETRY/PAINT cascade naturally for elements whose box changed.
     ///
+    /// A changed property can also wake just its arrangement or realization
+    /// readers on the existing bounds. These callbacks can run even when
+    /// the outcome reports zero layout passes. A change to layout or the
+    /// child tree still requests a bounded layout pass.
+    ///
     /// Returns whether layout stabilized within the bounded pass budget.
     /// A [`LayoutOutcome::Deferred`] result preserves a `LAYOUT` invalidation;
     /// direct callers should arrange another frame, while the `overstory_host`
@@ -333,16 +369,29 @@ impl Ui {
             self.last_viewport = viewport;
             self.mark_channels(self.root(), LAYOUT.into());
         }
-        let needs_layout = self.invalidation.has_invalidated(LAYOUT);
+        let mut needs_layout = self.invalidation.has_invalidated(LAYOUT);
         let needs_arrange = self.invalidation.has_invalidated(ARRANGE);
+        if !needs_layout {
+            self.layout_stabilization_causes.clear();
+            if needs_arrange {
+                self.write_arranged_bounds();
+            }
+            if self.hooks_pending() {
+                let mut causes = core::mem::take(&mut self.layout_stabilization_causes);
+                self.run_arrange_widgets(&mut causes, HookScope::Readers);
+                if causes.is_empty() && !self.invalidation.has_invalidated(LAYOUT) {
+                    self.run_element_realization(&mut causes, HookScope::Readers);
+                }
+                needs_layout = !causes.is_empty()
+                    || self.invalidation.has_invalidated(LAYOUT)
+                    || self.hooks_pending();
+                self.layout_stabilization_causes = causes;
+            }
+        }
         self.frame_stats.layout_requested |= needs_layout;
         let outcome = if needs_layout {
             self.compute_layout_until_stable(viewport)
         } else {
-            if needs_arrange {
-                self.write_arranged_bounds();
-            }
-            self.layout_stabilization_causes.clear();
             LayoutOutcome::default()
         };
         self.frame_stats.layout_outcome = outcome;
@@ -475,9 +524,9 @@ impl Ui {
 
         self.write_arranged_bounds();
         let mut causes = core::mem::take(&mut self.layout_stabilization_causes);
-        self.run_arrange_widgets(&mut causes);
+        self.run_arrange_widgets(&mut causes, HookScope::All);
         if causes.is_empty() {
-            self.run_element_realization(&mut causes);
+            self.run_element_realization(&mut causes, HookScope::All);
         }
         for element in self.invalidation.peek_sorted(LAYOUT) {
             if !causes.iter().any(|cause| cause.element == element) {
@@ -487,14 +536,24 @@ impl Ui {
                 });
             }
         }
-        let changed = !causes.is_empty();
+        let changed = !causes.is_empty() || self.hooks_pending();
         self.layout_stabilization_causes = causes;
         changed
     }
 
-    fn run_arrange_widgets(&mut self, causes: &mut Vec<LayoutStabilizationCause>) {
+    fn hooks_pending(&self) -> bool {
+        self.invalidation.has_invalidated(ARRANGE_WIDGET)
+            || self.invalidation.has_invalidated(REALIZE_ELEMENTS)
+    }
+
+    fn run_arrange_widgets(
+        &mut self,
+        causes: &mut Vec<LayoutStabilizationCause>,
+        scope: HookScope,
+    ) {
         let mut hooks = core::mem::take(&mut self.arrange_hooks);
-        hooks.run(self, Phase::Arrange, |id, widget, ui| {
+        hooks.run(self, Phase::Arrange, scope, |id, widget, ui| {
+            ui.frame_stats.arrange_widget_visits += 1;
             let mut ctx = crate::behavior::ArrangeContext::new(id, ui);
             if widget.arrange(&mut ctx).layout_changed() {
                 causes.push(LayoutStabilizationCause {
@@ -507,9 +566,13 @@ impl Ui {
         self.arrange_hooks = hooks;
     }
 
-    fn run_element_realization(&mut self, causes: &mut Vec<LayoutStabilizationCause>) {
+    fn run_element_realization(
+        &mut self,
+        causes: &mut Vec<LayoutStabilizationCause>,
+        scope: HookScope,
+    ) {
         let mut hooks = core::mem::take(&mut self.realize_hooks);
-        hooks.run(self, Phase::Realize, |id, widget, ui| {
+        hooks.run(self, Phase::Realize, scope, |id, widget, ui| {
             let mut ctx = crate::behavior::ElementRealizeContext::new(id, ui);
             let changed = widget.realize_elements(&mut ctx).changed();
             let default_for = ctx.default_for;

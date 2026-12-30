@@ -55,6 +55,10 @@ impl Ui {
     /// Measure inputs accumulate across cached constraints. Other phases replace
     /// their inputs on the next invocation. A stale source returns an empty list.
     /// Use [`Self::invalidation`] after a write to check the resulting dirty work.
+    /// Measure reads request layout. Arrangement and realization reads request
+    /// [`crate::channels::ARRANGE_WIDGET`] and [`crate::channels::REALIZE_ELEMENTS`]
+    /// respectively. [`Self::compute_layout`] dispatches these on current bounds
+    /// before deciding whether to solve layout. Paint reads request repaint.
     #[must_use]
     pub fn property_readers<T>(
         &self,

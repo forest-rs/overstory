@@ -422,10 +422,21 @@ fn arrange_and_realization_track_separate_conditional_reads() {
     assert_eq!(ui.property_readers(a, opacity), [(reader, Realize)]);
     assert_eq!(ui.property_readers(b, value), [(reader, Arrange)]);
     ui.set_local(a, value, 0.7);
+    assert!(
+        !ui.invalidation()
+            .is_invalidated(reader, crate::channels::ARRANGE_WIDGET)
+    );
     assert!(!ui.invalidation().is_invalidated(reader, LAYOUT));
+    ui.reset_frame_stats();
     ui.set_local(a, opacity, 0.5);
-    assert!(ui.invalidation().is_invalidated(reader, LAYOUT));
-    assert!(!ui.invalidation().is_invalidated(a, LAYOUT));
+    assert!(
+        ui.invalidation()
+            .is_invalidated(reader, crate::channels::REALIZE_ELEMENTS)
+    );
+    assert!(!ui.invalidation().has_invalidated(LAYOUT));
+    ui.compute_layout(viewport);
+    assert_eq!(ui.frame_stats().element_realize_visits, 1);
+    assert_eq!(ui.frame_stats().layout_passes, 0);
 }
 
 #[test]
@@ -543,4 +554,145 @@ fn default_valued_override_masks_and_reveals_styled_opacity() {
     assert!(ui.clear_local(root, opacity));
     assert_eq!(ui.resolved_value(root, opacity), Some(0.5));
     assert!(ui.invalidation().is_invalidated(root, COMPOSE));
+}
+
+#[test]
+fn bounds_readers_share_one_layout_pass_on_resize() {
+    use crate::inspection::PropertyReadPhase::Arrange;
+    #[derive(Debug)]
+    struct Reader(ElementId, bool);
+    impl Widget for Reader {
+        fn arrange(&mut self, ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
+            if self.1 {
+                let _ = ctx.effective_bounds(self.0);
+            } else {
+                let _ = ctx
+                    .ui()
+                    .resolved_value(self.0, ctx.ui().properties().bounds);
+            }
+            crate::ArrangeResult::UNCHANGED
+        }
+    }
+    for direct in [false, true] {
+        let mut ui = Ui::new();
+        let root = ui.root();
+        ui.set_layout(root, Layout::row(0.).percent_size(1.0, 1.0));
+        let source = ui.append(root, crate::Panel::new());
+        ui.set_layout(source, Layout::new().percent_size(0.5, 1.0));
+        let reader = ui.append_widget(root, Box::new(Reader(source, direct)));
+        let bounds = ui.properties().bounds;
+        ui.compute_layout(Size::new(200., 80.));
+        let readers = ui.property_readers(source, bounds);
+        ui.reset_frame_stats();
+        ui.compute_layout(Size::new(240., 80.));
+        assert_eq!(ui.frame_stats().layout_passes, 1);
+        assert_eq!(ui.effective_bounds(source).width(), 120.);
+        ui.set_local(source, bounds, Rect::new(0., 0., 19., 23.));
+        assert_eq!(readers, [(reader, Arrange)]);
+        assert!(
+            ui.invalidation()
+                .is_invalidated(reader, crate::channels::ARRANGE_WIDGET)
+        );
+        assert!(!ui.invalidation().has_invalidated(LAYOUT));
+    }
+}
+
+#[test]
+fn paint_reader_of_another_elements_bounds_skips_layout() {
+    use crate::inspection::PropertyReadPhase::Paint;
+    #[derive(Debug)]
+    struct Reader(ElementId);
+    impl Widget for Reader {
+        fn paint(&self, _: &Element, ctx: &crate::PaintContext<'_>, _: &mut crate::Painter<'_>) {
+            let _ = ctx.get_value(ctx.element(self.0).unwrap(), ctx.properties.bounds);
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let source = ui.append(root, crate::Panel::new());
+    let reader = ui.append_widget(root, Box::new(Reader(source)));
+    ui.set_layout(reader, Layout::new().logical_size(20., 20.));
+    let bounds = ui.properties().bounds;
+    let size = Size::new(200., 80.);
+    ui.compute_layout(size);
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.property_readers(source, bounds), [(reader, Paint)]);
+    ui.reset_frame_stats();
+    ui.set_local(source, bounds, Rect::new(0., 0., 19., 23.));
+    assert!(ui.invalidation().is_invalidated(reader, PAINT));
+    assert!(!ui.invalidation().has_invalidated(LAYOUT));
+    ui.compute_layout(size);
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.frame_stats().layout_passes, 0);
+}
+
+#[test]
+fn one_changed_source_among_many_dependent_widgets() {
+    use crate::inspection::PropertyReadPhase::{Arrange, Realize};
+    use alloc::rc::Rc;
+    use core::cell::RefCell;
+    #[derive(Debug)]
+    struct Observer(
+        ElementId,
+        Rc<RefCell<Vec<(ElementId, crate::inspection::PropertyReadPhase)>>>,
+    );
+    impl Widget for Observer {
+        fn arrange(&mut self, ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
+            let ui = ctx.ui();
+            let _ = ui.resolved_value(self.0, ui.properties().value);
+            self.1.borrow_mut().push((self.0, Arrange));
+            crate::ArrangeResult::UNCHANGED
+        }
+        fn realize_elements(
+            &mut self,
+            ctx: &mut crate::ElementRealizeContext<'_>,
+        ) -> crate::ElementRealizeResult {
+            let ui = ctx.ui();
+            let _ = ui.resolved_value(self.0, ui.properties().opacity);
+            self.1.borrow_mut().push((self.0, Realize));
+            crate::ElementRealizeResult::UNCHANGED
+        }
+    }
+    let mut ui = Ui::new();
+    let viewport = Size::new(200., 80.);
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let mut sources = Vec::new();
+    let root = ui.root();
+    for _ in 0..256 {
+        let source = ui.append(root, crate::Panel::new());
+        let reader = ui.append_widget(root, Box::new(Observer(source, Rc::clone(&calls))));
+        sources.push((source, reader));
+    }
+    ui.compute_layout(viewport);
+    ui.refresh_presentation_surfaces();
+    ui.reset_frame_stats();
+    calls.borrow_mut().clear();
+    let (source, reader) = sources[64];
+    let value = ui.properties().value;
+    let opacity = ui.properties().opacity;
+    ui.set_local(source, value, 0.25);
+    ui.set_local(source, value, 0.5);
+    assert!(ui.invalidation().is_invalidated(reader, PAINT));
+    ui.compute_layout(viewport);
+    assert_eq!(*calls.borrow(), [(source, Arrange)]);
+    assert_eq!(ui.frame_stats().arrange_widget_visits, 1);
+    assert_eq!(ui.frame_stats().element_realize_visits, 0);
+    calls.borrow_mut().clear();
+    ui.set_local(source, opacity, 0.5);
+    ui.compute_layout(viewport);
+    assert_eq!(*calls.borrow(), [(source, Realize)]);
+    calls.borrow_mut().clear();
+    ui.set_local(source, opacity, 0.5);
+    ui.compute_layout(viewport);
+    assert!(calls.borrow().is_empty());
+
+    // Reverse the write order. Multiple readers still run in tree order.
+    ui.set_local(sources[73].0, value, 0.8);
+    ui.set_local(source, value, 0.75);
+    ui.compute_layout(viewport);
+    assert_eq!(
+        *calls.borrow(),
+        [(source, Arrange), (sources[73].0, Arrange)]
+    );
+    assert_eq!(ui.frame_stats().layout_passes, 0);
 }

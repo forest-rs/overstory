@@ -662,8 +662,12 @@ fn slider_value_binding_updates_thumb_layout() {
     let second_start = ui.effective_bounds(second_thumb).x0 - ui.effective_bounds(second).x0;
     assert_close(first_start, second_start);
 
+    ui.reset_frame_stats();
     assert!(value.set(&mut ui, 0.75));
     ui.compute_layout(Size::new(520.0, 90.0));
+    // Both arrangements update their thumb before the same solve.
+    assert_eq!(ui.frame_stats().layout_passes, 1);
+    assert_eq!(ui.frame_stats().layout_style_updates, 2);
     let first_after = ui.effective_bounds(first_thumb).x0 - ui.effective_bounds(first).x0;
     let second_after = ui.effective_bounds(second_thumb).x0 - ui.effective_bounds(second).x0;
     assert!(

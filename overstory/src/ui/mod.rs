@@ -356,6 +356,16 @@ impl Ui {
             .add_cascade(PAINT, COMPOSE)
             .expect("PAINT → COMPOSE cascade should be acyclic");
 
+        // A hook can cache derived state that its widget later paints.
+        for channel in [
+            crate::channels::ARRANGE_WIDGET,
+            crate::channels::REALIZE_ELEMENTS,
+        ] {
+            invalidation
+                .add_cascade(channel, PAINT)
+                .expect("widget hooks precede paint");
+        }
+
         let elements = ElementStore::new(Box::new(RootWidget));
         let root = elements.root();
 
