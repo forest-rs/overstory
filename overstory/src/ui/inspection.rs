@@ -45,6 +45,44 @@ fn property_inspection_origin(source: &ResolvedSource) -> ElementPropertyInspect
 use super::{Ui, collect_preorder};
 
 impl Ui {
+    /// Lists additional widget dependencies on a property, in element and phase order.
+    ///
+    /// These are resolved reads that require work beyond the property's normal
+    /// invalidation on `source`. For example, a dial painting its own value needs
+    /// no extra edge. A meter painting that dial's value appears here after paint.
+    /// The result excludes bindings, style expressions and raw store reads.
+    ///
+    /// Measure inputs accumulate across cached constraints. Other phases replace
+    /// their inputs on the next invocation. A stale source returns an empty list.
+    /// Use [`Self::invalidation`] after a write to check the resulting dirty work.
+    #[must_use]
+    pub fn property_readers<T>(
+        &self,
+        source: crate::ElementId,
+        property: Property<T>,
+    ) -> Vec<(crate::ElementId, crate::inspection::PropertyReadPhase)> {
+        let mut readers: Vec<_> = self
+            .property_reads
+            .readers(source, property.id())
+            .into_iter()
+            .map(|reader| (reader.element, reader.phase))
+            .collect();
+        readers.sort_unstable();
+        readers
+    }
+
+    /// Lists additional property inputs of a widget phase, sorted by source and
+    /// property ID. This is the reverse of [`Self::property_readers`].
+    /// A stale or unread widget has no inputs.
+    #[must_use]
+    pub fn property_inputs(
+        &self,
+        reader: crate::ElementId,
+        phase: crate::inspection::PropertyReadPhase,
+    ) -> Vec<(crate::ElementId, understory_property::PropertyId)> {
+        self.property_reads.inputs(reader, phase)
+    }
+
     /// Returns an owned snapshot of state useful to inspectors and devtools.
     ///
     /// The snapshot is intentionally detached from the live UI: callers can

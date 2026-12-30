@@ -26,6 +26,20 @@ use crate::scroll_runtime::ScrollStateSnapshot;
 use crate::template::{TemplateDiagnostic, TemplateExpansionReport, TemplateSlotStatus};
 use crate::timeline_runtime::{AnimationId, AnimationTimelineId};
 
+/// Widget hook that consumed a resolved property. See
+/// [`Ui::property_readers`](crate::Ui::property_readers).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PropertyReadPhase {
+    /// Intrinsic sizing, including cached measurements at other constraints.
+    Measure,
+    /// Derived placement or geometry after layout.
+    Arrange,
+    /// Realization of retained children.
+    Realize,
+    /// Recording a retained scene.
+    Paint,
+}
+
 /// Monotonic version of one UI's live inspection state.
 ///
 /// A full snapshot establishes a revision. Incremental changes name both the

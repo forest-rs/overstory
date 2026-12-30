@@ -227,7 +227,7 @@ fn sync_progress_parts(ui: &mut Ui, progress: ElementId, show_label: Option<bool
     let max = read_local_or(ui, progress, ui.properties().maximum, 1.0);
     let range = ScalarRange::new(min, max);
     let value_prop = ui.properties().value;
-    let value = read_local_or(ui, progress, value_prop, 0.0);
+    let value = ui.resolved_value(progress, value_prop).unwrap_or_default();
     let mut changed = false;
 
     let fraction = range.fraction(value);

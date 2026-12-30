@@ -21,6 +21,7 @@ use crate::layouts::{
 };
 use crate::motion::{PresentationSlot, PresentationTarget};
 use crate::properties::Visibility;
+use crate::property_reads::Phase;
 
 use super::{Ui, Widget};
 
@@ -38,6 +39,7 @@ impl LayoutHooks {
     fn run(
         &mut self,
         ui: &mut Ui,
+        phase: Phase,
         mut visit: impl FnMut(ElementId, &mut dyn Widget, &mut Ui) -> Option<TypeId>,
     ) {
         let revision = ui.elements.tree_revision();
@@ -56,7 +58,10 @@ impl LayoutHooks {
             // the actual receiver. An unchanged result is still a real hook.
             let mut keep = true;
             ui.with_widget_mut(id, |widget, ui| {
-                if let Some(default_for) = visit(id, widget, ui) {
+                let previous = ui.layout_reader.replace(ui.property_reads.begin(id, phase));
+                let default_for = visit(id, widget, ui);
+                ui.layout_reader = previous;
+                if let Some(default_for) = default_for {
                     keep = default_for != (*widget).type_id();
                 }
             });
@@ -442,6 +447,8 @@ impl Ui {
                         cascade: style.cascade(),
                         match_state,
                         lookup: crate::lookup::ElementResolveLookup::new(elements, style),
+                        reads: &self.property_reads,
+                        reader: self.property_reads.begin(id, Phase::Measure),
                         text,
                     };
                     let constraints = MeasureConstraints {
@@ -487,7 +494,7 @@ impl Ui {
 
     fn run_arrange_widgets(&mut self, causes: &mut Vec<LayoutStabilizationCause>) {
         let mut hooks = core::mem::take(&mut self.arrange_hooks);
-        hooks.run(self, |id, widget, ui| {
+        hooks.run(self, Phase::Arrange, |id, widget, ui| {
             let mut ctx = crate::behavior::ArrangeContext::new(id, ui);
             if widget.arrange(&mut ctx).layout_changed() {
                 causes.push(LayoutStabilizationCause {
@@ -502,7 +509,7 @@ impl Ui {
 
     fn run_element_realization(&mut self, causes: &mut Vec<LayoutStabilizationCause>) {
         let mut hooks = core::mem::take(&mut self.realize_hooks);
-        hooks.run(self, |id, widget, ui| {
+        hooks.run(self, Phase::Realize, |id, widget, ui| {
             let mut ctx = crate::behavior::ElementRealizeContext::new(id, ui);
             let changed = widget.realize_elements(&mut ctx).changed();
             let default_for = ctx.default_for;

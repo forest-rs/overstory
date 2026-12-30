@@ -340,3 +340,207 @@ fn bound_range_changes_notify_bindings_of_the_coerced_value() {
         0
     );
 }
+
+#[test]
+fn numeric_value_only_runs_measure_for_widgets_that_need_it() {
+    #[derive(Debug)]
+    struct Gauge;
+
+    impl Widget for Gauge {
+        fn measure(
+            &self,
+            element: &Element,
+            ctx: &crate::MeasureContext<'_>,
+            _: crate::MeasureConstraints,
+        ) -> Option<Size> {
+            Some(Size::new(
+                100. * ctx.get_value(element, ctx.properties.value),
+                8.,
+            ))
+        }
+    }
+
+    let mut ui = Ui::new();
+    let viewport = Size::new(200., 80.);
+    let root = ui.root();
+    ui.set_layout(root, Layout::row(0.).logical_size(200., 80.));
+    let gauge = ui.append_widget(root, Box::new(Gauge));
+    let source = ui.local_state(0.25);
+    let value = ui.properties().value;
+    ui.bind(source.endpoint(), Ui::element_endpoint(gauge, value))
+        .unwrap();
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(gauge).width(), 25.);
+    source.set(&mut ui, 0.75);
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(gauge).width(), 75.);
+    ui.set_local(gauge, value, 0.75);
+    assert!(!ui.invalidation().has_invalidated(LAYOUT));
+}
+
+#[test]
+fn arrange_and_realization_track_separate_conditional_reads() {
+    use crate::inspection::PropertyReadPhase::{Arrange, Realize};
+
+    #[derive(Debug)]
+    struct Probe(ElementId, ElementId);
+    impl Widget for Probe {
+        fn arrange(&mut self, ctx: &mut crate::ArrangeContext<'_>) -> crate::ArrangeResult {
+            let ui = ctx.ui();
+            let value = ui.properties().value;
+            let source = if ui.resolved_value(ctx.id(), value) == Some(0.) {
+                self.0
+            } else {
+                self.1
+            };
+            let _ = ui.resolved_value(source, value);
+            crate::ArrangeResult::UNCHANGED
+        }
+        fn realize_elements(
+            &mut self,
+            ctx: &mut crate::ElementRealizeContext<'_>,
+        ) -> crate::ElementRealizeResult {
+            let ui = ctx.ui();
+            let _ = ui.resolved_value(self.0, ui.properties().opacity);
+            crate::ElementRealizeResult::UNCHANGED
+        }
+    }
+    let mut ui = Ui::new();
+    let a = ui.insert_child(ui.root());
+    let b = ui.insert_child(ui.root());
+    let reader = ui.append_widget(ui.root(), Box::new(Probe(a, b)));
+    let viewport = Size::new(100., 80.);
+    let value = ui.properties().value;
+    ui.compute_layout(viewport);
+    let opacity = ui.properties().opacity;
+    assert_eq!(ui.property_readers(a, value), [(reader, Arrange)]);
+    assert_eq!(ui.property_readers(a, opacity), [(reader, Realize)]);
+    assert!(ui.property_readers(b, value).is_empty());
+    ui.set_local(reader, value, 1.);
+    ui.compute_layout(viewport);
+    assert!(ui.property_readers(a, value).is_empty());
+    assert_eq!(ui.property_readers(a, opacity), [(reader, Realize)]);
+    assert_eq!(ui.property_readers(b, value), [(reader, Arrange)]);
+    ui.set_local(a, value, 0.7);
+    assert!(!ui.invalidation().is_invalidated(reader, LAYOUT));
+    ui.set_local(a, opacity, 0.5);
+    assert!(ui.invalidation().is_invalidated(reader, LAYOUT));
+    assert!(!ui.invalidation().is_invalidated(a, LAYOUT));
+}
+
+#[test]
+fn replacing_widget_retires_measurement_inputs() {
+    use crate::inspection::PropertyReadPhase::{Measure, Paint};
+    #[derive(Debug)]
+    struct Gauge;
+    impl Widget for Gauge {
+        fn measure(
+            &self,
+            element: &Element,
+            ctx: &crate::MeasureContext<'_>,
+            _: crate::MeasureConstraints,
+        ) -> Option<Size> {
+            Some(Size::new(
+                100. * ctx.get_value(element, ctx.properties.value),
+                8.,
+            ))
+        }
+    }
+    #[derive(Debug)]
+    struct Empty;
+    impl Widget for Empty {}
+    #[derive(Debug)]
+    struct Meter(ElementId);
+    impl Widget for Meter {
+        fn paint(&self, _: &Element, ctx: &crate::PaintContext<'_>, _: &mut crate::Painter<'_>) {
+            let _ = ctx.get_value(ctx.element(self.0).unwrap(), ctx.properties.value);
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let size = Size::new(200., 80.);
+    ui.set_layout(root, Layout::row(0.).logical_size(200., 80.));
+    let id = ui.append_widget(root, Box::new(Gauge));
+    let value = ui.properties().value;
+    ui.set_local(id, value, 0.5);
+    let meter = ui.append_widget(root, Box::new(Meter(id)));
+    ui.set_layout(meter, Layout::new().logical_size(20., 20.));
+    ui.compute_layout(size);
+    ui.refresh_presentation_surfaces();
+    assert_eq!(
+        ui.property_readers(id, value),
+        [(id, Measure), (meter, Paint)]
+    );
+    ui.replace_widget(id, Box::new(Empty), LAYOUT.into());
+    assert_eq!(ui.property_readers(id, value), [(meter, Paint)]);
+    ui.compute_layout(size);
+    ui.refresh_presentation_surfaces();
+    ui.set_local(id, value, 0.3);
+    assert!(
+        !ui.invalidation().has_invalidated(LAYOUT),
+        "Stale layout work after replacement: {:?}",
+        ui.property_readers(id, value)
+    );
+    assert!(ui.invalidation().is_invalidated(meter, PAINT));
+}
+
+#[test]
+fn channel_free_property_wakes_only_its_readers_on_change() {
+    use crate::inspection::PropertyReadPhase::Paint;
+    use understory_property::{Property, PropertyMetadataBuilder};
+    #[derive(Debug)]
+    struct Meter(ElementId, Property<f64>);
+    impl Widget for Meter {
+        fn paint(&self, _: &Element, ctx: &crate::PaintContext<'_>, _: &mut crate::Painter<'_>) {
+            let _ = ctx.get_value(ctx.element(self.0).unwrap(), self.1);
+        }
+    }
+
+    let mut ui = Ui::new();
+    let signal = ui
+        .registry_mut()
+        .register("Signal", PropertyMetadataBuilder::new(0.0).build());
+    let root = ui.root();
+    let source = ui.append(root, crate::Panel::new());
+    let meter = ui.append_widget(root, Box::new(Meter(source, signal)));
+    ui.set_layout(meter, Layout::new().logical_size(20., 20.));
+    ui.compute_layout(Size::new(200., 80.));
+    ui.refresh_presentation_surfaces();
+    ui.set_local(source, signal, 0.5);
+    assert!(ui.invalidation().is_invalidated(meter, PAINT));
+    assert_eq!(ui.property_readers(source, signal), [(meter, Paint)]);
+    assert_eq!(ui.property_inputs(meter, Paint), [(source, signal.id())]);
+    assert!(!ui.invalidation().is_invalidated(source, PAINT));
+    assert!(!ui.invalidation().has_invalidated(LAYOUT));
+    ui.refresh_presentation_surfaces();
+    ui.set_local(source, signal, 0.5);
+    assert!(!ui.invalidation().has_invalidated(PAINT));
+    assert!(ui.clear_local(source, signal));
+    assert!(ui.invalidation().is_invalidated(meter, PAINT));
+}
+
+#[test]
+fn default_valued_override_masks_and_reveals_styled_opacity() {
+    use crate::channels::COMPOSE;
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let opacity = ui.properties().opacity;
+    let style = StyleBuilder::new().set(opacity, 0.5).build();
+    let selector = SelectorBuilder::new(SelectorStep::type_tag(TYPE_ROOT)).build();
+    ui.set_cascade(
+        StyleCascadeBuilder::new()
+            .push_rule(StyleOrigin::Base, selector, style)
+            .build(),
+    );
+    assert_eq!(ui.resolved_value(root, opacity), Some(0.5));
+    ui.invalidation.clear(COMPOSE);
+    ui.set_local(root, opacity, 1.0);
+    assert_eq!(ui.resolved_value(root, opacity), Some(1.0));
+    assert!(ui.invalidation().is_invalidated(root, COMPOSE));
+    ui.invalidation.clear(COMPOSE);
+    ui.set_local(root, opacity, 1.0);
+    assert!(!ui.invalidation().is_invalidated(root, COMPOSE));
+    assert!(ui.clear_local(root, opacity));
+    assert_eq!(ui.resolved_value(root, opacity), Some(0.5));
+    assert!(ui.invalidation().is_invalidated(root, COMPOSE));
+}

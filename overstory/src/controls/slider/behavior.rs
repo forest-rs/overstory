@@ -465,16 +465,12 @@ pub(super) fn sync_slider_thumb_layout(ui: &mut Ui, slider: ElementId) -> bool {
     let Some(thumb) = ui.slot(slider, SLOT_SLIDER_THUMB) else {
         return false;
     };
-    let (value, min, max) = {
-        let Some(element) = ui.get(slider) else {
-            return false;
-        };
-        (
-            ui.resolve_value_for(element, ui.properties().value),
-            ui.resolve_value_for(element, ui.properties().minimum),
-            ui.resolve_value_for(element, ui.properties().maximum),
-        )
+    let props = ui.properties();
+    let Some(value) = ui.resolved_value(slider, props.value) else {
+        return false;
     };
+    let min = ui.resolved_value(slider, props.minimum).unwrap_or(0.);
+    let max = ui.resolved_value(slider, props.maximum).unwrap_or(1.);
     let placement = thumb_placement(ui, slider, thumb, value, min, max);
     if ui.effective_layout_placement(thumb) == placement {
         return false;
