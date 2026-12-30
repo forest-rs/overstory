@@ -155,6 +155,10 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     /// The scene starts empty on each repaint. Children paint independently.
     /// Call [`PaintContext::paint_surface`] to include the styled background
     /// and border before drawing custom content.
+    ///
+    /// Migration from `presentation_depends_on_children`: read
+    /// [`PaintContext::child_ids`] when painting depends on the child list.
+    /// The dependency lasts until the next paint.
     fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut imaging::Painter<'_>) {
         ctx.paint_surface(element, painter);
     }
@@ -171,17 +175,6 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     ) -> Option<Size> {
         let _ = (element, ctx, constraints);
         None
-    }
-
-    /// Returns whether this widget's own presentation changes when its direct
-    /// retained child set changes.
-    ///
-    /// Most widgets paint independently from their children; child insertion or
-    /// removal only affects composition and layout. Slot-hosting widgets such
-    /// as content presenters use this to switch between their own fallback
-    /// presentation and the authored child subtree.
-    fn presentation_depends_on_children(&self, _element: &Element) -> bool {
-        false
     }
 
     /// Returns whether retained descendants should route as semantic content

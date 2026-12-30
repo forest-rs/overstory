@@ -21,7 +21,7 @@ use crate::layouts::{
 };
 use crate::motion::{PresentationSlot, PresentationTarget};
 use crate::properties::Visibility;
-use crate::property_reads::Phase;
+use crate::widget_reads::Phase;
 
 use super::{Ui, Widget};
 
@@ -57,7 +57,7 @@ impl LayoutHooks {
             // the actual receiver. An unchanged result is still a real hook.
             let mut keep = true;
             ui.with_widget_mut(id, |widget, ui| {
-                let previous = ui.layout_reader.replace(ui.property_reads.begin(id, phase));
+                let previous = ui.layout_reader.replace(ui.widget_reads.begin(id, phase));
                 let default_for = visit(id, widget, ui);
                 ui.layout_reader = previous;
                 if let Some(default_for) = default_for {
@@ -452,7 +452,7 @@ impl Ui {
             // Taffy discards every constraint cached on this node in set_style.
             // A viewport-only pass may still reuse measurements on other nodes.
             self.layout.set_style(node, style);
-            self.property_reads.forget_measurements(id);
+            self.widget_reads.forget_measurements(id);
         }
 
         let Some(root_taffy) = self.layout.node_for(self.root()) else {
@@ -499,8 +499,8 @@ impl Ui {
                         cascade: style.cascade(),
                         match_state,
                         lookup: crate::lookup::ElementResolveLookup::new(elements, style),
-                        reads: &self.property_reads,
-                        reader: self.property_reads.begin(id, Phase::Measure),
+                        reads: &self.widget_reads,
+                        reader: self.widget_reads.begin(id, Phase::Measure),
                         text,
                     };
                     let constraints = MeasureConstraints {
@@ -542,6 +542,13 @@ impl Ui {
         let changed = !causes.is_empty() || self.hooks_pending();
         self.layout_stabilization_causes = causes;
         changed
+    }
+
+    // Realization can remove its own widget and continue inspecting the tree.
+    // Never restore inputs for a retired generation during that callback.
+    pub(super) fn active_layout_reader(&self) -> Option<crate::widget_reads::Reader> {
+        self.layout_reader
+            .filter(|reader| self.get(reader.element).is_some())
     }
 
     fn hooks_pending(&self) -> bool {

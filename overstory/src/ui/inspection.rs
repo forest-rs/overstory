@@ -43,9 +43,11 @@ fn property_inspection_origin(source: &ResolvedSource) -> ElementPropertyInspect
 }
 
 use super::{Ui, collect_preorder};
+use crate::inspection::{WidgetInput, WidgetPhase};
 
 impl Ui {
-    /// Lists additional widget dependencies on a property, in element and phase order.
+    /// Lists additional widget dependencies in element and phase order.
+    /// Pass a typed property or a structural input such as [`WidgetInput::Children`].
     ///
     /// These are resolved reads that require work beyond the property's normal
     /// invalidation on `source`. For example, a dial painting its own value needs
@@ -61,14 +63,14 @@ impl Ui {
     /// respectively. [`Self::compute_layout`] dispatches these on current bounds
     /// before deciding whether to solve layout. Paint reads request repaint.
     #[must_use]
-    pub fn property_readers<T>(
+    pub fn input_readers(
         &self,
         source: crate::ElementId,
-        property: Property<T>,
-    ) -> Vec<(crate::ElementId, crate::inspection::PropertyReadPhase)> {
+        input: impl Into<WidgetInput>,
+    ) -> Vec<(crate::ElementId, WidgetPhase)> {
         let mut readers: Vec<_> = self
-            .property_reads
-            .readers(source, property.id())
+            .widget_reads
+            .readers(source, input.into())
             .into_iter()
             .map(|reader| (reader.element, reader.phase))
             .collect();
@@ -76,16 +78,15 @@ impl Ui {
         readers
     }
 
-    /// Lists additional property inputs of a widget phase, sorted by source and
-    /// property ID. This is the reverse of [`Self::property_readers`].
+    /// Lists additional inputs of a widget phase, sorted by source and input. This is the reverse of [`Self::input_readers`].
     /// A stale or unread widget has no inputs.
     #[must_use]
-    pub fn property_inputs(
+    pub fn widget_inputs(
         &self,
         reader: crate::ElementId,
-        phase: crate::inspection::PropertyReadPhase,
-    ) -> Vec<(crate::ElementId, understory_property::PropertyId)> {
-        self.property_reads.inputs(reader, phase)
+        phase: WidgetPhase,
+    ) -> Vec<(crate::ElementId, WidgetInput)> {
+        self.widget_reads.inputs(reader, phase)
     }
 
     /// Returns an owned snapshot of state useful to inspectors and devtools.

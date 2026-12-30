@@ -13,6 +13,7 @@ use smallvec::SmallVec;
 use understory_property::{DependencyObject, PropertyId};
 
 use crate::element::ElementId;
+use crate::inspection::WidgetInput;
 
 use super::Ui;
 
@@ -82,10 +83,14 @@ impl Ui {
     ) {
         // A custom property may have readers without intrinsic work on its owner.
         self.mark_channels(element, channels);
-        for reader in self.property_reads.readers(element, property) {
+        self.wake_readers(element, WidgetInput::Property(property));
+        self.mark_template_owner_property_dependents(element, property, channels);
+    }
+
+    pub(super) fn wake_readers(&mut self, source: ElementId, input: WidgetInput) {
+        for reader in self.widget_reads.readers(source, input) {
             self.mark_channels(reader.element, reader.phase.channel().into_set());
         }
-        self.mark_template_owner_property_dependents(element, property, channels);
     }
 
     fn mark_property_dependents(
