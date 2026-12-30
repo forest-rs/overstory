@@ -3,8 +3,6 @@
 
 //! Visual-only presentation properties synchronized into composition layers.
 
-use alloc::vec::Vec;
-
 use kurbo::{Affine, Vec2};
 use understory_property::DependencyObjectExt;
 
@@ -52,8 +50,9 @@ impl Ui {
     }
 
     pub(in crate::ui) fn sync_composition_values(&mut self) {
-        let dirty: Vec<ElementId> = self.invalidation.drain_sorted(COMPOSE).collect();
-        for id in dirty {
+        // Each update reads the element's own presentation values and writes
+        // only to composition. Keep the marks borrowed until the walk ends.
+        for id in self.invalidation.invalidated().iter(COMPOSE) {
             if self.get(id).is_none() {
                 continue;
             }
@@ -62,6 +61,7 @@ impl Ui {
             self.composition.set_visual_transform(id, visual_transform);
             self.composition.set_opacity(id, opacity);
         }
+        self.invalidation.clear(COMPOSE);
     }
 
     pub(in crate::ui) fn presented_visual_transform(&self, id: ElementId) -> Affine {
