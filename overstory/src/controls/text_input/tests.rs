@@ -2217,3 +2217,44 @@ fn explicit_cancellation_before_focus_transfer_does_not_commit() {
     assert_eq!(text_input_text(&ui, first).as_deref(), Some("original"));
     assert_eq!(ui.text_input_document_snapshot().unwrap().text, "");
 }
+
+#[test]
+fn submission_retry_keeps_the_original_escape_restore_point() {
+    let mut ui = Ui::new();
+    let input = ui.append(
+        ui.root(),
+        TextInput::new().text("440").on_submit(|_, event| {
+            if event.text().parse::<u32>().is_ok() {
+                TextInputSubmitAction::Keep
+            } else {
+                TextInputSubmitAction::Retry
+            }
+        }),
+    );
+    ui.set_focus(Some(input));
+    let enter = KeyboardEvent::key_down(Key::Named(NamedKey::Enter), Code::Enter);
+    let escape = KeyboardEvent::key_down(Key::Named(NamedKey::Escape), Code::Escape);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("0"))
+            .handled
+    );
+    assert!(ui.dispatch_key(&enter).handled);
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("x"))
+            .handled
+    );
+    assert!(ui.dispatch_key(&enter).handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("4400x"));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::insert("y"))
+            .handled
+    );
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("4400xy"));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::action(TextInputAction::Newline))
+            .handled
+    );
+    assert_eq!(ui.focused(), Some(input));
+    assert!(ui.dispatch_key(&escape).handled);
+    assert_eq!(text_input_text(&ui, input).as_deref(), Some("4400"));
+}
