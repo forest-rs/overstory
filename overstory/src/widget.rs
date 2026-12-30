@@ -204,7 +204,11 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     /// targets. Return [`ArrangeResult::LAYOUT_CHANGED`] when the derived
     /// state writes layout-affecting properties and the UI should run another
     /// layout pass before element realization and presentation.
-    fn arrange(&mut self, _ctx: &mut ArrangeContext<'_>) -> ArrangeResult {
+    ///
+    /// Overriding this method is sufficient to participate. Returning
+    /// `UNCHANGED` keeps the hook active on subsequent layout passes.
+    fn arrange(&mut self, ctx: &mut ArrangeContext<'_>) -> ArrangeResult {
+        ctx.default_for = Some(core::any::TypeId::of::<Self>());
         ArrangeResult::UNCHANGED
     }
 
@@ -215,7 +219,11 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     /// here. Return [`ElementRealizeResult::CHANGED`] when synchronization
     /// changed the element tree or layout and the UI should run another layout
     /// pass before presenting.
-    fn realize_elements(&mut self, _ctx: &mut ElementRealizeContext<'_>) -> ElementRealizeResult {
+    ///
+    /// Overriding this method is sufficient to participate. Returning
+    /// `UNCHANGED` keeps the hook active on subsequent layout passes.
+    fn realize_elements(&mut self, ctx: &mut ElementRealizeContext<'_>) -> ElementRealizeResult {
+        ctx.default_for = Some(core::any::TypeId::of::<Self>());
         ElementRealizeResult::UNCHANGED
     }
 

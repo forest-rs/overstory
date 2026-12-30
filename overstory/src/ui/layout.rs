@@ -4,6 +4,7 @@
 //! Layout computation, bounds writes, and box-tree geometry queries.
 
 use alloc::vec::Vec;
+use core::any::TypeId;
 
 use kurbo::{Point, Rect, RoundedRect, Size, Vec2};
 use understory_box_tree::NodeId;
@@ -21,9 +22,48 @@ use crate::layouts::{
 use crate::motion::{PresentationSlot, PresentationTarget};
 use crate::properties::Visibility;
 
-use super::Ui;
+use super::{Ui, Widget};
 
 const LAYOUT_PASS_BUDGET: usize = 4;
+
+/// Cache the participants in one phase in tree order. Each phase takes its
+/// own snapshot because earlier callbacks may have changed the tree.
+#[derive(Default)]
+pub(super) struct LayoutHooks {
+    revision: Option<u64>,
+    ids: Vec<ElementId>,
+}
+
+impl LayoutHooks {
+    fn run(
+        &mut self,
+        ui: &mut Ui,
+        mut visit: impl FnMut(ElementId, &mut dyn Widget, &mut Ui) -> Option<TypeId>,
+    ) {
+        let revision = ui.elements.tree_revision();
+        if self.revision != Some(revision) {
+            self.ids.clear();
+            super::walk_preorder(ui, ui.root(), &mut self.ids);
+            self.revision = Some(revision);
+        }
+
+        self.ids.retain(|&id| {
+            if !ui.get(id).is_some_and(Element::has_widget_identity) {
+                return false;
+            }
+            // A temporarily borrowed widget stays eligible. A wrapper may call
+            // another widget's default hook, so only retire the default for
+            // the actual receiver. An unchanged result is still a real hook.
+            let mut keep = true;
+            ui.with_widget_mut(id, |widget, ui| {
+                if let Some(default_for) = visit(id, widget, ui) {
+                    keep = default_for != (*widget).type_id();
+                }
+            });
+            keep
+        });
+    }
+}
 
 fn available_to_f64(s: taffy::AvailableSpace) -> f64 {
     match s {
@@ -446,57 +486,37 @@ impl Ui {
     }
 
     fn run_arrange_widgets(&mut self, causes: &mut Vec<LayoutStabilizationCause>) {
-        let mut ids = Vec::new();
-        self.collect_subtree_ids(self.root(), &mut ids);
-        for id in ids {
-            if self.get(id).is_none() {
-                continue;
-            }
-            let mut changed = false;
-            self.with_widget_mut(id, |widget, ui| {
-                let mut ctx = crate::behavior::ArrangeContext::new(id, ui);
-                changed = widget.arrange(&mut ctx).layout_changed();
-            });
-            if changed {
+        let mut hooks = core::mem::take(&mut self.arrange_hooks);
+        hooks.run(self, |id, widget, ui| {
+            let mut ctx = crate::behavior::ArrangeContext::new(id, ui);
+            if widget.arrange(&mut ctx).layout_changed() {
                 causes.push(LayoutStabilizationCause {
                     element: id,
                     phase: LayoutStabilizationPhase::Arrange,
                 });
             }
-        }
+            ctx.default_for
+        });
+        self.arrange_hooks = hooks;
     }
 
     fn run_element_realization(&mut self, causes: &mut Vec<LayoutStabilizationCause>) {
-        let mut ids = Vec::new();
-        self.collect_subtree_ids(self.root(), &mut ids);
-        for id in ids {
-            if self.get(id).is_none() {
-                continue;
-            }
-            let mut widget_changed = false;
-            self.with_widget_mut(id, |widget, ui| {
-                let mut ctx = crate::behavior::ElementRealizeContext::new(id, ui);
-                widget_changed = widget.realize_elements(&mut ctx).changed();
-            });
-            self.frame_stats.element_realize_visits += 1;
-            self.frame_stats.element_realize_changes += usize::from(widget_changed);
-            if widget_changed {
+        let mut hooks = core::mem::take(&mut self.realize_hooks);
+        hooks.run(self, |id, widget, ui| {
+            let mut ctx = crate::behavior::ElementRealizeContext::new(id, ui);
+            let changed = widget.realize_elements(&mut ctx).changed();
+            let default_for = ctx.default_for;
+            ui.frame_stats.element_realize_visits += 1;
+            if changed {
+                ui.frame_stats.element_realize_changes += 1;
                 causes.push(LayoutStabilizationCause {
                     element: id,
                     phase: LayoutStabilizationPhase::ElementRealization,
                 });
             }
-        }
-    }
-
-    fn collect_subtree_ids(&self, id: ElementId, ids: &mut Vec<ElementId>) {
-        let Some(element) = self.get(id) else {
-            return;
-        };
-        ids.push(id);
-        for child in element.children() {
-            self.collect_subtree_ids(*child, ids);
-        }
+            default_for
+        });
+        self.realize_hooks = hooks;
     }
 
     fn write_arranged_bounds(&mut self) {

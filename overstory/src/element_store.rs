@@ -26,6 +26,7 @@ pub(crate) struct ElementStore {
     slots: Vec<Slot>,
     free: Vec<u32>,
     root: ElementId,
+    tree_revision: u64,
 }
 
 impl ElementStore {
@@ -34,6 +35,7 @@ impl ElementStore {
             slots: Vec::new(),
             free: Vec::new(),
             root: ElementId::new(0, 0),
+            tree_revision: 0,
         };
         let root = store.alloc_element(None, None, None, Some(root_widget));
         store.root = root;
@@ -78,6 +80,11 @@ impl ElementStore {
         }
     }
 
+    /// Changes whenever the reachable preorder can change.
+    pub(crate) fn tree_revision(&self) -> u64 {
+        self.tree_revision
+    }
+
     pub(crate) fn insert_child(
         &mut self,
         parent: ElementId,
@@ -89,6 +96,7 @@ impl ElementStore {
             self.get(parent).is_some(),
             "insert_child: parent id is stale"
         );
+        self.tree_revision = self.tree_revision.wrapping_add(1);
         let child = self.alloc_element(Some(parent), templated_parent, part_tag, widget);
         self.get_mut(parent)
             .expect("parent was just checked")
@@ -99,6 +107,7 @@ impl ElementStore {
 
     pub(crate) fn detach_from_parent(&mut self, id: ElementId) -> Option<ElementId> {
         let parent = self.get(id).and_then(Element::parent)?;
+        self.tree_revision = self.tree_revision.wrapping_add(1);
         self.get_mut(parent)?
             .children_mut()
             .retain(|child| *child != id);
@@ -118,6 +127,7 @@ impl ElementStore {
             "move_child: new parent id is stale"
         );
         let old_parent = self.detach_from_parent(child);
+        self.tree_revision = self.tree_revision.wrapping_add(1);
         self.get_mut(child)?.set_parent(Some(new_parent));
         self.get_mut(new_parent)?.children_mut().push(child);
         old_parent
