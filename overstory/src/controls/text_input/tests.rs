@@ -2145,3 +2145,75 @@ fn separate_character_input_preserves_keys_and_inserts_only_committed_text() {
     assert!(ui.dispatch_key(&delete).handled);
     assert_eq!(ui.text_input_document_snapshot().unwrap().text, "");
 }
+
+#[test]
+fn focus_transfer_accepts_the_visible_preedit_once_in_the_original_field() {
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let commits = Rc::new(RefCell::new(Vec::new()));
+    let changed = changes.clone();
+    let committed = commits.clone();
+    let mut ui = Ui::new();
+    let first = ui.append(
+        ui.root(),
+        TextInput::new()
+            .text("a🙂b")
+            .on_text_changed(move |_, event| changed.borrow_mut().push(event))
+            .on_edit_committed(move |_, event| committed.borrow_mut().push(event)),
+    );
+    let second = ui.append(ui.root(), TextInput::new().text("other"));
+    ui.set_focus(Some(first));
+    let update = TextInputEvent::CompositionUpdate(
+        CompositionState::new("未").with_replacement_range(TextTargetRange::utf16_code_units(1, 3)),
+    );
+    assert!(ui.dispatch_text_input_event(&update).handled);
+    assert!(changes.borrow().is_empty());
+    assert!(ui.set_pointer_focus(Some(second)));
+    assert_eq!(text_input_text(&ui, first).as_deref(), Some("a未b"));
+    assert_eq!(text_part_text(&ui, first).as_deref(), Some("a未b"));
+    assert_eq!(ui.text_input_document_snapshot().unwrap().text, "other");
+    ui.set_focus(Some(first));
+    assert!(
+        ui.text_input_document_snapshot()
+            .unwrap()
+            .composing_range
+            .is_none()
+    );
+    ui.set_focus(Some(second));
+    assert_eq!(
+        changes.borrow().as_slice(),
+        [TextInputTextChangedEvent {
+            input: first,
+            previous_text: String::from("a🙂b"),
+            text: String::from("a未b"),
+            source: TextInputTextChangeSource::TextInput
+        }]
+    );
+    assert_eq!(
+        commits.borrow().as_slice(),
+        [TextInputEditCommittedEvent {
+            input: first,
+            previous_text: String::from("a🙂b"),
+            text: String::from("a未b"),
+            reason: TextInputEditCommitReason::FocusLost
+        }]
+    );
+}
+
+#[test]
+fn explicit_cancellation_before_focus_transfer_does_not_commit() {
+    let mut ui = Ui::new();
+    let first = ui.append(ui.root(), TextInput::new().text("original"));
+    let second = ui.append(ui.root(), TextInput::new());
+    ui.set_focus(Some(first));
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::composition("ni"))
+            .handled
+    );
+    assert!(
+        ui.dispatch_text_input_event(&TextInputEvent::CompositionEnd)
+            .handled
+    );
+    ui.set_focus(Some(second));
+    assert_eq!(text_input_text(&ui, first).as_deref(), Some("original"));
+    assert_eq!(ui.text_input_document_snapshot().unwrap().text, "");
+}
