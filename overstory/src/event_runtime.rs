@@ -869,12 +869,14 @@ impl FocusEvent<'_> {
 pub struct DragEvent<'a> {
     /// Shared routed-event metadata.
     pub route: RoutedEventContext<'a>,
-    /// Current pointer position in physical pixels.
+    /// Current pointer position in logical pixels.
     pub position: Point,
-    /// Pointer position when the press started, in physical pixels.
+    /// Pointer position when the press started, in logical pixels.
     pub press_position: Point,
-    /// Movement since the previous drag dispatch in physical pixels.
+    /// Movement since the previous drag dispatch in logical pixels.
     pub delta: Vec2,
+    /// Keyboard modifiers at this movement, including changes since the press.
+    pub modifiers: Modifiers,
 }
 
 impl<'a> core::ops::Deref for DragEvent<'a> {
@@ -930,6 +932,12 @@ impl<'a> core::ops::Deref for ClickEvent<'a> {
 }
 
 impl ClickEvent<'_> {
+    /// Native click count for this press, or zero when unspecified.
+    #[must_use]
+    pub fn count(&self) -> u8 {
+        self.route.press.count
+    }
+
     /// Marks this click event handled and skips ordinary handlers that did not
     /// opt into handled events.
     pub fn mark_handled(&self) {
@@ -1035,13 +1043,6 @@ impl ScrollEvent<'_> {
     }
 }
 
-/// A control can tie one reversible edit to primary pointer capture.
-/// The control owns its value and rollback policy.
-pub(crate) struct PointerEdit {
-    pub(crate) owner: ElementId,
-    pub(crate) cancel: fn(&mut Ui, ElementId),
-}
-
 /// Routed event handler stores and in-flight removal tracking.
 pub(crate) struct EventRuntime {
     /// App raw click handlers keyed by current route element.
@@ -1064,7 +1065,6 @@ pub(crate) struct EventRuntime {
     press_target: Option<ElementId>,
     /// Explicit pointer capture target for move/up/cancel routing.
     pointer_capture: Option<ElementId>,
-    pub(crate) pointer_edit: Option<PointerEdit>,
     /// Only one contact drives the shared hover, click and drag recognizers.
     pub(crate) primary_contact: Option<(PointerInfo, ElementId)>,
     /// Concurrent contacts keep their own raw routes until up or cancellation.
@@ -1092,7 +1092,6 @@ impl EventRuntime {
             clicks: ClickState::new(),
             press_target: None,
             pointer_capture: None,
-            pointer_edit: None,
             primary_contact: None,
             other_contacts: Vec::new(),
             routing_other_contact: false,

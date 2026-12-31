@@ -6,7 +6,9 @@ use ui_events::ScrollDelta;
 use ui_events::keyboard::Modifiers;
 
 use crate::element::ElementId;
-use crate::event_runtime::{PressGesture, RoutedDispatchResult, RoutedEventKind, ScrollRouteState};
+use crate::event_runtime::{
+    DragEvent, PressGesture, RoutedDispatchResult, RoutedEventKind, ScrollRouteState,
+};
 
 use super::super::Ui;
 use super::super::responder::ResponderHit;
@@ -16,7 +18,11 @@ impl Ui {
     /// press target and runs each drag handler along it. Called
     /// from `dispatch_pointer_event` on every `Move` while a press
     /// is active.
-    pub(in crate::ui) fn dispatch_drag(&mut self, position: Point) -> RoutedDispatchResult {
+    pub(in crate::ui) fn dispatch_drag(
+        &mut self,
+        position: Point,
+        modifiers: Modifiers,
+    ) -> RoutedDispatchResult {
         let Some(source) = self.events.pointer_capture() else {
             return RoutedDispatchResult::default();
         };
@@ -30,10 +36,14 @@ impl Ui {
 
         self.dispatch_routed(RoutedEventKind::Drag, source, |ui, mut route| {
             route.press = press;
-            ui.dispatch_drag_handler_lane(route, position, press_position, delta);
-            if !route.is_handled() && !route.is_propagation_stopped() {
-                ui.dispatch_widget_drag(route, position, press_position, delta);
-            }
+            let event = DragEvent {
+                route,
+                position,
+                press_position,
+                delta,
+                modifiers,
+            };
+            ui.dispatch_drag_handlers(event);
         })
     }
 

@@ -156,6 +156,8 @@ pub struct Ui {
     binding_sources: BindingSourceRuntime,
     /// Routed event handlers, pointer capture, hover, click, and drag state.
     events: EventRuntime,
+    /// Reversible value edit owned by the active primary press.
+    pub(crate) numeric_drag: Option<crate::controls::edit::NumericDrag>,
     /// Focused element, focusable preferences, and keyboard navigation policy.
     focus: FocusRuntime,
     /// Allow editable fields to derive committed text from character keys.
@@ -392,6 +394,7 @@ impl Ui {
             binding_effects: Vec::new(),
             binding_sources: BindingSourceRuntime::new(id),
             events: EventRuntime::new(),
+            numeric_drag: None,
             focus: FocusRuntime::new(),
             key_text_fallback: true,
             interaction_exit_roots: Vec::new(),

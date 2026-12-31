@@ -56,7 +56,7 @@ impl Ui {
 
     fn dispatch_key_inner(&mut self, event: &KeyboardEvent) -> KeyDispatchResult {
         let previous_focus = self.focus.focused();
-        if self.events.pointer_edit.is_some()
+        if self.numeric_drag.is_some()
             && event.state == KeyState::Down
             && matches!(event.key, Key::Named(NamedKey::Escape))
         {

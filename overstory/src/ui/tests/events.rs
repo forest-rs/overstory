@@ -1100,7 +1100,10 @@ fn dispatch_drag_stops_route_when_handler_marks_handled() {
         child_fired_for_handler.set(true);
     });
 
-    let result = ui.dispatch_drag(Point::new(4.0, 0.0));
+    let result = ui.dispatch_drag(
+        Point::new(4.0, 0.0),
+        ui_events::keyboard::Modifiers::empty(),
+    );
 
     assert!(result.handled);
     assert!(!result.propagation_stopped);
@@ -1245,8 +1248,14 @@ fn drag_handler_can_remove_itself_during_dispatch() {
         }
     });
 
-    ui.dispatch_drag(Point::new(1.0, 0.0));
-    ui.dispatch_drag(Point::new(2.0, 0.0));
+    ui.dispatch_drag(
+        Point::new(1.0, 0.0),
+        ui_events::keyboard::Modifiers::empty(),
+    );
+    ui.dispatch_drag(
+        Point::new(2.0, 0.0),
+        ui_events::keyboard::Modifiers::empty(),
+    );
 
     assert_eq!(count.get(), 1, "self-removed handler should stay removed");
 }

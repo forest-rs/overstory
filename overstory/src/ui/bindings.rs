@@ -23,7 +23,7 @@ use super::property_changes::{PropertyChange, StateProjectionPolicy, TemplateRef
 pub(super) enum BindingEffect {
     Retemplate(ElementId),
     CoercedValue(ElementId),
-    CancelPointerEdit(crate::event_runtime::PointerEdit),
+    CancelNumericDrag(crate::controls::edit::NumericDrag),
 }
 
 impl Ui {
@@ -501,7 +501,7 @@ impl Ui {
         self.bindings = Some(bindings);
         for effect in core::mem::take(&mut self.binding_effects) {
             match effect {
-                BindingEffect::CancelPointerEdit(edit) => (edit.cancel)(self, edit.owner),
+                BindingEffect::CancelNumericDrag(edit) => edit.cancel(self),
                 BindingEffect::Retemplate(owner) => self.retemplate_if_needed(owner),
                 BindingEffect::CoercedValue(id) => {
                     let endpoint = Self::element_endpoint(id, self.properties.value);

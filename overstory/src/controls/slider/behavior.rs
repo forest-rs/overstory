@@ -5,14 +5,13 @@
 
 use crate::behavior::{ArrangeContext, ArrangeResult, WidgetEventContext};
 use crate::binding::LocalState;
-use crate::controls::edit::{EditPhase, ValueEdit};
+use crate::controls::edit::{NumericEditor, ValueEdit};
 use crate::controls::range::ScalarRange;
 use crate::controls::support::{
-    CallbackSlot, EventHandler, InlineArrowDirection, action_numeric_value, inline_arrow_direction,
-    read_local_or,
+    EventHandler, InlineArrowDirection, action_numeric_value, inline_arrow_direction, read_local_or,
 };
 use crate::element::{Element, ElementId};
-use crate::event_runtime::{ClickEvent, DragEvent, KeyEvent, PointerRoutedEvent};
+use crate::event_runtime::{ClickEvent, DragEvent, KeyEvent};
 use crate::layouts::LayoutPlacement;
 use crate::template::TemplateContract;
 use crate::ui::Ui;
@@ -30,9 +29,8 @@ use super::template::{RulerLayout, format_tick_value};
 /// Value, min, and max live in the property store. The widget owns interaction
 /// state and keeps the default thumb slot synchronized to the resolved value.
 pub(crate) struct SliderWidget {
-    drag: Option<SliderDragState>,
-    value_state: Option<LocalState<f64>>,
-    edit: Option<CallbackSlot<ValueEdit<f64>>>,
+    offset_from_thumb_center: f64,
+    edit: NumericEditor,
     ruler: Option<RulerLayout>,
 }
 
@@ -42,90 +40,15 @@ impl SliderWidget {
         value_state: Option<LocalState<f64>>,
     ) -> Self {
         Self {
-            drag: None,
-            value_state,
-            edit: edit.map(|handler| CallbackSlot::new(Some(handler))),
+            offset_from_thumb_center: 0.,
+            edit: NumericEditor::from_parts(
+                edit,
+                value_state,
+                Some(|ui, id| {
+                    sync_slider_thumb_layout(ui, id);
+                }),
+            ),
             ruler: None,
-        }
-    }
-
-    fn notify(
-        &self,
-        ui: &mut Ui,
-        element: ElementId,
-        initial_value: f64,
-        value: f64,
-        phase: EditPhase,
-    ) {
-        if let Some(handler) = &self.edit {
-            handler.dispatch_edit(
-                ui,
-                ValueEdit {
-                    element,
-                    initial_value,
-                    value,
-                    phase,
-                },
-            );
-        }
-    }
-
-    fn discrete(&mut self, ui: &mut Ui, slider: ElementId, change: Option<SliderValueDelta>) {
-        let Some(delta) = change else { return };
-        if self.drag.is_some() {
-            // A key or accessibility action can arrive while the pointer is down.
-            self.finish_drag(ui, slider, delta.previous_value);
-            ui.clear_pointer_session();
-        }
-        let start = delta.previous_value;
-        self.notify(ui, slider, start, start, EditPhase::Began);
-        self.notify(ui, slider, start, delta.value, EditPhase::Committed);
-    }
-
-    fn finish_drag(&mut self, ui: &mut Ui, slider: ElementId, value: f64) {
-        let Some(drag) = self.drag.take() else { return };
-        ui.finish_pointer_edit();
-        let phase = if value == drag.preview {
-            EditPhase::Committed
-        } else {
-            EditPhase::Superseded
-        };
-        self.notify(ui, slider, drag.start_value, value, phase);
-    }
-
-    fn capture_lost(ui: &mut Ui, slider: ElementId) {
-        let Some(widget) = ui.widget_state_mut::<Self>(slider) else {
-            return;
-        };
-        let Some(drag) = widget.drag.take() else {
-            return;
-        };
-        let handler = widget.edit.clone();
-        let state = widget.value_state;
-        let current = slider_value(ui, slider);
-        let phase = if current != drag.preview {
-            EditPhase::Superseded
-        } else {
-            let value = ui.properties().value;
-            ui.set_local(slider, value, drag.start_value);
-            sync_slider_thumb_layout(ui, slider);
-            if let Some(state) = state {
-                // Removal may retire the endpoint before the next binding drain.
-                ui.restore_bound_value(slider, state, drag.source_value, slider_value(ui, slider));
-            }
-            EditPhase::Cancelled
-        };
-        if let Some(handler) = handler {
-            let value = slider_value(ui, slider);
-            handler.dispatch_edit(
-                ui,
-                ValueEdit {
-                    element: slider,
-                    initial_value: drag.start_value,
-                    value,
-                    phase,
-                },
-            );
         }
     }
 }
@@ -204,9 +127,11 @@ impl Widget for SliderWidget {
         if event.source() == thumb {
             return;
         }
-        let value =
-            set_value_from_position(ctx, slider, thumb, event.position, ThumbMotion::Animate);
-        self.discrete(ctx, slider, value);
+        if let Some(value) = value_at_center(ctx, slider, thumb, event.position.x)
+            && self.edit.commit(ctx, value)
+        {
+            place_thumb(ctx, slider, thumb, ThumbMotion::Animate);
+        }
         event.mark_handled();
     }
 
@@ -221,79 +146,19 @@ impl Widget for SliderWidget {
         if !ctx.is_enabled(slider) {
             return;
         }
-        if let Some(drag) = self.drag {
-            let value = slider_value(ctx, slider);
-            if value != drag.preview {
-                // An external write wins, even when the pointer keeps moving.
-                self.finish_drag(ctx, slider, value);
-                ctx.clear_pointer_session();
-                event.mark_handled();
-                return;
-            }
-        }
-        let offset = self.drag.map_or_else(
-            || {
-                let bounds = ctx.effective_bounds(thumb);
-                if bounds.contains(event.press_position) {
-                    event.press_position.x - bounds.center().x
-                } else {
-                    0.
-                }
-            },
-            |drag| drag.offset_from_thumb_center,
-        );
-        if let Some(delta) = set_value_from_center_position(
-            ctx,
-            slider,
-            thumb,
-            event.position.x - offset,
-            ThumbMotion::Snap,
-        ) {
-            let start = if let Some(drag) = &mut self.drag {
-                drag.preview = delta.value;
-                drag.start_value
+        if self.edit.drag_start(ctx).is_none() {
+            let bounds = ctx.effective_bounds(thumb);
+            self.offset_from_thumb_center = if bounds.contains(event.press_position) {
+                event.press_position.x - bounds.center().x
             } else {
-                ctx.begin_pointer_edit(slider, Self::capture_lost);
-                let start_value = delta.previous_value;
-                // A pending earlier edit may not have reached the source yet.
-                // Keep its raw value only if it explains the displayed value.
-                let source_value = self
-                    .value_state
-                    .and_then(|state| state.get(ctx))
-                    .filter(|&raw| slider_range(ctx, slider).clamp(raw) == start_value)
-                    .unwrap_or(start_value);
-                self.drag = Some(SliderDragState {
-                    offset_from_thumb_center: offset,
-                    start_value,
-                    source_value,
-                    preview: delta.value,
-                });
-                self.notify(ctx, slider, start_value, start_value, EditPhase::Began);
-                start_value
+                0.
             };
-            self.notify(ctx, slider, start, delta.value, EditPhase::Preview);
         }
-        event.mark_handled();
-    }
-
-    fn handle_pointer(&mut self, ctx: &mut WidgetEventContext<'_>, event: PointerRoutedEvent<'_>) {
-        if ctx.routing_other_contact() || !event.is_semantic_target() || !event.is_primary_release()
+        let center = event.position.x - self.offset_from_thumb_center;
+        if let Some(next) = value_at_center(ctx, slider, thumb, center)
+            && self.edit.preview(ctx, event, next)
         {
-            return;
-        }
-        if let Some(drag) = self.drag {
-            let slider = ctx.id();
-            let value = slider_value(ctx, slider);
-            // A zero-net commit must leave a clamped source unchanged too.
-            if value == drag.preview
-                && value == drag.start_value
-                && value != drag.source_value
-                && let Some(state) = self.value_state
-            {
-                ctx.restore_bound_value(slider, state, drag.source_value, value);
-            }
-            self.finish_drag(ctx, slider, value);
-            event.mark_handled();
+            place_thumb(ctx, slider, thumb, ThumbMotion::Snap);
         }
     }
 
@@ -315,7 +180,6 @@ impl Widget for SliderWidget {
         }
         let min = read_local_or(ctx, slider, ctx.properties().minimum, 0.0);
         let max = read_local_or(ctx, slider, ctx.properties().maximum, 1.0);
-        let range = ScalarRange::new(min, max);
         let small = read_change_or(
             ctx,
             slider,
@@ -350,8 +214,9 @@ impl Widget for SliderWidget {
             Key::Named(NamedKey::End) => max,
             _ => return,
         };
-        let value = set_value(ctx, slider, thumb, range.clamp(next), ThumbMotion::Animate);
-        self.discrete(ctx, slider, value);
+        if self.edit.commit(ctx, next) {
+            place_thumb(ctx, slider, thumb, ThumbMotion::Animate);
+        }
         event.mark_handled();
     }
 
@@ -397,23 +262,11 @@ impl Widget for SliderWidget {
         let Some(thumb) = ctx.slot(slider, SLOT_SLIDER_THUMB) else {
             return false;
         };
-        let value = set_value(ctx, slider, thumb, next, ThumbMotion::Snap);
-        self.discrete(ctx, slider, value);
+        if self.edit.commit(ctx, next) {
+            place_thumb(ctx, slider, thumb, ThumbMotion::Snap);
+        }
         true
     }
-}
-
-struct SliderValueDelta {
-    previous_value: f64,
-    value: f64,
-}
-
-#[derive(Copy, Clone, Debug)]
-struct SliderDragState {
-    offset_from_thumb_center: f64,
-    start_value: f64,
-    source_value: f64,
-    preview: f64,
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -464,53 +317,17 @@ fn accessibility_step(ui: &WidgetEventContext<'_>, element: &Element, min: f64, 
     )
 }
 
-fn set_value(
-    ui: &mut Ui,
-    slider: ElementId,
-    thumb: ElementId,
-    value: f64,
-    motion: ThumbMotion,
-) -> Option<SliderValueDelta> {
+fn place_thumb(ui: &mut Ui, slider: ElementId, thumb: ElementId, motion: ThumbMotion) {
     let min = read_local_or(ui, slider, ui.properties().minimum, 0.0);
     let max = read_local_or(ui, slider, ui.properties().maximum, 1.0);
-    let value_prop = ui.properties().value;
-    let previous = slider_value(ui, slider);
-    // Even an equal local write schedules reverse binding propagation.
-    // Avoid replacing an out-of-range source with the displayed endpoint.
-    let settled = if ScalarRange::new(min, max).clamp(value) == previous {
-        previous
-    } else {
-        ui.set_local(slider, value_prop, value);
-        slider_value(ui, slider)
-    };
-    let placement = thumb_placement(ui, slider, thumb, settled, min, max);
+    let placement = thumb_placement(ui, slider, thumb, slider_value(ui, slider), min, max);
     match motion {
         ThumbMotion::Animate => ui.set_layout_placement(thumb, placement),
         ThumbMotion::Snap => ui.set_layout_placement_without_motion(thumb, placement),
     }
-    (previous != settled).then_some(SliderValueDelta {
-        previous_value: previous,
-        value: settled,
-    })
 }
 
-fn set_value_from_position(
-    ui: &mut Ui,
-    slider: ElementId,
-    thumb: ElementId,
-    pointer: kurbo::Point,
-    motion: ThumbMotion,
-) -> Option<SliderValueDelta> {
-    set_value_from_center_position(ui, slider, thumb, pointer.x, motion)
-}
-
-fn set_value_from_center_position(
-    ui: &mut Ui,
-    slider: ElementId,
-    thumb: ElementId,
-    center_x: f64,
-    motion: ThumbMotion,
-) -> Option<SliderValueDelta> {
+fn value_at_center(ui: &Ui, slider: ElementId, thumb: ElementId, center_x: f64) -> Option<f64> {
     let bounds = ui.effective_bounds(slider);
     if bounds.width() <= 0.0 {
         return None;
@@ -526,8 +343,7 @@ fn set_value_from_center_position(
         slider,
         ((center_x - usable_origin) / track_width).clamp(0.0, 1.0),
     );
-    let value = slider_range(ui, slider).value_at_fraction(t);
-    set_value(ui, slider, thumb, value, motion)
+    Some(slider_range(ui, slider).value_at_fraction(t))
 }
 
 pub(super) fn sync_slider_thumb_layout(ui: &mut Ui, slider: ElementId) -> bool {
@@ -623,5 +439,12 @@ pub fn set_slider_value(ui: &mut Ui, slider: ElementId, value: f64) -> bool {
     let thumb = ui
         .slot(slider, SLOT_SLIDER_THUMB)
         .expect("slider must have SLOT_SLIDER_THUMB");
-    set_value(ui, slider, thumb, value, ThumbMotion::Snap).is_some()
+    let previous = slider_value(ui, slider);
+    // Even an equal local write schedules reverse binding propagation.
+    // Avoid replacing an out-of-range source with the displayed endpoint.
+    if slider_range(ui, slider).clamp(value) != previous {
+        ui.set_local(slider, ui.properties().value, value);
+    }
+    place_thumb(ui, slider, thumb, ThumbMotion::Snap);
+    previous != slider_value(ui, slider)
 }
