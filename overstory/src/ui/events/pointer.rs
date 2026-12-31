@@ -307,7 +307,7 @@ impl Ui {
                     && !pointer_move.handled
                     && !pointer_move.propagation_stopped
                 {
-                    result.include_routed(self.dispatch_drag(pos));
+                    result.include_routed(self.dispatch_drag(pos, data.modifiers));
                 }
                 result
             }

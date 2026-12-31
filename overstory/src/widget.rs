@@ -338,6 +338,9 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
 
     /// Handles the widget's built-in drag behavior during routed dispatch.
     ///
+    /// For numeric controls, [`NumericEditor`](crate::controls::edit::NumericEditor)
+    /// tracks the edit through release, cancellation and capture loss.
+    ///
     /// App handlers run first. If an app handler marks the event handled, this
     /// method is skipped for the remaining ordinary route.
     fn handle_drag(&mut self, _ctx: &mut WidgetEventContext<'_>, _event: DragEvent<'_>) {}

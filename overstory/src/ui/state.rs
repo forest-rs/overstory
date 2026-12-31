@@ -123,10 +123,6 @@ impl Ui {
         self.events.hovered()
     }
 
-    pub(crate) fn routing_other_contact(&self) -> bool {
-        self.events.routing_other_contact
-    }
-
     /// Returns the element currently receiving primary-pointer drag events
     /// after a press, if any.
     ///
@@ -623,23 +619,27 @@ impl Ui {
         }
     }
 
-    pub(crate) fn begin_pointer_edit(
-        &mut self,
-        owner: ElementId,
-        cancel: fn(&mut Self, ElementId),
-    ) {
-        debug_assert!(
-            self.events.pointer_edit.is_none(),
-            "only the primary drag owns an edit"
-        );
-        self.events.pointer_edit = Some(crate::event_runtime::PointerEdit { owner, cancel });
+    pub(crate) fn owns_primary_press(&self, owner: ElementId) -> bool {
+        !self.events.routing_other_contact
+            && self.events.pointer_capture().is_some()
+            && self.events.press_target() == Some(owner)
     }
 
-    pub(crate) fn finish_pointer_edit(&mut self) {
-        self.events.pointer_edit = None;
+    pub(crate) fn close_numeric_drag(&mut self, owner: ElementId) -> bool {
+        if self
+            .numeric_drag
+            .as_ref()
+            .is_some_and(|drag| drag.owner == owner)
+            && let Some(drag) = self.numeric_drag.take()
+        {
+            self.clear_pointer_session();
+            drag.release(self);
+            return true;
+        }
+        false
     }
 
-    pub(crate) fn clear_pointer_session(&mut self) {
+    pub(in crate::ui) fn clear_pointer_session(&mut self) {
         self.set_press_target(None);
         self.events.clear_press();
         self.events.cancel_click();
@@ -773,17 +773,17 @@ impl Ui {
             return false;
         }
         self.events.set_pointer_capture(new);
-        // Normal release finishes the edit in the widget before capture
+        // Normal release takes the edit before capture
         // clears. All other paths (including removal) must close it too.
-        if let Some(edit) = self.events.pointer_edit.take() {
+        if let Some(edit) = self.numeric_drag.take() {
             self.events.cancel_click();
             // Rollback can write a bound value. Wait until the graph is
             // back in place if a binding disabled the control.
             if self.bindings.is_none() {
                 self.binding_effects
-                    .push(super::bindings::BindingEffect::CancelPointerEdit(edit));
+                    .push(super::bindings::BindingEffect::CancelNumericDrag(edit));
             } else {
-                (edit.cancel)(self, edit.owner);
+                edit.cancel(self);
             }
         }
         if let Some(previous) = previous {

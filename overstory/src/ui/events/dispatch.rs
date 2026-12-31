@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use kurbo::{Point, Vec2};
+use kurbo::Point;
 use ui_events::ScrollDelta;
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::keyboard::Modifiers;
@@ -197,41 +197,14 @@ impl Ui {
         });
     }
 
-    pub(in crate::ui::events) fn dispatch_drag_handler_lane(
-        &mut self,
-        route: RoutedEventContext<'_>,
-        position: Point,
-        press_position: Point,
-        delta: Vec2,
-    ) {
-        let event = DragEvent {
-            route,
-            position,
-            press_position,
-            delta,
-        };
-        self.dispatch_handler_registration(DragHandlers, route, event);
-    }
-
-    pub(in crate::ui::events) fn dispatch_widget_drag(
-        &mut self,
-        route: RoutedEventContext<'_>,
-        position: Point,
-        press_position: Point,
-        delta: Vec2,
-    ) {
-        let node = route.current();
+    pub(in crate::ui::events) fn dispatch_drag_handlers(&mut self, event: DragEvent<'_>) {
+        self.dispatch_handler_registration(DragHandlers, event.route, event);
+        if event.is_handled() || event.is_propagation_stopped() {
+            return;
+        }
+        let node = event.current();
         self.with_widget_mut(node, |widget, ui| {
-            let mut ctx = WidgetEventContext::new(node, ui);
-            widget.handle_drag(
-                &mut ctx,
-                DragEvent {
-                    route,
-                    position,
-                    press_position,
-                    delta,
-                },
-            );
+            widget.handle_drag(&mut WidgetEventContext::new(node, ui), event);
         });
     }
 
@@ -338,7 +311,19 @@ impl Ui {
         let node = route.current();
         self.with_widget_mut(node, |widget, ui| {
             let mut ctx = WidgetEventContext::new(node, ui);
-            widget.handle_pointer(&mut ctx, data.event(route));
+            let event = data.event(route);
+            widget.handle_pointer(&mut ctx, event);
+            // Finish at the semantic target so an app handler can intercept
+            // the release, and a parent cannot also activate on this up.
+            if event.is_primary_release()
+                && event.is_semantic_target()
+                && !event.is_handled()
+                && !event.is_propagation_stopped()
+                && !ctx.events.routing_other_contact
+                && ctx.close_numeric_drag(node)
+            {
+                event.mark_handled();
+            }
         });
     }
 
