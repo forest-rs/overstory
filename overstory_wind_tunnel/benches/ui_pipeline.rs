@@ -94,5 +94,82 @@ fn bench_ui_pipeline(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_ui_pipeline);
+criterion_group!(benches, bench_ui_pipeline, bench_parameters);
 criterion_main!(benches);
+
+// Isolate one automated parameter update, through retained scene recording.
+// The inactive controls stay mounted and keep their original surfaces.
+#[derive(Debug)]
+struct Dial;
+
+impl overstory::Widget for Dial {
+    fn paint(
+        &self,
+        element: &overstory::Element,
+        ctx: &overstory::PaintContext<'_>,
+        painter: &mut overstory::Painter<'_>,
+    ) {
+        use overstory::{Color, Stroke, Vec2};
+        let center = ctx.bounds.center();
+        let t = ctx.get_value(element, ctx.properties.value);
+        let end = center + Vec2::from_angle(t * 4.7 + 2.36) * 8.;
+        painter
+            .fill(
+                kurbo::Circle::new(center, 10.),
+                Color::from_rgb8(38, 50, 66),
+            )
+            .draw();
+        painter
+            .stroke(
+                kurbo::Line::new(center, end),
+                &Stroke::new(2.),
+                Color::from_rgb8(103, 235, 192),
+            )
+            .draw();
+    }
+}
+
+fn bench_parameters(c: &mut Criterion) {
+    use overstory::{Layout, Ui};
+    let mut group = c.benchmark_group("parameter_bank");
+    for count in [1_u32, 256, 1024] {
+        let mut ui = Ui::new();
+        let root = ui.root();
+        let mut active = root;
+        for i in 0..count {
+            active = ui.append_widget(root, Box::new(Dial));
+            ui.set_layout(
+                active,
+                Layout::new()
+                    .logical_size(22., 22.)
+                    .absolute_at(f64::from(i % 32) * 22., f64::from(i / 32) * 22.),
+            );
+        }
+        ui.compute_layout(VIEWPORT);
+        ui.refresh_presentation_surfaces();
+        let value = ui.properties().value;
+        let mut next = 0.25;
+        let mut frame = || {
+            ui.reset_frame_stats();
+            ui.set_local(active, value, next);
+            next = 1. - next;
+            ui.compute_layout(VIEWPORT);
+            ui.refresh_presentation_surfaces();
+            ui.frame_stats()
+        };
+        let stats = frame();
+        eprintln!(
+            "work: dials={count} layout={} bounds={} paint={} surfaces={}",
+            stats.layout_passes,
+            stats.bounds_written,
+            stats.painted_elements,
+            stats.composition_surface_updates
+        );
+        assert_eq!(
+            stats.composition_surface_updates, 1,
+            "only the last dial should repaint"
+        );
+        group.bench_function(format!("parameter_change/{count}"), |b| b.iter(&mut frame));
+    }
+    group.finish();
+}

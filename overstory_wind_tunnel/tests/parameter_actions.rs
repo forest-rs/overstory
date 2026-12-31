@@ -81,3 +81,124 @@ fn a_user_edit_records_undo_and_automation_does_not_echo() {
         "automation should not submit another user edit"
     );
 }
+
+#[test]
+fn an_automated_fixed_size_control_updates_one_retained_surface() {
+    use overstory::{Color, Layout, PaintContext, Painter, Widget, channels};
+    #[derive(Debug)]
+    struct Meter;
+    impl Widget for Meter {
+        fn paint(
+            &self,
+            element: &overstory::Element,
+            ctx: &PaintContext<'_>,
+            painter: &mut Painter<'_>,
+        ) {
+            let t = ctx.get_value(element, ctx.properties.value);
+            let mut fill = ctx.bounds;
+            fill.x1 = t * fill.width();
+            painter.fill(fill, Color::from_rgb8(50, 200, 140)).draw();
+        }
+    }
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let mut active = root;
+    for i in 0..64 {
+        active = ui.append_widget(root, Box::new(Meter));
+        ui.set_layout(
+            active,
+            Layout::new()
+                .logical_size(100., 6.)
+                .absolute_at(0., f64::from(i) * 8.),
+        );
+    }
+    let viewport = Size::new(120., 520.);
+    let value = ui.properties().value;
+    let source = ui.local_state(0.5);
+    ui.bind(source.endpoint(), Ui::element_endpoint(active, value))
+        .unwrap();
+    ui.compute_layout(viewport);
+    ui.refresh_presentation_surfaces();
+    let snapshot = ui.inspection_snapshot();
+    let surface = snapshot
+        .elements
+        .iter()
+        .find(|e| e.id == active)
+        .unwrap()
+        .surface
+        .unwrap();
+
+    ui.reset_frame_stats();
+    source.set(&mut ui, 0.8);
+    ui.flush_bindings();
+    assert!(ui.invalidation().is_invalidated(active, channels::PAINT));
+    assert!(!ui.invalidation().has_invalidated(channels::LAYOUT));
+    ui.compute_layout(viewport);
+    ui.refresh_presentation_surfaces();
+    let stats = ui.frame_stats();
+    assert_eq!(stats.layout_passes, 0);
+    assert_eq!(stats.painted_elements, 1);
+    assert_eq!(
+        ui.inspection_snapshot().composition.updated_surfaces,
+        [surface]
+    );
+
+    ui.reset_frame_stats();
+    ui.set_local(active, value, 0.8);
+    ui.compute_layout(viewport);
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.frame_stats().painted_elements, 0);
+}
+
+#[test]
+fn a_meter_switches_sources_and_drops_stale_edges() {
+    use overstory::{
+        ElementId, Layout, PaintContext, Painter, Widget, channels, inspection::WidgetPhase,
+    };
+    #[derive(Debug)]
+    struct Meter(ElementId, ElementId);
+    impl Widget for Meter {
+        fn paint(&self, element: &overstory::Element, ctx: &PaintContext<'_>, _: &mut Painter<'_>) {
+            let source = if ctx.get_value(element, ctx.properties.value) < 0.5 {
+                self.0
+            } else {
+                self.1
+            };
+            if let Some(source) = ctx.element(source) {
+                let _ = ctx.get_value(source, ctx.properties.value);
+            }
+        }
+    }
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let a = ui.append(root, overstory::Panel::new());
+    let b = ui.append(root, overstory::Panel::new());
+    let meter = ui.append_widget(root, Box::new(Meter(a, b)));
+    ui.set_layout(meter, Layout::new().logical_size(20., 20.));
+    let value = ui.properties().value;
+    let viewport = Size::new(120., 80.);
+    ui.compute_layout(viewport);
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.input_readers(a, value), [(meter, WidgetPhase::Paint)]);
+    ui.set_local(a, value, 0.2);
+    assert!(ui.invalidation().is_invalidated(meter, channels::PAINT));
+    assert!(!ui.invalidation().has_invalidated(channels::LAYOUT));
+    ui.set_local(meter, value, 1.);
+    ui.refresh_presentation_surfaces();
+    assert!(ui.input_readers(a, value).is_empty());
+    assert_eq!(ui.input_readers(b, value), [(meter, WidgetPhase::Paint)]);
+    ui.set_local(a, value, 0.4);
+    assert!(!ui.invalidation().is_invalidated(meter, channels::PAINT));
+    ui.remove(b);
+    assert!(ui.invalidation().is_invalidated(meter, channels::PAINT));
+    assert!(ui.input_readers(b, value).is_empty());
+    let replacement = ui.append(root, overstory::Panel::new());
+    assert!(ui.input_readers(replacement, value).is_empty());
+    ui.set_local(meter, value, 0.);
+    ui.compute_layout(viewport);
+    ui.refresh_presentation_surfaces();
+    assert_eq!(ui.input_readers(a, value).len(), 1);
+    ui.remove(meter);
+    assert!(ui.input_readers(a, value).is_empty());
+}
