@@ -132,6 +132,12 @@ impl WindowState {
         })
     }
 
+    /// Used to prevent deferred characters from crossing a field change.
+    /// Check editability and native focus at `WM_CHAR` dispatch, as usual.
+    pub(super) fn focused(&self) -> Option<overstory::ElementId> {
+        self.host.ui().focused()
+    }
+
     /// Handles one raw Win32 message for this window.
     ///
     /// Destructive work in the returned outcome must be performed only after

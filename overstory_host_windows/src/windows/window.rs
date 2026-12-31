@@ -13,8 +13,10 @@
 
 #![expect(unsafe_code, reason = "Win32 FFI")]
 
-use core::ptr;
+use core::{cell::RefCell, ptr};
+use std::collections::VecDeque;
 
+use overstory::ElementId;
 use windows::Win32::Foundation::{
     E_INVALIDARG, ERROR_CLASS_ALREADY_EXISTS, GetLastError, HINSTANCE, HWND, LPARAM, LRESULT, RECT,
     WPARAM,
@@ -27,8 +29,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
     DispatchMessageW, GetClientRect, KillTimer, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage,
     RegisterClassExW, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetTimer, SetWindowPos,
-    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_DESTROY, WM_GETOBJECT, WM_PAINT, WM_QUIT,
-    WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_DESTROY, WM_GETOBJECT, WM_KILLFOCUS,
+    WM_PAINT, WM_QUIT, WM_SETFOCUS, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 const WINDOW_CLASS_NAME: windows::core::PCWSTR = windows::core::w!("OverstoryWin32Window");
@@ -306,6 +308,75 @@ pub(crate) fn arm_modal_wakeup(
     Ok(())
 }
 
+// A callback may synchronously send input while the window state is borrowed.
+// Defer only committed characters and focus boundaries, which return zero.
+// Never retain a pointer, touch handle or a reference to mutable IMM32 data.
+enum PendingInput {
+    Char(WPARAM, LPARAM),
+    Focus(bool),
+}
+
+thread_local! {
+    // A callback can enter another window on the same UI thread. Keep each
+    // window's FIFO scoped to its own outer dispatch, including while draining.
+    static DISPATCHES: RefCell<Vec<(HWND, VecDeque<PendingInput>)>> = const { RefCell::new(Vec::new()) };
+}
+
+struct InputDispatch {
+    editor: Option<ElementId>,
+}
+
+impl InputDispatch {
+    fn begin(hwnd: HWND, editor: Option<ElementId>) -> Self {
+        DISPATCHES.with_borrow_mut(|stack| stack.push((hwnd, VecDeque::new())));
+        Self { editor }
+    }
+
+    fn defer(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
+        let input = match msg {
+            WM_CHAR => PendingInput::Char(wparam, lparam),
+            WM_SETFOCUS | WM_KILLFOCUS => PendingInput::Focus(msg == WM_SETFOCUS),
+            _ => return false,
+        };
+        DISPATCHES.with_borrow_mut(|stack| {
+            let Some((_, queue)) = stack.iter_mut().rev().find(|(window, _)| *window == hwnd)
+            else {
+                return false;
+            };
+            queue.push_back(input);
+            true
+        })
+    }
+
+    fn next(&self, editor: Option<ElementId>) -> Option<(u32, WPARAM, LPARAM)> {
+        DISPATCHES.with_borrow_mut(|stack| {
+            let (_, queue) = stack.last_mut()?;
+            while let Some(input) = queue.pop_front() {
+                match input {
+                    // A callback that moved focus must not redirect text to a new field.
+                    PendingInput::Char(w, l) if editor.is_some() && editor == self.editor => {
+                        return Some((WM_CHAR, w, l));
+                    }
+                    PendingInput::Char(..) => {}
+                    PendingInput::Focus(focused) => {
+                        let msg = if focused { WM_SETFOCUS } else { WM_KILLFOCUS };
+                        return Some((msg, WPARAM(0), LPARAM(0)));
+                    }
+                }
+            }
+            None
+        })
+    }
+}
+
+impl Drop for InputDispatch {
+    fn drop(&mut self) {
+        DISPATCHES.with_borrow_mut(|stack| {
+            stack.pop();
+        });
+    }
+}
+
 /// The `WNDPROC` for this crate's window class.
 ///
 /// # Safety
@@ -336,9 +407,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         // SAFETY: `hwnd` is valid.
         && let Some(mut state) = unsafe { super::WindowState::fetch(hwnd) }
     {
+        let dispatch = InputDispatch::begin(hwnd, state.focused());
         let outcome = state.handle_message(msg, wparam, lparam);
+        while let Some((msg, wparam, lparam)) = dispatch.next(state.focused()) {
+            // The nested sender already received zero. Keep the original
+            // message's disposition and process any further sends in order.
+            state.handle_message(msg, wparam, lparam);
+        }
         accesskit_events = state.take_accesskit_events();
         outcome
+    } else if InputDispatch::defer(hwnd, msg, wparam, lparam) {
+        super::state::MessageOutcome::Handled(0)
     } else if msg == WM_DESTROY {
         // SAFETY: `hwnd` is valid.
         if let Some(state) = unsafe { super::WindowState::fetch(hwnd) } {
@@ -445,6 +524,90 @@ mod tests {
                 y: frame.bottom - 1,
             };
             assert_eq!(hit_test(corner), HTBOTTOMRIGHT as isize);
+            DestroyWindow(hwnd).unwrap();
+        }
+    }
+
+    #[test]
+    fn sent_characters_reach_the_editor_once_between_compositions() {
+        use super::super::input;
+        use ui_events::text::TextInputEvent as Text;
+        use ui_events_windows::WindowMessageReducer;
+
+        // SAFETY: this thread owns the hidden window, and drops the reducer
+        // before destroying it. Only WM_CHAR values from its wndproc are reduced.
+        unsafe {
+            let hwnd = create_window(super::super::WindowOptions::default()).unwrap();
+            let mut ui = overstory::Ui::new();
+            let field = ui.append(ui.root(), overstory::TextInput::new());
+            ui.set_focus(Some(field));
+            let mut host = input::create_host(ui);
+            {
+                let mut reducer = WindowMessageReducer::new(hwnd.0, 1.);
+                let dispatch = InputDispatch::begin(hwnd, host.ui().focused());
+                let _ = host.dispatch_text_input_at(
+                    &[
+                        Text::composition("ni"),
+                        Text::CompositionEnd,
+                        Text::insert("你"),
+                    ],
+                    1,
+                );
+                SendMessageW(hwnd, WM_CHAR, Some(WPARAM(32)), Some(LPARAM(1)));
+                assert_eq!(host.text_input_document_snapshot().unwrap().text, "你");
+                while let Some((msg, w, l)) = dispatch.next(host.ui().focused()) {
+                    for event in reducer.reduce(msg, w.0, l.0, 2).events {
+                        assert!(input::dispatch(&mut host, event, 2).handled);
+                    }
+                }
+                let _ = host.dispatch_text_input_at(
+                    &[
+                        Text::composition("hao"),
+                        Text::CompositionEnd,
+                        Text::insert("好"),
+                    ],
+                    3,
+                );
+                assert_eq!(host.text_input_document_snapshot().unwrap().text, "你 好");
+            }
+            DestroyWindow(hwnd).unwrap();
+        }
+    }
+
+    #[test]
+    fn sent_characters_wait_for_the_callback_and_keep_their_order() {
+        let mut ui = overstory::Ui::new();
+        let editor = Some(ui.append(ui.root(), overstory::TextInput::new()));
+        let other = Some(ui.append(ui.root(), overstory::TextInput::new()));
+        // SAFETY: this thread owns the hidden window throughout synchronous delivery.
+        unsafe {
+            let hwnd = create_window(super::super::WindowOptions::default()).unwrap();
+            let dispatch = InputDispatch::begin(hwnd, editor);
+            let send = |unit| SendMessageW(hwnd, WM_CHAR, Some(WPARAM(unit)), Some(LPARAM(1)));
+            send(32);
+            send(0xd83d);
+            assert_eq!(
+                dispatch.next(editor),
+                Some((WM_CHAR, WPARAM(32), LPARAM(1)))
+            );
+            // Another sent character can arrive during dispatch of the first.
+            send(0xde42);
+            for unit in [0xd83d, 0xde42] {
+                assert_eq!(
+                    dispatch.next(editor),
+                    Some((WM_CHAR, WPARAM(unit), LPARAM(1)))
+                );
+            }
+            assert_eq!(dispatch.next(editor), None);
+            SendMessageW(hwnd, WM_KILLFOCUS, None, None);
+            send(32);
+            assert_eq!(
+                dispatch.next(editor),
+                Some((WM_KILLFOCUS, WPARAM(0), LPARAM(0)))
+            );
+            assert_eq!(dispatch.next(other), None);
+            drop(dispatch);
+            assert!(!InputDispatch::defer(hwnd, WM_CHAR, WPARAM(32), LPARAM(1)));
             DestroyWindow(hwnd).unwrap();
         }
     }
