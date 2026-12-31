@@ -3,63 +3,44 @@
 
 //! Retained winit window, renderer, surface, accessibility, and UI host state.
 
-use alloc::{boxed::Box, sync::Arc};
+use alloc::sync::Arc;
 
 use accesskit_winit::{
     Adapter as AccessKitAdapter, Event as AccessKitEvent, WindowEvent as AccessKitWindowEvent,
 };
-use frameclock::{
-    Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission, FrameWait, OutputId,
-};
+use core::time::Duration;
+use frameclock::FrameDemand;
+use frameclock_winit::{Redraw, WindowTiming};
 use overstory::Ui;
 use overstory_host::{FrameViewport, HostDispatchResult, UiHost};
 use overstory_presenter_wgpu::{WgpuPresentResult, WgpuPresenter, WgpuPresenterDescriptor};
 use ui_events_winit::{WindowEventReducer, WindowEventTranslation};
-use web_time::Instant;
-use winit::dpi::{LogicalPosition, LogicalSize, PhysicalSize};
-use winit::event::{StartCause, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
+use winit::dpi::{LogicalPosition, LogicalSize};
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::window::Window;
 
 use crate::app::HostEvent;
 use crate::{HostResult, WindowOptions};
-
-const FALLBACK_REFRESH_INTERVAL: FrameDuration = FrameDuration(16_666_667);
-const DEFAULT_OUTPUT: OutputId = OutputId(0);
 
 pub(crate) struct WindowState {
     window: Arc<Window>,
     accesskit: AccessKitAdapter,
     presenter: WgpuPresenter,
     host: UiHost,
+    timing: WindowTiming,
     event_reducer: WindowEventReducer,
 }
 
 impl WindowState {
     pub(crate) fn request_frame(&mut self, demand: FrameDemand) {
         self.host.request_frame(demand);
-        self.request_redraw_if_needed();
-    }
-
-    // Pending demand may be retained behind a timed frame. Requesting a
-    // redraw for it on every early wake would spin until the start arrives.
-    fn request_redraw_if_needed(&self) -> bool {
-        let due = match self.host.next_frame_wake() {
-            Some(FrameWait::NextTick) => true,
-            Some(FrameWait::Until(start)) => start <= self.host.frame_now(),
-            None => false,
-        };
-        if due {
-            self.window.request_redraw();
-        }
-        due
     }
 
     pub(crate) fn handle_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
         self.accesskit.process_event(&self.window, &event);
-        if self.host.pump_timers_now() {
-            self.request_redraw_if_needed();
-        }
+        self.host.pump_timers_now();
+        self.host.request_frame(self.timing.reduce(&event));
 
         let event_time = self.host.frame_now().ticks();
         if let Some(translation) =
@@ -71,18 +52,9 @@ impl WindowState {
 
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(new_size) => {
-                self.resize(new_size);
-                self.request_frame(FrameDemand::CONTINUOUS_INPUT);
-            }
-            WindowEvent::ScaleFactorChanged { .. } => {
-                self.request_frame(FrameDemand::CONTINUOUS_INPUT);
-            }
-            WindowEvent::Occluded(false) => {
-                // The surface may have skipped the first frame while the
-                // window was still hidden. A redraw alone cannot replace
-                // the demand consumed by that discarded frame.
-                self.request_frame(FrameDemand::ANIMATION);
+            WindowEvent::Resized(size) => {
+                self.presenter.resize(size.width, size.height);
+                self.sync_text_input();
             }
             WindowEvent::RedrawRequested => {
                 if let Err(err) = self.render() {
@@ -91,8 +63,6 @@ impl WindowState {
             }
             _ => {}
         }
-
-        self.arm_next_wakeup(event_loop);
     }
 
     pub(crate) fn handle_accesskit_event(&mut self, event: AccessKitEvent) {
@@ -115,39 +85,26 @@ impl WindowState {
         }
     }
 
-    pub(crate) fn handle_start_cause(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+    pub(crate) fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         #[cfg(feature = "footfall")]
         if let Err(error) = self.presenter.poll_gpu_profiles() {
             eprintln!("GPU result polling failed: {error}");
             event_loop.exit();
             return;
         }
-        if matches!(cause, StartCause::ResumeTimeReached { .. }) {
-            self.host.pump_timers_now();
-            if self.request_redraw_if_needed() {
-                event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
-            } else {
-                self.arm_next_wakeup(event_loop);
-            }
-        }
-    }
-
-    pub(crate) fn arm_next_wakeup(&self, event_loop: &ActiveEventLoop) {
+        self.host.pump_timers_now();
         let now = self.host.frame_now();
-        let wait = self.host.duration_until_next_wakeup_at(now.ticks());
-        let wait = if self.presenter.needs_gpu_poll() {
-            let poll = core::time::Duration::from_millis(4);
-            Some(wait.map_or(poll, |wait| wait.min(poll)))
-        } else {
-            wait
-        };
-        if let Some(wait) = wait {
-            event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
-                Instant::now() + wait,
-            ));
-        } else {
-            event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
+        let mut sleep = self
+            .host
+            .duration_until_next_ui_wakeup_at(now.ticks())
+            .map_or(ControlFlow::Wait, ControlFlow::wait_duration);
+        if self.presenter.needs_gpu_poll() {
+            Redraw::After(Duration::from_millis(4)).apply(&self.window, &mut sleep);
         }
+        self.timing
+            .redraw(&self.window, now, self.host.next_frame_wake())
+            .apply(&self.window, &mut sleep);
+        event_loop.set_control_flow(sleep);
     }
 
     fn dispatch_translated_event(
@@ -179,15 +136,6 @@ impl WindowState {
         }
     }
 
-    fn resize(&mut self, size: PhysicalSize<u32>) {
-        self.presenter.resize(size.width, size.height);
-        self.sync_text_input();
-    }
-
-    fn size(&self) -> (u32, u32) {
-        self.presenter.size()
-    }
-
     fn sync_cursor(&mut self) {
         if let Some(next) = self.host.cursor_update() {
             self.window.set_cursor(next);
@@ -215,83 +163,41 @@ impl WindowState {
     }
 
     fn render(&mut self) -> HostResult<()> {
-        let (width, height) = self.size();
+        let (width, height) = self.presenter.size();
         if width == 0 || height == 0 {
             return Ok(());
         }
-
         let scale_factor = self.window.scale_factor();
         let viewport = FrameViewport::from_physical_size(width, height, scale_factor);
-        let opportunity = self.host_frame_opportunity();
-        let present = {
-            let Some(prepared) = self.host.prepare_requested_frame(viewport, opportunity) else {
-                self.request_redraw_if_needed();
-                return Ok(());
-            };
-            let demand = prepared.demand();
-            debug_assert!(
-                !demand.is_empty(),
-                "requested frames should carry non-empty planned demand"
-            );
-            {
-                #[cfg(feature = "footfall")]
-                let present = match prepared.frame_number() {
-                    Some(number) => self
-                        .presenter
-                        .present_scene_for_frame(prepared.scene(), number.into()),
-                    None => self.presenter.present_scene(prepared.scene()),
-                };
-                #[cfg(not(feature = "footfall"))]
-                let present = self.presenter.present_scene(prepared.scene());
-                present
-            }
-        };
-
-        let present = match present {
-            Ok(present) => present,
-            Err(err) => {
-                self.host.discard_prepared_frame();
-                return Err(Box::new(err));
-            }
-        };
-        self.sync_accessibility();
-        self.sync_text_input();
-        let WgpuPresentResult::Presented(timings) = present else {
-            self.host.discard_prepared_frame();
+        let now = self.host.frame_clock();
+        let Some(opportunity) = self.timing.opportunity(&self.window, now()) else {
             return Ok(());
         };
-        self.host
-            .record_frame_submission(timings, FrameSubmission::new(self.host.frame_now(), None));
-        self.request_redraw_if_needed();
+        if self
+            .host
+            .render_requested_frame(viewport, opportunity, |frame| {
+                self.presenter
+                    .present_scene(frame.scene(), &now, frame.render_id())
+                    .map(|result| {
+                        // Surface occlusion need not produce a winit visibility event.
+                        // A real visibility event clears the retry timer immediately.
+                        let delay = match result {
+                            WgpuPresentResult::Presented(..) => return result.submission(),
+                            WgpuPresentResult::Occluded => frameclock::Duration(250_000_000),
+                            WgpuPresentResult::Skipped | WgpuPresentResult::SurfaceReconfigured => {
+                                opportunity.display_timing.min_interval()
+                            }
+                        };
+                        self.timing.retry_at(now() + delay);
+                        None
+                    })
+            })?
+        {
+            self.sync_accessibility();
+            self.sync_text_input();
+        }
         Ok(())
     }
-
-    fn host_frame_opportunity(&self) -> FrameOpportunity {
-        let now = self.host.frame_now();
-        // TODO(overstory_host_winit): This is only a nominal pacing hint.
-        // Plain winit does not expose presentation timing or vsync feedback,
-        // so a stronger timing model would need platform-specific host support
-        // rather than more information from this adapter.
-        self.window
-            .current_monitor()
-            .and_then(|monitor| monitor.refresh_rate_millihertz())
-            .and_then(refresh_interval_from_millihertz)
-            .map_or_else(
-                || FrameOpportunity::pacing_only(now, FALLBACK_REFRESH_INTERVAL, DEFAULT_OUTPUT),
-                |interval| FrameOpportunity::pacing_only(now, interval, DEFAULT_OUTPUT),
-            )
-    }
-}
-
-fn refresh_interval_from_millihertz(millihertz: u32) -> Option<FrameDuration> {
-    if millihertz == 0 {
-        return None;
-    }
-
-    let millihertz = u64::from(millihertz);
-    Some(FrameDuration(
-        (1_000_000_000_000_u64 + millihertz / 2) / millihertz,
-    ))
 }
 
 pub(crate) fn init_window<F>(
@@ -336,6 +242,7 @@ where
         accesskit,
         presenter,
         host,
+        timing: WindowTiming::default(),
         event_reducer: WindowEventReducer::default(),
     })
 }
@@ -375,18 +282,5 @@ mod tests {
             host.text_input_document_snapshot().unwrap().composing_range,
             None
         );
-    }
-
-    #[test]
-    fn refresh_interval_from_millihertz_rounds_to_nanosecond_ticks() {
-        assert_eq!(
-            refresh_interval_from_millihertz(120_000),
-            Some(FrameDuration(8_333_333))
-        );
-        assert_eq!(
-            refresh_interval_from_millihertz(60_000),
-            Some(FrameDuration(16_666_667))
-        );
-        assert_eq!(refresh_interval_from_millihertz(0), None);
     }
 }

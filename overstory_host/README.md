@@ -86,9 +86,14 @@ use `needs_frame_tick()` to keep native callbacks alive for tick-started cadence
 waits and deferred feedback. Display-link hosts use the adapter's explicit
 start-at-tick hints instead of a one-refresh artificial start margin.
 
-With `footfall` enabled, `PreparedFrame::frame_number()` carries the same stream,
-generation, and index into asynchronous renderer measurements. An ad-hoc
-`prepare_frame` without a scheduler plan has no numbered frame.
+For a callback-driven host, `render_requested_frame` pairs preparation with
+submission or discard. Return `Ok(None)` when the surface is unavailable and
+schedule a retry. The host restores the original demand. A renderer error
+discards the frame and propagates to the caller.
+
+Pass `PreparedFrame::render_id()` to the renderer in place of converting
+`frame_number()`. It carries the stream, generation and index when `footfall`
+is enabled and the frame has a scheduler plan. Otherwise it returns `None`.
 
 ## Minimum Supported Rust Version (MSRV)
 

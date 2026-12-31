@@ -52,7 +52,17 @@ The `classic-vello` feature switches the default to
 
 The `renderer` and `gpu_profiling` fields on `WgpuPresenterDescriptor` can
 be set explicitly or inherited with `..WgpuPresenterDescriptor::new(label)`.
-Existing `present_scene` callers remain valid.
+
+Replace `present_scene(scene)` and `present_scene_for_frame(scene, id)` with
+`present_scene(scene, now, id)`. Pass a clock in the same time domain as the
+frame opportunity, for example `host.frame_clock()` obtained before preparing
+the frame. Use `prepared.render_id()` for attribution or `None` without it.
+
+Forward both values from `Presented(timings, submission)` to
+`UiHost::record_frame_submission`. The submission carries the measured buffer
+wait. Hosts with presentation feedback can set `submission.presentation`
+while preserving the timing. Handle `Occluded` alongside `Skipped` and
+`SurfaceReconfigured` when scheduling retries.
 
 Vello GPU rendering and the final blit share one command encoder and
 submission. Vello Research submits its own rendering commands before the
@@ -62,8 +72,7 @@ The total includes submission and presentation overhead.
 ## GPU profiling
 
 Enable the `gpu-profiling` feature and set `descriptor.gpu_profiling = true`.
-Use `present_scene_for_frame` to associate delayed measurements with a host
-frame. The native hosts do this automatically with their `footfall` feature.
+Pass the render ID to associate delayed measurements with a host frame. The native hosts do this automatically with their `footfall` feature.
 
 The presenter measures the final blit on devices with pass timestamps.
 Vello GPU rendering gets a separate interval when encoder timestamps are

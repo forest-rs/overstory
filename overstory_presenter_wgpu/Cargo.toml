@@ -16,6 +16,8 @@ footfall = ["gpu-profiling", "dep:footfall_core"]
 
 [dependencies]
 footfall_core = { optional = true, workspace = true }
+frameclock.workspace = true
+frameclock_wgpu.workspace = true
 imaging.workspace = true
 imaging_vello.workspace = true
 imaging_vello_gpu.workspace = true

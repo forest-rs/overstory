@@ -16,11 +16,11 @@ footfall = ["overstory_host/footfall", "overstory_presenter_wgpu/footfall"]
 [dependencies]
 accesskit_winit.workspace = true
 frameclock.workspace = true
+frameclock_winit.workspace = true
 overstory = { features = ["std"], workspace = true }
 overstory_host.workspace = true
 overstory_presenter_wgpu.workspace = true
 ui-events-winit.workspace = true
-web-time.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 
