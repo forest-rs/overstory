@@ -224,6 +224,41 @@ mod tests {
     }
 
     #[test]
+    fn done_without_a_replacement_restores_selection_and_repaints_before_leave() {
+        use overstory::Size;
+        use ui_events::text::TextTargetRange;
+
+        let (mut ui, mut session) = focused();
+        let viewport = Size::new(400., 100.);
+        for edit in [
+            TextInputEvent::insert("Editable value"),
+            TextInputEvent::set_selection(TextTargetRange::utf8_bytes(0, 8)),
+        ] {
+            assert!(ui.dispatch_text_input_event(&edit).handled);
+        }
+        session.sync(&ui, false, |_| {});
+        let serial = session.serial;
+        session.pending.set_preedit(Some("ni"), 2, 2).unwrap();
+        apply(&mut ui, &mut session, serial);
+        ui.compute_layout(viewport);
+        ui.refresh_presentation_surfaces();
+        session.sync(&ui, true, |_| {});
+        assert_eq!(ui.text_input_document_snapshot().unwrap().text, "ni value");
+
+        ui.reset_frame_stats();
+        let serial = session.serial;
+        apply(&mut ui, &mut session, serial);
+        let doc = ui.text_input_document_snapshot().unwrap();
+        assert_eq!(doc.text, "Editable value");
+        assert_eq!(doc.selection, 0..8);
+        assert_eq!(doc.composing_range, None);
+        ui.compute_layout(viewport);
+        ui.refresh_presentation_surfaces();
+        assert!(ui.frame_stats().composition_surface_updates > 0);
+        assert!(!session.leave(&ui));
+    }
+
+    #[test]
     fn switching_fields_discards_unfinished_and_late_batches() {
         let (mut ui, mut session) = focused();
         let other = ui.append(ui.root(), TextInput::new());
