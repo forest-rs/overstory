@@ -4,25 +4,27 @@
 node graph built with Overstory, `understory_node_graph`, and
 `understory_view2d`.
 
-Run it with:
+Run the demo and its headless interaction tests with
 
 ```sh
 cargo run -p overstory_node_graph_demo
+cargo test -p overstory_node_graph_demo
 ```
 
-The demo currently exercises:
+Drag nodes to move them, drag the background to pan, and scroll to zoom
+around the pointer. Drag an output to an input to connect them. Select a
+wire and click **Disconnect** to remove it.
 
-- graph data, validation, derived layout, and orthogonal edge routing from
-  `understory_node_graph`;
-- viewport pan and zoom behavior from `understory_view2d`;
-- Overstory elements for nodes, ports, labels, hit targets, tooltips, and
-  interactions;
-- dragging nodes and previewing edge creation without a separate canvas-item
-  object model.
+One `Ui::action_handler` owns the document, session, projection and retained
+view. The viewport sends actions with local coordinates. Understory picks
+nodes, ports and wires against the same geometry used to draw them. Selecting
+a wire creates a button whose callback sends its edge ID back to the handler.
 
-The long-term goal is for this demo to become a visually rich stress case for
-animation, retained layout, hit testing, compositor-backed layers, and graph
-editing ergonomics.
+The grid uses two paths and each wire uses one. Moving a node updates its
+placement, its ports and the paths of its incident wires. A connection
+preview has a dedicated path. The tests check that moving the preview
+updates a single surface without layout. Pan and zoom visit the whole
+mounted graph in this six-node example.
 
 ## License
 
