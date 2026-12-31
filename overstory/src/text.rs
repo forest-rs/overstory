@@ -430,6 +430,27 @@ impl TextLayout {
         Self { layout }
     }
 
+    /// Records this shaped label with a paint-time brush and local transform.
+    ///
+    /// Use [`GlyphPixelSnap::Hinted`] for a stationary readout, or
+    /// [`GlyphPixelSnap::None`] for fractional motion during zoom. Neither
+    /// the brush nor pixel snapping participates in the shaping cache key.
+    pub fn draw(
+        &self,
+        painter: &mut Painter<'_>,
+        transform: Affine,
+        brush: &Brush,
+        pixel_snap: GlyphPixelSnap,
+    ) {
+        render_text(
+            painter,
+            transform,
+            &self.layout,
+            core::slice::from_ref(brush),
+            pixel_snap,
+        );
+    }
+
     /// Returns the shaped Parley layout.
     ///
     /// Brush indices refer to paint-time resources. For plain text, index
@@ -690,6 +711,7 @@ pub(crate) fn render_text<S>(
     transform: Affine,
     layout: &Layout<BrushIndex>,
     brushes: &[Brush],
+    pixel_snap: GlyphPixelSnap,
 ) where
     S: PaintSink + ?Sized,
 {
@@ -726,7 +748,7 @@ pub(crate) fn render_text<S>(
                 .glyphs(run.font(), &brushes[usize::from(style.brush)])
                 .transform(transform)
                 .font_size(run.font_size())
-                .pixel_snap(GlyphPixelSnap::Hinted)
+                .pixel_snap(pixel_snap)
                 .normalized_coords(&coords)
                 .fill_glyphs(glyph_run.positioned_glyphs().map(|g| Glyph {
                     id: g.id,
@@ -778,6 +800,7 @@ mod tests {
             Affine::IDENTITY,
             &layout,
             &brushes,
+            imaging::GlyphPixelSnap::Hinted,
         );
         let painted = scene.commands().iter().filter_map(|command| {
             if let Command::Draw(id) = command

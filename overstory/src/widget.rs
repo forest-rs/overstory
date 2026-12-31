@@ -154,7 +154,8 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
     ///
     /// The scene starts empty on each repaint. Children paint independently.
     /// Call [`PaintContext::paint_surface`] to include the styled background
-    /// and border before drawing custom content.
+    /// and border before drawing custom content. [`PaintContext::shape_text`]
+    /// shares the UI’s text cache with custom labels and readouts.
     ///
     /// Migration from `presentation_depends_on_children`: read
     /// [`PaintContext::child_ids`] when painting depends on the child list.

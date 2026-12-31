@@ -175,7 +175,7 @@ pub use event_runtime::{
     RoutedHandlerOptions, RoutedHandlerScope, ScrollEvent, TextInputDispatchResult,
     TextInputRoutedEvent,
 };
-pub use imaging::Painter;
+pub use imaging::{GlyphPixelSnap, Painter};
 pub use layouts::{Layout, LayoutDirection};
 pub use overlay::Placement;
 pub use paragraph_direction::ParagraphDirection;

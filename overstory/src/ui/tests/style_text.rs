@@ -903,3 +903,44 @@ fn scrolling_text_clips_the_field_and_reuses_the_glyph_surface() {
             .any(|update| update.surface() == surface)
     );
 }
+
+#[test]
+fn custom_labels_share_shaping_but_choose_their_own_transform_and_snapping() {
+    use crate::{GlyphPixelSnap, PaintContext, Painter};
+    #[derive(Debug)]
+    struct Readout;
+    impl Widget for Readout {
+        fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut Painter<'_>) {
+            let label = ctx.shape_text(element, "440 Hz", ctx.bounds.width());
+            let brush = ctx.get_value(element, ctx.properties.foreground);
+            label.draw(painter, Affine::IDENTITY, &brush, GlyphPixelSnap::Hinted);
+            label.draw(
+                painter,
+                Affine::translate((4., 24.5)),
+                &brush,
+                GlyphPixelSnap::None,
+            );
+        }
+    }
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    ui.set_layout(root, Layout::column(0.).logical_size(240., 120.));
+    ui.append(root, crate::Text::new("440 Hz").font_size(14.));
+    let dial = ui.append_widget(root, Box::new(Readout));
+    ui.set_layout(dial, Layout::new().logical_size(240., 60.));
+    ui.set_local(dial, ui.properties().font_size, 14.);
+    ui.compute_layout(Size::new(240., 120.));
+    ui.refresh_presentation_surfaces();
+    let stats = ui.text_layout_cache_stats();
+    assert_eq!(stats.misses, 1);
+    assert!(stats.hits >= 2);
+    let runs: Vec<_> = recorded_draws(&ui, dial)
+        .filter_map(|draw| match draw {
+            imaging::record::Draw::GlyphRun(run) => Some((run.transform, run.pixel_snap)),
+            _ => None,
+        })
+        .collect();
+    assert!(runs.contains(&(Affine::IDENTITY, GlyphPixelSnap::Hinted)));
+    assert!(runs.contains(&(Affine::translate((4., 24.5)), GlyphPixelSnap::None)));
+}
