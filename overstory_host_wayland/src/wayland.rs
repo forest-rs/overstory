@@ -8,6 +8,7 @@ use core::{error::Error, fmt};
 
 use overstory::Ui;
 
+mod ime;
 mod input;
 mod window;
 

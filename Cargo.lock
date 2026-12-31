@@ -4119,7 +4119,7 @@ dependencies = [
 [[package]]
 name = "ui-events"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "dpi",
  "keyboard-types",
@@ -4129,7 +4129,7 @@ dependencies = [
 [[package]]
 name = "ui-events-appkit"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "dpi",
  "objc2 0.6.5",
@@ -4143,7 +4143,7 @@ dependencies = [
 [[package]]
 name = "ui-events-apple-common"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "dpi",
  "ui-events",
@@ -4152,7 +4152,7 @@ dependencies = [
 [[package]]
 name = "ui-events-uikit"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "dpi",
  "objc2 0.6.5",
@@ -4167,7 +4167,7 @@ dependencies = [
 [[package]]
 name = "ui-events-wayland"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "dpi",
  "ui-events",
@@ -4180,7 +4180,7 @@ dependencies = [
 [[package]]
 name = "ui-events-windows"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "dpi",
  "ui-events",
@@ -4191,7 +4191,7 @@ dependencies = [
 [[package]]
 name = "ui-events-winit"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "ui-events",
  "winit",
@@ -4200,7 +4200,7 @@ dependencies = [
 [[package]]
 name = "ui-events-xkb"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "ui-events",
  "xkbcommon",
@@ -4209,7 +4209,7 @@ dependencies = [
 [[package]]
 name = "ui-text-input"
 version = "0.3.0"
-source = "git+https://github.com/forest-rs/ui-events.git?rev=a83cc640f0450b04b0b74f7172bbc55864801c73#a83cc640f0450b04b0b74f7172bbc55864801c73"
+source = "git+https://github.com/forest-rs/ui-events.git?rev=a8e186a1a43dd322cd6daa69bf739cc6850195e5#a8e186a1a43dd322cd6daa69bf739cc6850195e5"
 dependencies = [
  "dpi",
  "ui-events",
