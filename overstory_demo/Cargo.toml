@@ -1,4 +1,5 @@
 [package]
+default-run = "overstory_demo"
 name = "overstory_demo"
 version.workspace = true
 edition.workspace = true
@@ -21,6 +22,11 @@ winit-host = ["host-runner", "overstory_app/winit-host"]
 [[bin]]
 name = "overstory_demo"
 path = "src/main.rs"
+required-features = ["host-runner"]
+
+[[bin]]
+name = "parameter"
+path = "src/bin/parameter/main.rs"
 required-features = ["host-runner"]
 
 [dependencies]

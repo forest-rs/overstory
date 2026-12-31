@@ -61,6 +61,27 @@ On Metal, only the final blit currently has GPU timestamps. Queue completion
 observation includes polling delay. Actual Metal drawable presentation feedback
 is still unavailable.
 
+## Parameter editing
+
+Run `cargo run -p overstory_demo --bin parameter` for a filter control built
+with the public widget API. Drag vertically to change cutoff, hold Shift for
+fine adjustments, press Escape to cancel or double-click to reset. The orange
+arc shows the modulation range set by the slider. Arrow keys and accessibility
+actions edit the same parameter. Type a value from 20 Hz to 20 kHz and press
+Enter or click Set cutoff. A bare number means Hz. Invalid submissions leave
+the draft available for correction and the cutoff unchanged.
+
+One action handler owns the values and history. Undo and Redo operate on
+whole gestures. Cancelling a preview preserves redo. Recall simulates a host
+update that replaces cutoff history while preserving modulation edits.
+
+The knob shapes its readout with `PaintContext::shape_text` and draws it on
+the dial surface. Its accessible value uses the same formatter. The modulation
+arc reads the slider's value during paint. To inspect why changing that value
+repaints the knob, call `ui.input_readers(slider, ui.properties().value)`
+after the first frame. The demo tests verify the slider's arrangement dependency,
+the knob's paint dependency and the surfaces updated during a drag.
+
 ## License
 
 Licensed under either Apache-2.0 or MIT, at your option. See the repository root
