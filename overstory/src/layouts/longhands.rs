@@ -132,10 +132,10 @@ impl LayoutAlign {
 
     fn to_taffy(self) -> taffy::AlignItems {
         match self {
-            Self::Start => taffy::AlignItems::Start,
-            Self::Center => taffy::AlignItems::Center,
-            Self::End => taffy::AlignItems::End,
-            Self::Stretch => taffy::AlignItems::Stretch,
+            Self::Start => taffy::AlignItems::START,
+            Self::Center => taffy::AlignItems::CENTER,
+            Self::End => taffy::AlignItems::END,
+            Self::Stretch => taffy::AlignItems::STRETCH,
         }
     }
 }
@@ -162,9 +162,9 @@ impl LayoutJustify {
 
     fn to_taffy(self) -> taffy::JustifyContent {
         match self {
-            Self::Start => taffy::JustifyContent::Start,
-            Self::Center => taffy::JustifyContent::Center,
-            Self::End => taffy::JustifyContent::End,
+            Self::Start => taffy::JustifyContent::START,
+            Self::Center => taffy::JustifyContent::CENTER,
+            Self::End => taffy::JustifyContent::END,
         }
     }
 }
@@ -567,10 +567,10 @@ impl LayoutSize {
 
     pub(super) fn apply_to(&self, style: &mut taffy::Style) {
         if let Some(width) = self.width {
-            style.size.width = width.to_taffy();
+            style.size.width = width.to_taffy().into();
         }
         if let Some(height) = self.height {
-            style.size.height = height.to_taffy();
+            style.size.height = height.to_taffy().into();
         }
         if let Some(min_width) = self.min_width {
             style.min_size.width = min_width.to_taffy();
@@ -585,7 +585,7 @@ impl LayoutSize {
             style.max_size.height = max_height.to_taffy();
         }
         if let Some(flex_basis) = self.flex_basis {
-            style.flex_basis = flex_basis.to_taffy();
+            style.flex_basis = flex_basis.to_taffy().into();
         }
         if let Some(flex_grow) = self.flex_grow {
             style.flex_grow = taffy_scalar(flex_grow);
@@ -972,19 +972,19 @@ impl LayoutAlignment {
 
     pub(super) fn apply_to(&self, style: &mut taffy::Style) {
         if let Some(align_items) = self.align_items {
-            style.align_items = Some(align_items.to_taffy());
+            style.align_items = align_items.to_taffy();
         }
         if let Some(align_self) = self.align_self {
             style.align_self = Some(align_self.to_taffy());
         }
         if let Some(justify_items) = self.justify_items {
-            style.justify_items = Some(justify_items.to_taffy());
+            style.justify_items = justify_items.to_taffy();
         }
         if let Some(justify_self) = self.justify_self {
             style.justify_self = Some(justify_self.to_taffy());
         }
         if let Some(justify_content) = self.justify_content {
-            style.justify_content = Some(justify_content.to_taffy());
+            style.justify_content = justify_content.to_taffy();
         }
     }
 }

@@ -1919,3 +1919,48 @@ fn resizing_moves_descendants_with_a_fixed_width_rtl_root() {
     assert_eq!(ui.hit_test(after.center()), Some(child));
     assert_ne!(ui.hit_test(before.center()), Some(child));
 }
+
+#[test]
+fn collapsed_container_clears_positioned_descendant_bounds() {
+    let mut ui = Ui::new();
+    let viewport = Size::new(240., 120.);
+    let parent = ui.insert_child(ui.root());
+    let child = ui.insert_child(parent);
+    ui.set_layout(
+        parent,
+        Layout::new().logical_size(100., 60.).absolute_at(40., 10.),
+    );
+    ui.set_layout(child, Layout::new().logical_size(20., 10.));
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(child), Rect::new(40., 10., 60., 20.));
+    // Change placement during collapse. The child was never recorded in
+    // the solver's list of positioned children before this pass.
+    ui.set_layout(child, Layout::new().absolute_at(5., 3.));
+    ui.set_visibility(parent, crate::Visibility::Collapsed);
+    ui.compute_layout(viewport);
+    assert_eq!(ui.effective_bounds(child), Rect::ZERO);
+    ui.set_visibility(parent, crate::Visibility::Visible);
+    ui.compute_layout(viewport);
+    let restored = Rect::new(45., 13., 65., 23.);
+    assert_eq!(ui.effective_bounds(child), restored);
+    assert_eq!(ui.hit_test(restored.center()), Some(child));
+}
+
+#[test]
+fn nested_fractional_positions_round_in_viewport_coordinates() {
+    let mut ui = Ui::new();
+    let parent = ui.insert_child(ui.root());
+    let child = ui.insert_child(parent);
+    ui.set_layout(
+        parent,
+        Layout::new().logical_size(80., 40.).absolute_at(10.25, 0.),
+    );
+    ui.set_layout(
+        child,
+        Layout::new().logical_size(20., 10.).absolute_at(0.375, 0.),
+    );
+    ui.compute_layout(Size::new(120., 40.));
+    // 10.25 + 0.375 rounds to 11 even though each local offset rounds down.
+    assert_eq!(ui.effective_bounds(child), Rect::new(11., 0., 31., 10.));
+    assert_eq!(ui.hit_test(Point::new(30.5, 5.)), Some(child));
+}

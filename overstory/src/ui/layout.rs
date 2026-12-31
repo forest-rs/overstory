@@ -11,13 +11,12 @@ use understory_box_tree::NodeId;
 use understory_presentation::{BorderStyle, Edges};
 use understory_property::{DependencyObject, LocalValueSource};
 
-use crate::behavior::{KnownDimensions, MeasureConstraints};
 use crate::channels::{ARRANGE, ARRANGE_WIDGET, LAYOUT, REALIZE_ELEMENTS};
 use crate::diagnostics::{LayoutOutcome, LayoutStabilizationCause, LayoutStabilizationPhase};
 use crate::element::{Element, ElementId};
 use crate::layouts::{
     Layout, LayoutAlignment, LayoutContainer, LayoutDirection, LayoutEdges, LayoutOverflow,
-    LayoutPlacement, LayoutSize, LayoutSpacing, taffy_scalar,
+    LayoutPlacement, LayoutSize, LayoutSpacing,
 };
 use crate::motion::{PresentationSlot, PresentationTarget};
 use crate::properties::Visibility;
@@ -140,13 +139,6 @@ impl LayoutHooks {
             }
             dispatch(id, ui)
         });
-    }
-}
-
-fn available_to_f64(s: taffy::AvailableSpace) -> f64 {
-    match s {
-        taffy::AvailableSpace::Definite(v) => f64::from(v),
-        taffy::AvailableSpace::MinContent | taffy::AvailableSpace::MaxContent => f64::INFINITY,
     }
 }
 
@@ -513,72 +505,27 @@ impl Ui {
         let Some(root_taffy) = self.layout.node_for(self.root()) else {
             return false;
         };
-        let available = taffy::Size {
-            width: taffy::AvailableSpace::Definite(taffy_scalar(viewport.width)),
-            height: taffy::AvailableSpace::Definite(taffy_scalar(viewport.height)),
-        };
-
-        // Run taffy with a measure callback that dispatches to the elements'
-        // widgets. Split-borrow the disjoint Ui fields so the closure can
-        // read everything it needs while the taffy tree is &mut.
-        let mut measured_widgets = 0_usize;
-        {
-            let taffy = self.layout.taffy_mut();
-            let registry = &self.registry;
-            let properties = &self.properties;
-            let style = &self.style;
-            let elements = &self.elements;
-            let text = &self.text;
-            let _ = taffy.compute_layout_with_measure(
-                root_taffy,
-                available,
-                |known, avail, _node_id, ctx_id, _style| {
-                    let Some(id) = ctx_id.map(|node| node.element) else {
-                        return taffy::Size::ZERO;
-                    };
-                    let Some(element) = elements.get(id) else {
-                        return taffy::Size::ZERO;
-                    };
-                    let Some(widget) = element.widget() else {
-                        // Anonymous container: defer to taffy's
-                        // default style-based sizing.
-                        return taffy::Size::ZERO;
-                    };
-                    measured_widgets += 1;
-                    let match_state = style.match_state(id);
-                    let measure_ctx = crate::behavior::MeasureContext {
-                        registry,
-                        properties,
-                        theme: style.theme(),
-                        expressions: style.expressions(),
-                        cascade: style.cascade(),
-                        match_state,
-                        lookup: crate::lookup::ElementResolveLookup::new(elements, style),
-                        reads: &self.widget_reads,
-                        reader: self.widget_reads.begin(id, Phase::Measure),
-                        text,
-                    };
-                    let constraints = MeasureConstraints {
-                        available: Size::new(
-                            available_to_f64(avail.width),
-                            available_to_f64(avail.height),
-                        ),
-                        known: KnownDimensions {
-                            width: known.width.map(f64::from),
-                            height: known.height.map(f64::from),
-                        },
-                    };
-                    match widget.measure(element, &measure_ctx, constraints) {
-                        Some(size) => taffy::Size {
-                            width: taffy_scalar(size.width),
-                            height: taffy_scalar(size.height),
-                        },
-                        None => taffy::Size::ZERO,
-                    }
-                },
-            );
-        }
-        self.frame_stats.measured_widgets += measured_widgets;
+        // Taffy owns the box model. Widgets measure the content inside it.
+        let style = &self.style;
+        self.layout
+            .compute_layout(root_taffy, viewport, |id, constraints| {
+                let element = self.elements.get(id)?;
+                let widget = element.widget()?;
+                self.frame_stats.measured_widgets += 1;
+                let measure_ctx = crate::behavior::MeasureContext {
+                    registry: &self.registry,
+                    properties: &self.properties,
+                    theme: style.theme(),
+                    expressions: style.expressions(),
+                    cascade: style.cascade(),
+                    match_state: style.match_state(id),
+                    lookup: crate::lookup::ElementResolveLookup::new(&self.elements, style),
+                    reads: &self.widget_reads,
+                    reader: self.widget_reads.begin(id, Phase::Measure),
+                    text: &self.text,
+                };
+                widget.measure(element, &measure_ctx, constraints)
+            });
 
         self.arrange_solved_bounds(root_taffy);
         let mut causes = core::mem::take(&mut self.layout_stabilization_causes);

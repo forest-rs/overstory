@@ -144,7 +144,7 @@ taffy = { default-features = false, features = [
     "float_layout",
     "grid",
     "taffy_tree",
-], version = "0.10" }
+], version = "0.17" }
 
 # Text shaping and layout.
 parley = { default-features = false, features = ["libm"], version = "0.14" }
