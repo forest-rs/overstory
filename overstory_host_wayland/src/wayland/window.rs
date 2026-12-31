@@ -12,18 +12,19 @@ use alloc::boxed::Box;
 use alloc::string::ToString;
 use core::ffi::c_void;
 use core::ptr::NonNull;
+use core::time::Duration;
 
 use frameclock::scheduler::DegradationPolicy;
 use frameclock::{
-    DisplayTiming, Duration as FrameDuration, FrameDemand, FrameOpportunity, FrameSubmission,
-    HostTime, OutputId, SchedulerConfig,
+    Duration as FrameDuration, FrameDemand, FrameSubmission, FrameTick, FrameWait, HostTime,
+    OutputId, SchedulerConfig,
 };
 use frameclock_wayland::{
     Clock, PresentEvent, PresentEventQueue, SubmissionId, TickerState,
     presentation_time_to_host_time,
 };
 use overstory::{CursorIcon, Ui};
-use overstory_host::{FrameViewport, UiHost};
+use overstory_host::{FrameViewport, PreparedFrame, UiHost};
 use overstory_presenter_wgpu::{WgpuPresentResult, WgpuPresenter, WgpuPresenterDescriptor};
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::io::Errno;
@@ -44,9 +45,29 @@ use super::{HostResult, WaylandHostError, WindowOptions};
 /// Stable application identifier reported to the compositor.
 const APP_ID: &str = "overstory_host_wayland";
 
-/// Display cadence assumed before the compositor reports a real refresh
-/// interval (60 Hz, in host-time nanoseconds).
-const FALLBACK_REFRESH_INTERVAL: FrameDuration = FrameDuration(16_666_667);
+/// A configure needs a buffer even when the compositor hasn't sent a tick.
+/// Only an actual callback can supply display timing and presentation feedback.
+enum FrameStart {
+    Synchronous(HostTime),
+    Callback(FrameTick),
+    Timer(HostTime),
+}
+
+impl FrameStart {
+    fn prepare(self, host: &mut UiHost, viewport: FrameViewport) -> Option<PreparedFrame<'_>> {
+        match self {
+            Self::Synchronous(now) => Some(host.prepare_synchronous_frame(viewport, now)),
+            Self::Callback(tick) => host.prepare_requested_frame(
+                viewport,
+                frameclock_wayland::frame_opportunity(
+                    tick,
+                    frameclock_wayland::default_display_timing(),
+                ),
+            ),
+            Self::Timer(now) => host.prepare_pending_frame(viewport, now),
+        }
+    }
+}
 
 /// Submission identity stamped on every presentation-feedback event.
 ///
@@ -70,7 +91,6 @@ const SUBMISSION_ID: SubmissionId = SubmissionId(0);
 /// from timing-blind to vsync-aligned. Input dispatch lives in the sibling
 /// `input` module, so the fields it touches are visible to it.
 pub(super) struct App {
-    connection: Connection,
     compositor: Option<wl_compositor::WlCompositor>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,
     seat: Option<wl_seat::WlSeat>,
@@ -102,6 +122,9 @@ pub(super) struct App {
     /// it changes and re-applied on every pointer enter.
     pub(super) cursor_icon: CursorIcon,
     presenter: Option<WgpuPresenter>,
+    /// A failed acquisition leaves a callback pending on an uncommitted surface.
+    /// Retry on our own clock, including before the very first buffer.
+    retry_at: Option<HostTime>,
     pub(super) host: Option<UiHost>,
     ticker: TickerState,
     /// Clock every host time is read from. Starts at `CLOCK_MONOTONIC` and
@@ -114,10 +137,8 @@ pub(super) struct App {
 }
 
 impl App {
-    /// Creates empty window state bound to `connection`.
-    fn new(connection: Connection, logical_size: (u32, u32)) -> Self {
+    fn new(logical_size: (u32, u32)) -> Self {
         Self {
-            connection,
             compositor: None,
             wm_base: None,
             seat: None,
@@ -138,6 +159,7 @@ impl App {
             cursor_shape_device: None,
             cursor_icon: CursorIcon::Default,
             presenter: None,
+            retry_at: None,
             host: None,
             ticker: TickerState::new(),
             clock: Clock::Monotonic,
@@ -180,34 +202,28 @@ impl App {
         self.clock.now()
     }
 
-    /// Renders the first host-driven frame and arms the frame-callback chain.
-    ///
-    /// A Wayland surface only becomes visible once a buffer is committed, and
-    /// `wl_surface.frame` callbacks are delivered relative to commits. Drawing
-    /// one real frame both maps the window and requests the first callback,
-    /// after which completed callbacks drive every subsequent frame. This frame
-    /// is pacing-only: nothing has been presented yet, so the ticker has no
-    /// observed present time to predict the next vsync from.
-    fn present_first_frame(&mut self, qh: &QueueHandle<Self>) -> HostResult<()> {
-        let opportunity =
-            FrameOpportunity::pacing_only(self.now(), FALLBACK_REFRESH_INTERVAL, OutputId(0));
-        self.render(opportunity, qh)
-    }
-
-    /// Drains completed frame callbacks and renders any frame they make due.
+    /// Service compositor callbacks and timer wakes independently. A deadline
+    /// can pass while no events arrive on the Wayland connection.
     fn pump_frames(&mut self, qh: &QueueHandle<Self>) -> HostResult<()> {
         #[cfg(feature = "footfall")]
         if let Some(presenter) = self.presenter.as_mut() {
             let _ = presenter.poll_gpu_profiles()?;
         }
         while let Some(tick) = self.ticker.poll_tick() {
-            let opportunity = frameclock_wayland::frame_opportunity(
-                tick,
-                DisplayTiming::fixed(FALLBACK_REFRESH_INTERVAL),
-            );
-            self.render(opportunity, qh)?;
+            self.render(FrameStart::Callback(tick), qh)?;
+        }
+        if let Some(start) = self.timer_frame(self.now()) {
+            self.render(start, qh)?;
         }
         Ok(())
+    }
+
+    fn timer_frame(&self, now: HostTime) -> Option<FrameStart> {
+        if self.retry_at.is_some_and(|retry| retry <= now) {
+            return Some(FrameStart::Synchronous(now));
+        }
+        let start = self.host.as_ref()?.pending_frame_start()?;
+        (start <= now).then_some(FrameStart::Timer(now))
     }
 
     /// Folds queued presentation feedback into the ticker's pacing facts.
@@ -233,15 +249,8 @@ impl App {
         }
     }
 
-    /// Prepares and presents one frame for `opportunity`, chaining the next
-    /// callback.
-    ///
-    /// When the scheduler has no frame due, this returns without presenting and
-    /// without requesting another callback, letting the surface go idle until
-    /// input, a timer, or a resize asks for more work. A frame that does present
-    /// also asks `wp_presentation` (when bound) to report when it reaches the
-    /// screen, so later frames pace against real scan-out times.
-    fn render(&mut self, opportunity: FrameOpportunity, qh: &QueueHandle<Self>) -> HostResult<()> {
+    /// Prepare a buffer and arm the next callback on the same commit.
+    fn render(&mut self, start: FrameStart, qh: &QueueHandle<Self>) -> HostResult<()> {
         let scale_factor = self.scale_factor();
         let (Some(host), Some(presenter), Some(wl_surface)) = (
             self.host.as_mut(),
@@ -257,18 +266,16 @@ impl App {
         }
 
         let viewport = FrameViewport::from_physical_size(width, height, scale_factor);
-        let Some(prepared) = host.prepare_requested_frame(viewport, opportunity) else {
-            // Tick-started cadence waits and deferred feedback still need a
-            // callback even when this opportunity produced no buffer.
-            if host.needs_frame_tick() && self.ticker.mark_callback_requested() {
-                wl_surface.frame(qh, ());
-                wl_surface.commit();
-                self.connection.flush()?;
+        let Some(prepared) = start.prepare(host, viewport) else {
+            // A timed plan already has a wake. An expired plan needs a fresh tick.
+            if host.next_frame_wake() == Some(FrameWait::NextTick) {
+                self.ensure_frame_callback(qh);
             }
             return Ok(());
         };
+        let demand = prepared.demand();
         debug_assert!(
-            !prepared.demand().is_empty(),
+            !demand.is_empty(),
             "requested frames should carry non-empty planned demand"
         );
 
@@ -279,7 +286,10 @@ impl App {
         if self.ticker.mark_callback_requested() {
             wl_surface.frame(qh, ());
         }
-        if let Some(presentation) = self.presentation.as_ref() {
+        // A retry reuses the requests queued for the uncommitted buffer.
+        if self.retry_at.is_none()
+            && let Some(presentation) = self.presentation.as_ref()
+        {
             let _feedback = presentation.feedback(wl_surface, qh, ());
         }
 
@@ -292,10 +302,11 @@ impl App {
         let present = presenter.present_scene(prepared.scene());
         match present {
             Ok(WgpuPresentResult::Presented(timings)) => {
+                self.retry_at = None;
                 host.record_frame_submission(timings, FrameSubmission::deferred(self.clock.now()));
             }
             Ok(WgpuPresentResult::SurfaceReconfigured | WgpuPresentResult::Skipped) => {
-                host.discard_prepared_frame();
+                self.retry_at = Some(retry_frame(host, demand, self.clock.now()));
             }
             Err(err) => {
                 host.discard_prepared_frame();
@@ -303,7 +314,6 @@ impl App {
             }
         }
 
-        self.connection.flush()?;
         Ok(())
     }
 
@@ -356,9 +366,7 @@ impl App {
 
         // Draw at once so the resized buffer and its scale reach the compositor
         // together and the frame-callback chain is re-armed.
-        let opportunity =
-            FrameOpportunity::pacing_only(self.now(), FALLBACK_REFRESH_INTERVAL, OutputId(0));
-        self.render(opportunity, qh)
+        self.render(FrameStart::Synchronous(self.now()), qh)
     }
 
     /// Pumps UI timers due at `now`, reporting whether any work became due.
@@ -376,23 +384,34 @@ impl App {
     /// `None` lets the loop block until the Wayland socket is readable; `Some`
     /// bounds the wait so a queued UI timer or the next queued frame start fires
     /// on time. The host is consulted in its own monotonic clock domain.
-    fn wakeup_timeout(&self, now: u64) -> Option<Timespec> {
-        let wait = self
+    fn wakeup_timeout(&self, now: HostTime) -> Option<Timespec> {
+        let host = self
             .host
             .as_ref()
-            .and_then(|host| host.duration_until_next_wakeup_at(now));
-        let wait = if self
+            .and_then(|host| host.duration_until_next_wakeup_at(now.ticks()));
+        let retry = self
+            .retry_at
+            .map(|at| Duration::from_nanos(at.saturating_duration_since(now).ticks()));
+        let gpu = self
             .presenter
             .as_ref()
             .is_some_and(WgpuPresenter::needs_gpu_poll)
-        {
-            let poll = core::time::Duration::from_millis(4);
-            Some(wait.map_or(poll, |wait| wait.min(poll)))
-        } else {
-            wait
-        };
-        wait.and_then(|wait| Timespec::try_from(wait).ok())
+            .then_some(Duration::from_millis(4));
+        [host, retry, gpu]
+            .into_iter()
+            .flatten()
+            .min()
+            .and_then(|wait| Timespec::try_from(wait).ok())
     }
+}
+
+// A skipped acquisition consumes demand without committing the pending
+// callback. Keep the demand and back off while the surface is unavailable.
+fn retry_frame(host: &mut UiHost, demand: FrameDemand, now: HostTime) -> HostTime {
+    host.discard_prepared_frame();
+    host.request_frame(demand);
+    now.checked_add(FrameDuration(100_000_000))
+        .unwrap_or(HostTime(u64::MAX))
 }
 
 /// Connects to the compositor, opens an `xdg-shell` window, creates a `wgpu`
@@ -406,7 +425,7 @@ where
     let qh = event_queue.handle();
     let _registry = connection.display().get_registry(&qh, ());
 
-    let mut app = App::new(connection.clone(), options.size());
+    let mut app = App::new(options.size());
 
     // Bind the compositor, xdg-shell, seat, and output globals.
     event_queue.roundtrip(&mut app)?;
@@ -461,14 +480,12 @@ where
     )?;
     app.presenter = Some(presenter);
 
-    // Build the UI host now that the window and GPU surface exist, then ask for
-    // an initial animation frame so the first callback has work to draw.
+    // A compositor may withhold callbacks until a buffer maps the window.
     let mut host = UiHost::with_scheduler_config(build_ui(), wayland_scheduler_config());
     host.request_frame(FrameDemand::ANIMATION);
     app.host = Some(host);
 
-    // Draw the first frame to map the surface and arm the callback chain.
-    app.present_first_frame(&qh)?;
+    app.render(FrameStart::Synchronous(app.now()), &qh)?;
 
     // Drive the window with a timer-aware poll loop. Each turn dispatches the
     // events already queued, reconciles a pending resize, renders any frame a
@@ -500,7 +517,7 @@ where
             // back to dispatch them.
             continue;
         };
-        let timeout = app.wakeup_timeout(now);
+        let timeout = app.wakeup_timeout(app.now());
         let mut fds = [PollFd::new(&connection, PollFlags::IN)];
         match rustix::event::poll(&mut fds, timeout.as_ref()) {
             // Socket readable: ingest the events for the next turn's dispatch.
@@ -524,7 +541,7 @@ where
 /// The adapter marks opportunities as starting at a tick; cadence waits are
 /// released by later callbacks rather than a separate timer.
 fn wayland_scheduler_config() -> SchedulerConfig {
-    let mut config = SchedulerConfig::estimated(frameclock::time::Timebase::NANOS);
+    let mut config = frameclock_wayland::scheduler_config();
     config.min_depth = 1;
     config.max_depth = 1;
     config.initial_depth = 1;
@@ -796,8 +813,89 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for App {
 
 #[cfg(test)]
 mod tests {
-    use super::wayland_scheduler_config;
+    use super::*;
+    use frameclock::FrameOpportunity;
     use frameclock::scheduler::DegradationPolicy;
+
+    fn test_host() -> UiHost {
+        let ui = Ui::with_text_resources(&overstory::TextResources::empty());
+        UiHost::with_scheduler_config(ui, wayland_scheduler_config())
+    }
+
+    fn viewport() -> FrameViewport {
+        FrameViewport::from_physical_size(640, 480, 1.)
+    }
+
+    #[test]
+    fn first_buffer_and_resize_do_not_wait_for_a_callback() {
+        let mut host = test_host();
+        for (now, demand) in [
+            (HostTime(0), FrameDemand::ANIMATION),
+            (HostTime(1), FrameDemand::CONTINUOUS_INPUT),
+        ] {
+            host.request_frame(demand);
+            let frame = FrameStart::Synchronous(now)
+                .prepare(&mut host, viewport())
+                .unwrap();
+            let plan = frame.plan().unwrap();
+            assert!(plan.synchronous);
+            assert_eq!(plan.frame_start, now);
+            assert_eq!(plan.demand, demand);
+            host.record_frame_submission(
+                overstory::diagnostics::UiRendererTimings::default(),
+                FrameSubmission::deferred(now),
+            );
+            assert_eq!(host.next_frame_wake(), None);
+        }
+    }
+
+    #[test]
+    fn skipped_first_buffer_retries_without_callback_or_busy_wait() {
+        let mut app = App::new((640, 480));
+        let mut host = test_host();
+        host.request_frame(FrameDemand::ANIMATION);
+        let now = HostTime(11);
+        let demand = FrameStart::Synchronous(now)
+            .prepare(&mut host, viewport())
+            .unwrap()
+            .demand();
+        let retry = retry_frame(&mut host, demand, now);
+        app.retry_at = Some(retry);
+        app.host = Some(host);
+        assert!(app.timer_frame(now).is_none());
+        assert_eq!(app.wakeup_timeout(now).unwrap().tv_nsec, 100_000_000);
+        let start = app.timer_frame(retry).unwrap();
+        let frame = start
+            .prepare(app.host.as_mut().unwrap(), viewport())
+            .unwrap();
+        assert!(frame.plan().unwrap().synchronous);
+        assert_eq!(frame.demand(), FrameDemand::ANIMATION);
+    }
+
+    #[test]
+    fn poll_deadline_releases_a_timed_plan_without_another_tick() {
+        let mut app = App::new((640, 480));
+        let mut host = test_host();
+        host.request_frame(FrameDemand::ANIMATION);
+        let now = HostTime(10);
+        let opportunity =
+            FrameOpportunity::pacing_only(now, FrameDuration(16_666_667), OutputId(0));
+        assert!(
+            host.prepare_requested_frame(viewport(), opportunity)
+                .is_none()
+        );
+        let due = host.pending_frame_start().unwrap();
+        app.host = Some(host);
+        assert!(app.timer_frame(now).is_none());
+        assert_eq!(app.wakeup_timeout(due).unwrap().tv_nsec, 0);
+        let start = app.timer_frame(due).unwrap();
+        let frame = start
+            .prepare(app.host.as_mut().unwrap(), viewport())
+            .unwrap();
+        assert!(!frame.plan().unwrap().synchronous);
+        assert!(app.timer_frame(due).is_none());
+        assert!(app.wakeup_timeout(due).is_none());
+    }
 
     #[test]
     fn wayland_scheduler_uses_frame_callback_as_frame_start_wake() {
