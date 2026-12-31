@@ -64,6 +64,7 @@ use crate::timeline_runtime::TimelineRuntime;
 use crate::timer_runtime::TimerRuntime;
 use crate::widget::{RootWidget, Widget};
 
+mod actions;
 mod bindings;
 mod context_menus;
 mod events;
@@ -87,6 +88,7 @@ mod transition_planner;
 mod tree;
 mod visual;
 
+pub use actions::ActionSender;
 pub use events::RoutedEvents;
 pub use text_input_status::{TextInputDocumentSnapshot, TextInputStatus};
 pub use tree::ChildUi;

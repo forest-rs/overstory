@@ -35,7 +35,7 @@ impl Ui {
         self.drain_semantic_callbacks();
     }
 
-    fn drain_semantic_callbacks(&mut self) {
+    pub(super) fn drain_semantic_callbacks(&mut self) {
         if !self.semantic_callbacks.is_ready_to_drain() {
             return;
         }

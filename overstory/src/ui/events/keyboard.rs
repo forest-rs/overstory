@@ -47,6 +47,14 @@ impl Ui {
     /// to skip ordinary handlers that did not opt into handled events.
     #[must_use]
     pub fn dispatch_key(&mut self, event: &KeyboardEvent) -> KeyDispatchResult {
+        let previous = self.focused();
+        let mut result = self.with_action_boundary(|ui| ui.dispatch_key_inner(event));
+        result.focused = self.focused();
+        result.focus_changed |= previous != result.focused;
+        result
+    }
+
+    fn dispatch_key_inner(&mut self, event: &KeyboardEvent) -> KeyDispatchResult {
         let previous_focus = self.focus.focused();
         if self.events.pointer_edit.is_some()
             && event.state == KeyState::Down

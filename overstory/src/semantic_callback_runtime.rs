@@ -32,11 +32,27 @@ pub(crate) const SEMANTIC_CALLBACK_BUDGET: usize = 1_024;
 #[derive(Default)]
 pub(crate) struct SemanticCallbackRuntime {
     queue: VecDeque<PendingSemanticCallback>,
+    // Control callbacks may still run between routes of a single input.
+    // Only application actions wait for the entire input to finish.
+    actions: VecDeque<SemanticCallback>,
+    input_depth: usize,
     boundary_depth: usize,
     draining: bool,
 }
 
 impl SemanticCallbackRuntime {
+    pub(crate) fn begin_input(&mut self) {
+        self.input_depth += 1;
+    }
+
+    pub(crate) fn end_input(&mut self) {
+        self.input_depth -= 1;
+    }
+
+    pub(crate) fn enqueue_action(&mut self, callback: SemanticCallback) {
+        self.actions.push_back(callback);
+    }
+
     pub(crate) fn begin_boundary(&mut self) {
         self.boundary_depth = self
             .boundary_depth
@@ -57,15 +73,26 @@ impl SemanticCallbackRuntime {
     }
 
     pub(crate) fn pop_front(&mut self) -> Option<PendingSemanticCallback> {
-        self.queue.pop_front()
+        if self.input_depth != 0 || !self.queue.is_empty() {
+            return self.queue.pop_front();
+        }
+        self.actions
+            .pop_front()
+            .map(|callback| PendingSemanticCallback {
+                source: None,
+                callback,
+            })
     }
 
     pub(crate) fn clear(&mut self) {
         self.queue.clear();
+        self.actions.clear();
     }
 
     pub(crate) fn is_ready_to_drain(&self) -> bool {
-        self.boundary_depth == 0 && !self.draining && !self.queue.is_empty()
+        self.boundary_depth == 0
+            && !self.draining
+            && (!self.queue.is_empty() || (self.input_depth == 0 && !self.actions.is_empty()))
     }
 
     pub(crate) fn set_draining(&mut self, draining: bool) {
@@ -73,6 +100,6 @@ impl SemanticCallbackRuntime {
     }
 
     pub(crate) fn pending_len(&self) -> usize {
-        self.queue.len()
+        self.queue.len() + self.actions.len()
     }
 }

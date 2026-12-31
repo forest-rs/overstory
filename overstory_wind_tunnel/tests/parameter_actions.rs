@@ -8,7 +8,6 @@ use overstory::controls::edit::{EditPhase, ValueEdit};
 use overstory::controls::slider::set_slider_value;
 use overstory::{RangeSpecExt, Size, Slider, Ui};
 use overstory_host::UiHost;
-use std::sync::mpsc;
 
 // Only the application owns the patch and undo history.
 #[derive(Default)]
@@ -35,15 +34,20 @@ impl Patch {
 #[test]
 fn a_user_edit_records_undo_and_automation_does_not_echo() {
     let mut ui = Ui::new();
-    let (send, edits) = mpsc::channel();
+    let observed = ui.local_state((Vec::new(), 0., Vec::new()));
+    let mut patch = Patch::default();
+    let mut phases = Vec::new();
+    let edits = ui.action_handler(move |ui, edit: ValueEdit<f64>, _| {
+        phases.push(edit.phase);
+        patch.apply(edit);
+        observed.set(ui, (phases.clone(), patch.gain, patch.undo.clone()));
+    });
     let slider = ui.append(
         ui.root(),
         Slider::new()
             .range(0., 100.)
             .value(0.)
-            .on_edit(move |_, e| {
-                send.send(e).unwrap();
-            }),
+            .on_edit(move |ui, edit| edits.send(ui, edit)),
     );
     ui.compute_layout(Size::new(400., 100.));
     let mut host = UiHost::new(ui);
@@ -54,7 +58,6 @@ fn a_user_edit_records_undo_and_automation_does_not_echo() {
         .find(|(_, node)| node.role() == Role::Slider)
         .unwrap()
         .0;
-    let mut patch = Patch::default();
     let result = host.handle_accesskit_action(&ActionRequest {
         action: Action::SetValue,
         target_tree: TreeId::ROOT,
@@ -65,33 +68,16 @@ fn a_user_edit_records_undo_and_automation_does_not_echo() {
         result.handled,
         "the host should deliver the edit to the slider"
     );
-    assert!(
-        patch.undo.is_empty(),
-        "callbacks do not mutate the application model"
-    );
-
-    let mut phases = Vec::new();
-    for edit in edits.try_iter() {
-        phases.push(edit.phase);
-        patch.apply(edit);
-    }
-    assert_eq!(phases, [EditPhase::Began, EditPhase::Committed]);
-    assert_eq!(patch.gain, 80., "the application received the edit");
-    patch.gain = 30.;
-    assert!(
-        set_slider_value(host.ui_mut(), slider, patch.gain),
-        "automation should update the control"
-    );
+    let snapshot = observed.get(host.ui()).unwrap();
+    assert_eq!(snapshot.0, [EditPhase::Began, EditPhase::Committed]);
+    assert_eq!(snapshot.1, 80., "the application received the edit");
+    assert_eq!(snapshot.2, [0.], "the edit contributed one undo entry");
+    assert!(set_slider_value(host.ui_mut(), slider, 30.));
     let ui = host.ui();
+    assert_eq!(ui.resolved_value(slider, ui.properties().value), Some(30.));
     assert_eq!(
-        ui.resolved_value(slider, ui.properties().value),
-        Some(patch.gain),
-        "the retained control should reflect automation"
-    );
-    assert_eq!(
-        edits.try_recv(),
-        Err(mpsc::TryRecvError::Empty),
+        observed.get(ui),
+        Some(snapshot),
         "automation should not submit another user edit"
     );
-    assert_eq!(patch.undo, [0.], "only the user edit contributes to undo");
 }

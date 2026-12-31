@@ -26,9 +26,16 @@
 //! [`ChildUi::content`] for a control's content slot. Return [`ChildUi::parent`]
 //! from a group to keep its [`ElementId`].
 //!
+//! Use [local state](Ui::local_state) for individual values. When several
+//! controls edit one document, move it into a single [action handler](Ui::action_handler).
+//! Give controls [callbacks](ActionSender::callback) that describe the edits.
+//! The handler can then update bindings, edit the tree and keep undo history
+//! without sharing mutable access to the document with event handlers.
+//!
 //! # Focused imports
 //!
 //! - [`controls`] groups events, operations and template parts by control.
+//! - [`Ui::action_handler`] routes typed actions to application state.
 //! - [`binding`] connects local state and external data to properties.
 //! - [`style`], [`theme`] and [`template`] customize control appearance.
 //! - [`layouts`] and [`motion`] provide layout and animation details.
@@ -181,7 +188,10 @@ pub use text::{
     TextResourcesBuilder,
 };
 pub use timer_runtime::TimerEvent;
-pub use ui::{ChildUi, ControlState, RoutedEvents, TextInputDocumentSnapshot, TextInputStatus, Ui};
+pub use ui::{
+    ActionSender, ChildUi, ControlState, RoutedEvents, TextInputDocumentSnapshot, TextInputStatus,
+    Ui,
+};
 pub use view::View;
 pub use widget::{
     AppendSpec, ContentSlotSpec, ElementConfig, ElementSpec, ElementSpecExt, RangeSpecExt,

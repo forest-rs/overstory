@@ -260,13 +260,16 @@ impl Ui {
         self.geometry.commit();
         let focused_before = self.focus.focused();
         let capture_before = self.events.pointer_capture();
+        let pressed_before = self.events.press_target();
 
-        let mut result = self
-            .dispatch_other_contact(event)
-            .unwrap_or_else(|| self.dispatch_primary_pointer(event));
+        let mut result = self.with_action_boundary(|ui| {
+            ui.dispatch_other_contact(event)
+                .unwrap_or_else(|| ui.dispatch_primary_pointer(event))
+        });
 
         result.focus_changed |= focused_before != self.focus.focused();
         result.capture_changed |= capture_before != self.events.pointer_capture();
+        result.press_changed |= pressed_before != self.events.press_target();
         result.hover_changed |= self.refresh_tooltip_from_pointer();
         result
     }

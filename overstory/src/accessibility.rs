@@ -315,6 +315,10 @@ impl Ui {
     /// Returns `true` when the request mapped to an Overstory action. Unknown
     /// actions, stale nodes, and non-root AccessKit subtrees are ignored.
     pub fn handle_accesskit_action(&mut self, request: &ActionRequest) -> bool {
+        self.with_action_boundary(|ui| ui.handle_accesskit_action_inner(request))
+    }
+
+    fn handle_accesskit_action_inner(&mut self, request: &ActionRequest) -> bool {
         if request.target_tree != TreeId::ROOT {
             return false;
         }
