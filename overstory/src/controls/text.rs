@@ -117,6 +117,7 @@ impl Widget for TextWidget {
                 kurbo::Affine::IDENTITY,
                 layout,
                 core::slice::from_ref(&brush),
+                imaging::GlyphPixelSnap::Hinted,
             );
         } else {
             paint_plain_text(element, ctx, painter, &rendered_text);
@@ -194,20 +195,50 @@ fn paint_plain_text(
         return;
     }
     let foreground: Brush = ctx.get_value(element, ctx.properties.foreground);
-    let style = text_style(element, ctx);
-    let layout = text_layout(element, ctx);
-    // Unwrapped left-aligned labels can reuse the natural measurement.
-    let width = match (style.text_wrap_mode, layout.align, layout.base_direction) {
-        (TextWrapMode::NoWrap, TextAlign::Start, BaseDirection::Ltr) => None,
-        _ => Some(ctx.bounds.width()),
-    };
-    let shaped = ctx.text.borrow_mut().shape(content, &style, layout, width);
-    crate::text::render_text(
+    let shaped = ctx.shape_text(element, content, ctx.bounds.width());
+    shaped.draw(
         painter,
         kurbo::Affine::IDENTITY,
-        &shaped,
-        core::slice::from_ref(&foreground),
+        &foreground,
+        imaging::GlyphPixelSnap::Hinted,
     );
+}
+
+impl PaintContext<'_> {
+    /// Shapes a label with this element's resolved typography, paragraph
+    /// direction, alignment and wrapping, using the same cache as [`Text`].
+    ///
+    /// `width` is the available line width in logical pixels. A nonpositive or
+    /// non-finite width requests unconstrained text. Use the returned layout's
+    /// metrics to position it, then [draw](crate::TextLayout::draw) it into
+    /// the widget's scene. Drawing alone creates no accessibility node.
+    /// Report meaningful content in [`Widget::configure_accessibility`].
+    ///
+    /// ```
+    /// use overstory::{Affine, Element, GlyphPixelSnap, PaintContext, Painter, Widget};
+    ///
+    /// #[derive(Debug)]
+    /// struct Readout;
+    /// impl Widget for Readout {
+    ///     fn paint(&self, element: &Element, ctx: &PaintContext<'_>, painter: &mut Painter<'_>) {
+    ///         let label = ctx.shape_text(element, "440 Hz", ctx.bounds.width());
+    ///         let brush = ctx.get_value(element, ctx.properties.foreground);
+    ///         let y = (ctx.bounds.height() - f64::from(label.height())) * 0.5;
+    ///         label.draw(painter, Affine::translate((0., y)), &brush, GlyphPixelSnap::Hinted);
+    ///     }
+    /// }
+    /// ```
+    #[must_use]
+    pub fn shape_text(&self, element: &Element, text: &str, width: f64) -> crate::TextLayout {
+        let style = text_style(element, self);
+        let layout = text_layout(element, self);
+        // Unwrapped left-aligned labels can reuse the natural measurement.
+        let width = match (style.text_wrap_mode, layout.align, layout.base_direction) {
+            (TextWrapMode::NoWrap, TextAlign::Start, BaseDirection::Ltr) => None,
+            _ => Some(width),
+        };
+        self.text.borrow_mut().shape(text, &style, layout, width)
+    }
 }
 
 fn measure_plain_text(
