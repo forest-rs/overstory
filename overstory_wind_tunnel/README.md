@@ -10,6 +10,16 @@ Run the Criterion suite with:
 cargo bench -p overstory_wind_tunnel
 ```
 
+To measure one changing dial among 1, 256 or 1,024 retained dials, run
+
+```sh
+cargo bench -p overstory_wind_tunnel --bench ui_pipeline -- parameter_bank
+```
+
+Each iteration writes a value, computes layout if needed and refreshes retained
+scenes. The work counts come from a sample frame before timing. The measurement
+excludes UI construction, input routing, scene flattening and GPU submission.
+
 Run profiler-oriented loops with:
 
 ```sh
