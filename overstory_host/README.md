@@ -58,13 +58,20 @@ let _scene = host.prepare_frame(viewport);
 
 ## Frame timing and capture
 
+Use `UiHost::prepare_synchronous_frame` when the platform needs a buffer
+before it can send a callback, such as the first Wayland commit or a resize.
+Pass real display opportunities to `prepare_requested_frame`. When
+`next_frame_wake()` returns `FrameWait::Until`, wake at the deadline and
+call `prepare_pending_frame` with the current host time. Check the next wake
+again after an expired plan so the restored demand gets a fresh tick.
+
 The optional `footfall` feature connects `frameclock_footfall`. Install a
 Footfall 0.2 backend in the application to record every frame opportunity,
 including ticks that only deliver feedback. Captures include numbered CPU
 frames, scheduler plans and resolved timing summaries, including expiry,
 discards and any buffer waits reported by the host.
 
-Each host gets a distinct frame stream. At the first opportunity, Overstory
+Each host gets a distinct frame stream. At the first frame or opportunity, Overstory
 aligns the window's local clock to the shared capture clock with
 `Recorder::with_clock_anchor`. Frameclock applies that offset to later ticks
 and delayed reports. The first alignment uses the host dispatch time, so

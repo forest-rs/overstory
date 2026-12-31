@@ -48,6 +48,12 @@ impl FrameCapture {
     pub(crate) fn opportunity(&mut self, opportunity: &FrameOpportunity) {
         // A tick may have waited for dispatch. Sync at dispatch, then report
         // the original tick in the same coordinates as any later feedback.
+        self.sync(opportunity.tick.now);
+        self.recorder.opportunity(opportunity);
+    }
+
+    // A synchronous first buffer can precede the first display callback.
+    pub(crate) fn sync(&mut self, now: HostTime) {
         let elapsed = CAPTURE_START
             .get()
             .expect("capture epoch initialized")
@@ -55,12 +61,9 @@ impl FrameCapture {
         let shared = HostTime(u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX));
         CAPTURE_CLOCK.sync(shared);
         if !self.anchored {
-            self.recorder = self
-                .recorder
-                .with_clock_anchor(opportunity.tick.now, shared);
+            self.recorder = self.recorder.with_clock_anchor(now, shared);
             self.anchored = true;
         }
-        self.recorder.opportunity(opportunity);
     }
 
     pub(crate) fn number(&self, index: u64) -> footfall_core::FrameNumber {
@@ -84,6 +87,21 @@ impl FrameCapture {
 mod tests {
     use super::*;
     use frameclock::{Duration, OutputId};
+
+    #[test]
+    fn first_display_callback_preserves_the_synchronous_clock_anchor() {
+        let mut capture = FrameCapture::new();
+        let start = HostTime(1_000_000_000_000);
+        capture.sync(start);
+        let first = capture.recorder.reading(start).unwrap().ticks();
+        let interval = Duration(16_666_667);
+        capture.opportunity(&FrameOpportunity::pacing_only(
+            start + interval,
+            interval,
+            OutputId(0),
+        ));
+        assert_eq!(capture.recorder.reading(start).unwrap().ticks(), first);
+    }
 
     #[test]
     fn later_opportunities_keep_the_first_clock_anchor() {

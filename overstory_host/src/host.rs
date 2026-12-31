@@ -268,8 +268,9 @@ impl UiHost {
 
     /// Returns the timer wake for a queued frame that starts when planned.
     ///
-    /// A frame waiting for another platform tick returns `None`; keep the
-    /// tick source running while [`Self::needs_frame_tick`] is true.
+    /// At the deadline call [`Self::prepare_pending_frame`] with the current
+    /// host time. A frame waiting for another platform tick returns `None`.
+    /// Keep the tick source running while [`Self::needs_frame_tick`] is true.
     #[must_use]
     pub fn pending_frame_start(&self) -> Option<HostTime> {
         match self.next_frame_wake() {
@@ -458,8 +459,30 @@ impl UiHost {
         viewport: FrameViewport,
         opportunity: FrameOpportunity,
     ) -> Option<PreparedFrame<'_>> {
-        let planned = self.take_ready_frame(opportunity)?;
-        Some(self.prepare_planned_frame(viewport, planned))
+        #[cfg(feature = "footfall")]
+        self.capture.opportunity(&opportunity);
+        let begin = self.frame_driver.begin_frame(opportunity);
+        if let Some(summary) = begin.resolved_feedback {
+            self.record_frame_timing_summary(summary);
+        }
+        self.prepare_ready_frame(viewport, begin.result)
+    }
+
+    /// Resumes a planned frame on a timer wake, without inventing a display tick.
+    ///
+    /// Call this when [`Self::pending_frame_start`] is due, using the same
+    /// nanosecond clock as the original opportunity. Early wakes and frames
+    /// waiting for a display callback return `None`. An expired frame restores
+    /// its demand. Check [`Self::next_frame_wake`] again before sleeping.
+    pub fn prepare_pending_frame(
+        &mut self,
+        viewport: FrameViewport,
+        now: HostTime,
+    ) -> Option<PreparedFrame<'_>> {
+        #[cfg(feature = "footfall")]
+        self.capture.sync(now);
+        let result = self.frame_driver.begin_pending_frame(now);
+        self.prepare_ready_frame(viewport, result)
     }
 
     /// Prepares a frame for a platform callback that must present before
@@ -473,6 +496,8 @@ impl UiHost {
         now: HostTime,
     ) -> PreparedFrame<'_> {
         self.discard_active_frame();
+        #[cfg(feature = "footfall")]
+        self.capture.sync(now);
         let planned = self.frame_driver.begin_synchronous_frame(now);
         self.prepare_planned_frame(viewport, planned)
     }
@@ -663,15 +688,13 @@ impl UiHost {
         )
     }
 
-    fn take_ready_frame(&mut self, opportunity: FrameOpportunity) -> Option<ActiveFrame> {
-        #[cfg(feature = "footfall")]
-        self.capture.opportunity(&opportunity);
-        let begin = self.frame_driver.begin_frame(opportunity);
-        if let Some(summary) = begin.resolved_feedback {
-            self.record_frame_timing_summary(summary);
-        }
-        match begin.result {
-            FrameBeginResult::Ready(frame) => Some(frame),
+    fn prepare_ready_frame(
+        &mut self,
+        viewport: FrameViewport,
+        result: FrameBeginResult,
+    ) -> Option<PreparedFrame<'_>> {
+        match result {
+            FrameBeginResult::Ready(frame) => Some(self.prepare_planned_frame(viewport, frame)),
             FrameBeginResult::Expired(summary) => {
                 let demand = summary.demand;
                 self.record_frame_timing_summary(summary);
@@ -1031,6 +1054,52 @@ mod tests {
             },
         );
         assert_eq!(host.last_frame_timing_summary(), Some(timing));
+    }
+
+    #[test]
+    fn timer_wakes_only_release_the_due_plan_once() {
+        let mut host = after_first_paint();
+        host.request_frame(FrameDemand::ANIMATION);
+        let viewport = test_viewport();
+        assert!(host.prepare_pending_frame(viewport, HostTime(2)).is_none());
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::NextTick));
+        assert!(
+            host.prepare_requested_frame(viewport, pacing_only(HostTime(2)))
+                .is_none()
+        );
+        let start = host.pending_frame_start().unwrap();
+        assert!(
+            host.prepare_pending_frame(viewport, HostTime(start.ticks() - 1))
+                .is_none()
+        );
+        assert_eq!(host.pending_frame_start(), Some(start));
+        let frame = host.prepare_pending_frame(viewport, start).unwrap();
+        assert_eq!(frame.demand(), FrameDemand::ANIMATION);
+        assert!(!frame.plan().unwrap().synchronous);
+        host.record_frame_submission(renderer_timings(), FrameSubmission::new(start, None));
+        assert!(host.prepare_pending_frame(viewport, start).is_none());
+        assert_eq!(host.next_frame_wake(), None);
+    }
+
+    #[test]
+    fn late_timer_returns_demand_to_the_next_tick() {
+        let mut host = after_first_paint();
+        host.request_frame(FrameDemand::ANIMATION);
+        assert!(
+            host.prepare_requested_frame(test_viewport(), pacing_only(HostTime(2)))
+                .is_none()
+        );
+        assert!(host.pending_frame_start().is_some());
+        assert!(
+            host.prepare_pending_frame(test_viewport(), HostTime(1_000_000_000))
+                .is_none()
+        );
+        assert_eq!(host.pending_frame_demand(), FrameDemand::ANIMATION);
+        assert_eq!(host.next_frame_wake(), Some(FrameWait::NextTick));
+        assert_eq!(
+            host.last_frame_timing_summary().unwrap().drop_reason,
+            Some(FrameDropReason::MissedDeadline)
+        );
     }
 
     #[test]
