@@ -16,8 +16,8 @@ use core::time::Duration;
 
 use frameclock::scheduler::DegradationPolicy;
 use frameclock::{
-    Duration as FrameDuration, FrameDemand, FrameSubmission, FrameTick, FrameWait, HostTime,
-    OutputId, SchedulerConfig,
+    Duration as FrameDuration, FrameDemand, FrameTick, FrameWait, HostTime, OutputId,
+    PresentationObservation, SchedulerConfig,
 };
 use frameclock_wayland::{
     Clock, PresentEvent, PresentEventQueue, SubmissionId, TickerState,
@@ -293,19 +293,17 @@ impl App {
             let _feedback = presentation.feedback(wl_surface, qh, ());
         }
 
-        #[cfg(feature = "footfall")]
-        let present = match prepared.frame_number() {
-            Some(number) => presenter.present_scene_for_frame(prepared.scene(), number.into()),
-            None => presenter.present_scene(prepared.scene()),
-        };
-        #[cfg(not(feature = "footfall"))]
-        let present = presenter.present_scene(prepared.scene());
-        match present {
-            Ok(WgpuPresentResult::Presented(timings)) => {
+        match presenter.present_scene(prepared.scene(), || self.clock.now(), prepared.render_id()) {
+            Ok(WgpuPresentResult::Presented(timings, mut submission)) => {
                 self.retry_at = None;
-                host.record_frame_submission(timings, FrameSubmission::deferred(self.clock.now()));
+                submission.presentation = PresentationObservation::Deferred;
+                host.record_frame_submission(timings, submission);
             }
-            Ok(WgpuPresentResult::SurfaceReconfigured | WgpuPresentResult::Skipped) => {
+            Ok(
+                WgpuPresentResult::SurfaceReconfigured
+                | WgpuPresentResult::Skipped
+                | WgpuPresentResult::Occluded,
+            ) => {
                 self.retry_at = Some(retry_frame(host, demand, self.clock.now()));
             }
             Err(err) => {
@@ -843,7 +841,7 @@ mod tests {
             assert_eq!(plan.demand, demand);
             host.record_frame_submission(
                 overstory::diagnostics::UiRendererTimings::default(),
-                FrameSubmission::deferred(now),
+                frameclock::FrameSubmission::deferred(now),
             );
             assert_eq!(host.next_frame_wake(), None);
         }

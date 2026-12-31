@@ -11,8 +11,8 @@
 
 use alloc::collections::VecDeque;
 use frameclock::{
-    DisplayTiming, Duration, FrameOpportunity, FrameReport, FrameSubmission, FrameTick, HostTime,
-    PresentOutcome, REPORTED_FRAME_CAPACITY,
+    DisplayTiming, Duration, FrameOpportunity, FrameReport, FrameTick, HostTime, PresentOutcome,
+    PresentationObservation, REPORTED_FRAME_CAPACITY,
 };
 use overstory_host::UiHost;
 use overstory_presenter_wgpu::WgpuPresenter;
@@ -74,14 +74,14 @@ impl Display {
         opportunity
     }
 
-    pub(super) fn submission(
+    pub(super) fn presentation(
         &mut self,
         presenter: &WgpuPresenter,
         host: &mut UiHost,
         index: u64,
         now: HostTime,
         interval: Duration,
-    ) -> FrameSubmission {
+    ) -> PresentationObservation {
         // SAFETY: called immediately after Present on this surface's UI thread.
         let count =
             swap_chain(presenter).and_then(|chain| unsafe { chain.GetLastPresentCount() }.ok());
@@ -95,14 +95,14 @@ impl Display {
         index: u64,
         now: HostTime,
         interval: Duration,
-    ) -> FrameSubmission {
+    ) -> PresentationObservation {
         let Some(count) = count else {
             self.reset(host);
-            return FrameSubmission::new(now, None);
+            return PresentationObservation::Unavailable;
         };
         if self.pending.back().is_some_and(|p| p.count == count) {
             self.reset(host);
-            return FrameSubmission::new(now, None);
+            return PresentationObservation::Unavailable;
         }
         if self.pending.len() == REPORTED_FRAME_CAPACITY
             && let Some(oldest) = self.pending.pop_front()
@@ -115,7 +115,7 @@ impl Display {
             submitted: now,
         });
         self.poll_at = self.poll_at.or_else(|| now.checked_add(interval));
-        FrameSubmission::reported(now)
+        PresentationObservation::Reported
     }
 
     pub(super) fn poll(
@@ -216,7 +216,9 @@ mod tests {
             .prepare_requested_frame(viewport, display.opportunity(HostTime(at), PERIOD))
             .unwrap();
         let index = prepared.plan().unwrap().frame_index;
-        let submission = display.track(host, count, index, HostTime(at + 10), PERIOD);
+        let mut submission = frameclock::FrameSubmission::new(HostTime(at + 10), None);
+        submission.presentation =
+            display.track(host, count, index, submission.submitted_at, PERIOD);
         host.record_frame_submission(
             overstory::diagnostics::UiRendererTimings::default(),
             submission,

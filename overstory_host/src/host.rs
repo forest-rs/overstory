@@ -14,7 +14,7 @@ use frameclock::{
 use imaging::record::Scene;
 use overstory::{
     CursorIcon, TextInputDocumentSnapshot, TextInputStatus, TimerInstant, Ui,
-    diagnostics::{UiFrameTimings, UiRendererTimings},
+    diagnostics::{RenderFrameId, UiFrameTimings, UiRendererTimings},
 };
 use ui_events::keyboard::KeyboardEvent;
 use ui_events::pointer::PointerEvent;
@@ -23,13 +23,21 @@ use web_time::Instant;
 
 use crate::{FrameDiagnostics, FrameTimings, FrameViewport, HostDispatchResult};
 
+#[cfg(feature = "footfall")]
+fn render_id(number: footfall_core::FrameNumber) -> RenderFrameId {
+    RenderFrameId {
+        stream: number.stream().id(),
+        generation: number.stream().generation(),
+        index: number.number(),
+    }
+}
+
 /// Prepared scene and frameclock plan for one host frame.
 #[derive(Clone, Copy, Debug)]
 pub struct PreparedFrame<'a> {
     scene: &'a Scene,
     plan: Option<FramePlan>,
-    #[cfg(feature = "footfall")]
-    number: Option<footfall_core::FrameNumber>,
+    render_id: Option<RenderFrameId>,
 }
 
 impl<'a> PreparedFrame<'a> {
@@ -39,11 +47,13 @@ impl<'a> PreparedFrame<'a> {
         self.scene
     }
 
-    /// Returns this frame's telemetry identity, including its host stream.
-    #[cfg(feature = "footfall")]
+    /// Identity for delayed renderer results. Absent without the `footfall`
+    /// feature or when the frame was prepared without a scheduler plan.
+    ///
+    /// Pass this directly to the presenter in place of `frame_number().map(Into::into)`.
     #[must_use]
-    pub const fn frame_number(self) -> Option<footfall_core::FrameNumber> {
-        self.number
+    pub const fn render_id(self) -> Option<RenderFrameId> {
+        self.render_id
     }
 
     /// Returns the demand that selected this frame.
@@ -166,13 +176,19 @@ impl UiHost {
     /// [`Self::start_instant`].
     #[must_use]
     pub fn now(&self) -> TimerInstant {
-        u64::try_from(self.start_instant.elapsed().as_nanos()).unwrap_or(u64::MAX)
+        self.frame_now().ticks()
     }
 
     /// Returns the host's current monotonic time in `frameclock` units.
     #[must_use]
     pub fn frame_now(&self) -> HostTime {
-        HostTime(self.now())
+        host_time(self.start_instant)
+    }
+
+    /// Read the same clock while a prepared frame borrows this host.
+    pub fn frame_clock(&self) -> impl Fn() -> HostTime + use<> {
+        let start = self.start_instant;
+        move || host_time(start)
     }
 
     /// Pumps all timers that are due at the current host time.
@@ -224,14 +240,20 @@ impl UiHost {
     pub fn duration_until_next_wakeup_at(&self, now: TimerInstant) -> Option<Duration> {
         // Animation sampling may have advanced UI time into the future.
         // Only the host clock can release a scheduled frame.
-        let ui = self
-            .ui
-            .next_wakeup_deadline()
-            .map(|deadline| deadline.saturating_sub(now.max(self.ui.now())));
+        let ui = self.duration_until_next_ui_wakeup_at(now);
         let frame = self
             .pending_frame_start()
             .map(|start| start.ticks().saturating_sub(now));
-        min_deadline(ui, frame).map(Duration::from_nanos)
+        min_deadline(ui, frame.map(Duration::from_nanos))
+    }
+
+    /// Time until a UI timer or cue is due, independent of any frame wake.
+    /// Use this when an event-loop adapter gates redraws while hidden.
+    #[must_use]
+    pub fn duration_until_next_ui_wakeup_at(&self, now: TimerInstant) -> Option<Duration> {
+        self.ui
+            .next_wakeup_deadline()
+            .map(|deadline| Duration::from_nanos(deadline.saturating_sub(now.max(self.ui.now()))))
     }
 
     /// Adds app-visible frame demand.
@@ -516,6 +538,41 @@ impl UiHost {
         self.prepare_frame_inner(viewport, sample_time, Some(plan))
     }
 
+    /// Render a due frame and resolve it exactly once on success, skip or error.
+    /// Returns false if the opportunity did not produce a prepared frame.
+    /// Return `Ok(None)` for a temporarily unavailable surface. The host records
+    /// a discard and restores the demand. Gate the next attempt on a platform
+    /// callback or retry timer. Renderer errors are discarded without retry.
+    pub fn render_requested_frame<E>(
+        &mut self,
+        viewport: FrameViewport,
+        opportunity: FrameOpportunity,
+        render: impl FnOnce(
+            PreparedFrame<'_>,
+        ) -> Result<Option<(UiRendererTimings, FrameSubmission)>, E>,
+    ) -> Result<bool, E> {
+        let Some(prepared) = self.prepare_requested_frame(viewport, opportunity) else {
+            return Ok(false);
+        };
+        debug_assert!(
+            !prepared.demand().is_empty(),
+            "requested frames must carry non-empty demand"
+        );
+        let demand = prepared.demand();
+        match render(prepared) {
+            Ok(Some((timings, submission))) => self.record_frame_submission(timings, submission),
+            Ok(None) => {
+                self.discard_prepared_frame();
+                self.request_frame(demand);
+            }
+            Err(error) => {
+                self.discard_prepared_frame();
+                return Err(error);
+            }
+        }
+        Ok(true)
+    }
+
     /// Discards the currently prepared frame without feeding presentation
     /// feedback into the scheduler.
     ///
@@ -621,7 +678,9 @@ impl UiHost {
             scene,
             plan,
             #[cfg(feature = "footfall")]
-            number: plan.map(|plan| self.capture.number(plan.frame_index)),
+            render_id: plan.map(|plan| render_id(self.capture.number(plan.frame_index))),
+            #[cfg(not(feature = "footfall"))]
+            render_id: None,
         }
     }
 
@@ -724,7 +783,11 @@ impl UiHost {
     }
 }
 
-fn min_deadline(a: Option<TimerInstant>, b: Option<TimerInstant>) -> Option<TimerInstant> {
+fn host_time(start: Instant) -> HostTime {
+    HostTime(start.elapsed().as_nanos().try_into().unwrap_or(u64::MAX))
+}
+
+fn min_deadline<T: Ord>(a: Option<T>, b: Option<T>) -> Option<T> {
     match (a, b) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (Some(a), None) => Some(a),
@@ -806,6 +869,55 @@ mod tests {
         host.ui_mut_at(2_000_000_000);
         let _ = host.prepare_frame(test_viewport());
         assert_eq!(host.pending_frame_demand(), FrameDemand::NONE);
+    }
+
+    #[cfg(feature = "footfall")]
+    #[test]
+    fn frame_identity_preserves_stream_generation_and_full_index() {
+        let stream = footfall_core::FrameStream::new(7).with_generation(3);
+        assert_eq!(
+            render_id(stream.frame(u64::MAX)),
+            RenderFrameId {
+                stream: 7,
+                generation: 3,
+                index: u64::MAX
+            }
+        );
+    }
+
+    #[test]
+    fn rendering_resolves_skips_errors_and_success() {
+        for result in [
+            Err("failed"),
+            Ok(None),
+            Ok(Some((
+                renderer_timings(),
+                FrameSubmission::new(HostTime(3), None).with_buffer_wait(HostTime(1), HostTime(2)),
+            ))),
+        ] {
+            let mut host = UiHost::new(Ui::new());
+            let offer = pacing_only(HostTime(0));
+            assert_eq!(
+                host.render_requested_frame::<()>(test_viewport(), offer, |_| panic!()),
+                Ok(false)
+            );
+            host.request_frame(FrameDemand::INPUT);
+            let actual = host.render_requested_frame(test_viewport(), offer, |_| result);
+            assert_eq!(actual, result.map(|_| true));
+            assert!(host.active_frame.is_none());
+            assert_eq!(
+                host.pending_frame_demand(),
+                if matches!(result, Ok(None)) {
+                    FrameDemand::INPUT
+                } else {
+                    FrameDemand::NONE
+                }
+            );
+            let timing = host.last_frame_timing_summary().unwrap();
+            let submission = result.ok().flatten().map(|(_, submission)| submission);
+            assert_eq!(timing.submitted_at, submission.map(|s| s.submitted_at));
+            assert_eq!(timing.buffer_wait, submission.and_then(|s| s.buffer_wait));
+        }
     }
 
     #[test]
@@ -1146,6 +1258,7 @@ mod tests {
             Some(Duration::from_nanos(10))
         );
         assert!(host.pump_timers(now + 10));
+        assert_eq!(host.duration_until_next_ui_wakeup_at(now), None);
         assert_eq!(host.next_frame_wake(), Some(FrameWait::Until(start)));
         assert_eq!(host.next_wakeup_deadline(), Some(start.ticks()));
 

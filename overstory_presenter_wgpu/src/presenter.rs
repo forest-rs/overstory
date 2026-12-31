@@ -3,6 +3,8 @@
 
 use alloc::format;
 use core::fmt;
+use frameclock::{FrameSubmission, HostTime};
+use frameclock_wgpu::AcquireError;
 
 use imaging::record::Scene;
 use overstory::diagnostics::UiRendererTimings;
@@ -19,37 +21,31 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-/// Stable identity supplied by the host for asynchronous renderer measurements.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct RenderFrameId {
-    /// Host/window frame stream.
-    pub stream: u32,
-    /// Stream generation after its numbering was reset.
-    pub generation: u32,
-    /// Frame index within the stream and generation.
-    pub index: u64,
-}
-
-#[cfg(feature = "footfall")]
-impl From<footfall_core::FrameNumber> for RenderFrameId {
-    fn from(number: footfall_core::FrameNumber) -> Self {
-        Self {
-            stream: number.stream().id(),
-            generation: number.stream().generation(),
-            index: number.number(),
-        }
-    }
-}
+pub use overstory::diagnostics::RenderFrameId;
 
 /// Result of attempting to present one prepared scene.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WgpuPresentResult {
     /// The frame was submitted to the presentation surface.
-    Presented(UiRendererTimings),
+    Presented(UiRendererTimings, FrameSubmission),
     /// The presentation surface was lost or outdated and has been reconfigured.
     SurfaceReconfigured,
-    /// The presentation surface was unavailable, occluded, or timed out.
+    /// An occluded surface should be retried less often than a timeout.
+    /// Hosts previously matching `Skipped` should handle this case too.
+    Occluded,
+    /// The presentation surface was unavailable or timed out.
     Skipped,
+}
+
+impl WgpuPresentResult {
+    /// Separate successful submissions from discarded attempts.
+    #[must_use]
+    pub fn submission(self) -> Option<(UiRendererTimings, FrameSubmission)> {
+        match self {
+            Self::Presented(timings, submission) => Some((timings, submission)),
+            Self::SurfaceReconfigured | Self::Skipped | Self::Occluded => None,
+        }
+    }
 }
 
 /// `wgpu` presentation state for one native host surface.
@@ -182,23 +178,6 @@ impl WgpuPresenter {
         self.renderer.backend()
     }
 
-    /// Presents a scene without attaching a host frame identity.
-    pub fn present_scene(
-        &mut self,
-        scene: &Scene,
-    ) -> Result<WgpuPresentResult, WgpuPresenterError> {
-        self.present_scene_inner(scene, None)
-    }
-
-    /// Presents a scene and attributes delayed GPU measurements to `frame`.
-    pub fn present_scene_for_frame(
-        &mut self,
-        scene: &Scene,
-        frame: RenderFrameId,
-    ) -> Result<WgpuPresentResult, WgpuPresenterError> {
-        self.present_scene_inner(scene, Some(frame))
-    }
-
     /// Returns whether a host should keep polling for asynchronous GPU results.
     /// Polling does not create UI frame demand.
     #[must_use]
@@ -253,9 +232,17 @@ impl WgpuPresenter {
         self.last_gpu_profile
     }
 
-    fn present_scene_inner(
+    /// Submit a scene, recording acquisition and submission on the host clock.
+    ///
+    /// This replaces both single-argument `present_scene` and
+    /// `present_scene_for_frame`. Pass the frame's host clock and
+    /// `prepared.render_id()` (or `None` without frame attribution).
+    /// Use [`WgpuPresentResult::submission`] to forward the measured
+    /// timing and submission together, including the buffer wait.
+    pub fn present_scene(
         &mut self,
         scene: &Scene,
+        now: impl Fn() -> HostTime,
         _frame: Option<RenderFrameId>,
     ) -> Result<WgpuPresentResult, WgpuPresenterError> {
         #[cfg(feature = "gpu-profiling")]
@@ -271,19 +258,15 @@ impl WgpuPresenter {
         #[cfg(feature = "footfall")]
         let scope = crate::telemetry::scope(&crate::telemetry::ACQUIRE);
         let phase_start = Instant::now();
-        let output = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(output)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(output) => output,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+        let image = match frameclock_wgpu::acquire(&self.surface, now) {
+            Ok(image) => image,
+            Err(AcquireError::Outdated | AcquireError::Lost) => {
                 self.reconfigure_surface();
                 return Ok(WgpuPresentResult::SurfaceReconfigured);
             }
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(WgpuPresentResult::Skipped);
-            }
-            wgpu::CurrentSurfaceTexture::Validation => {
-                return Err(WgpuPresenterError::SurfaceValidation);
-            }
+            Err(AcquireError::Timeout) => return Ok(WgpuPresentResult::Skipped),
+            Err(AcquireError::Occluded) => return Ok(WgpuPresentResult::Occluded),
+            Err(AcquireError::Validation) => return Err(WgpuPresenterError::SurfaceValidation),
         };
         let surface_acquire = phase_start.elapsed();
         #[cfg(feature = "footfall")]
@@ -328,7 +311,8 @@ impl WgpuPresenter {
         }
         let scene_to_texture = scene_start.elapsed();
 
-        let output_view = output
+        let output_view = image
+            .output
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         #[cfg(feature = "gpu-profiling")]
@@ -354,7 +338,7 @@ impl WgpuPresenter {
         }
         #[cfg(feature = "footfall")]
         let scope = crate::telemetry::scope(&crate::telemetry::SUBMIT);
-        self.queue.submit([encoder.finish()]);
+        let queued = image.submit(&self.queue, [encoder.finish()]);
         #[cfg(feature = "footfall")]
         drop(scope);
         #[cfg(feature = "footfall")]
@@ -376,17 +360,24 @@ impl WgpuPresenter {
         #[cfg(feature = "footfall")]
         let scope = crate::telemetry::scope(&crate::telemetry::PRESENT);
         let phase_start = Instant::now();
-        self.queue.present(output);
+        let suboptimal = queued.suboptimal;
+        let submission = queued.present();
         let present = phase_start.elapsed();
         #[cfg(feature = "footfall")]
         drop(scope);
-        Ok(WgpuPresentResult::Presented(UiRendererTimings {
-            scene_to_texture,
-            surface_acquire,
-            blit,
-            present,
-            total: total_start.elapsed(),
-        }))
+        if suboptimal {
+            self.reconfigure_surface();
+        }
+        Ok(WgpuPresentResult::Presented(
+            UiRendererTimings {
+                scene_to_texture,
+                surface_acquire,
+                blit,
+                present,
+                total: total_start.elapsed(),
+            },
+            submission,
+        ))
     }
 
     fn reconfigure_surface(&mut self) {
@@ -459,20 +450,6 @@ mod tests {
         }
         #[cfg(not(feature = "gpu-profiling"))]
         assert!(profiling_features(supported, true).is_empty());
-    }
-
-    #[cfg(feature = "footfall")]
-    #[test]
-    fn frame_identity_preserves_stream_generation_and_full_index() {
-        let stream = footfall_core::FrameStream::new(7).with_generation(3);
-        assert_eq!(
-            RenderFrameId::from(stream.frame(u64::MAX)),
-            RenderFrameId {
-                stream: 7,
-                generation: 3,
-                index: u64::MAX
-            }
-        );
     }
 
     #[test]

@@ -91,7 +91,7 @@ where
         state.handle_window_event(event_loop, event);
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: HostEvent) {
         let Some(state) = self.state.as_mut() else {
             return;
         };
@@ -100,12 +100,11 @@ where
                 state.handle_accesskit_event(event);
             }
         }
-        state.arm_next_wakeup(event_loop);
     }
 
-    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(state) = self.state.as_mut() {
-            state.handle_start_cause(event_loop, cause);
+            state.about_to_wait(event_loop);
         }
     }
 }

@@ -331,10 +331,6 @@ impl WindowState {
         frameclock_apple::frame_opportunity(tick, DisplayTiming::fixed(FALLBACK_REFRESH_INTERVAL))
     }
 
-    fn submitted_at(&self) -> HostTime {
-        self.time_map.map_host_time(frameclock_apple::now())
-    }
-
     fn current_time(&self) -> HostTime {
         self.time_map.map_host_time(frameclock_apple::now())
     }
@@ -354,55 +350,31 @@ impl WindowState {
 
         let scale_factor = self.scale_factor();
         let viewport = FrameViewport::from_physical_size(width, height, scale_factor);
-        let present = {
-            let Some(prepared) = self.host.prepare_requested_frame(viewport, opportunity) else {
-                return Ok(());
-            };
-            debug_assert!(
-                !prepared.demand().is_empty(),
-                "requested frames should carry non-empty planned demand"
-            );
-            if let Some(plan) = prepared.plan() {
-                // Plans are in normalized nanoseconds; the display-link
-                // convenience setter expects native Mach ticks.
-                if let Some(range) = frameclock_apple::preferred_frame_rate_range(
-                    plan.frame_interval,
-                    opportunity.display_timing,
-                    frameclock::time::Timebase::NANOS,
-                ) {
-                    self.display_link.set_preferred_frame_rate_range(range);
+        let attempted = self
+            .host
+            .render_requested_frame(viewport, opportunity, |prepared| {
+                if let Some(plan) = prepared.plan() {
+                    // Plans are in normalized nanoseconds; the display-link
+                    // convenience setter expects native Mach ticks.
+                    if let Some(range) = frameclock_apple::preferred_frame_rate_range(
+                        plan.frame_interval,
+                        opportunity.display_timing,
+                        frameclock::time::Timebase::NANOS,
+                    ) {
+                        self.display_link.set_preferred_frame_rate_range(range);
+                    }
                 }
-            }
-            {
-                #[cfg(feature = "footfall")]
-                let present = match prepared.frame_number() {
-                    Some(number) => self
-                        .presenter
-                        .present_scene_for_frame(prepared.scene(), number.into()),
-                    None => self.presenter.present_scene(prepared.scene()),
-                };
-                #[cfg(not(feature = "footfall"))]
-                let present = self.presenter.present_scene(prepared.scene());
-                present
-            }
-        };
-
-        let present = match present {
-            Ok(present) => present,
-            Err(err) => {
-                self.host.discard_prepared_frame();
-                return Err(Box::new(err));
-            }
-        };
-        self.sync_accessibility();
-        let WgpuPresentResult::Presented(timings) = present else {
-            self.host.discard_prepared_frame();
-            return Ok(());
-        };
-        self.host.record_frame_submission(
-            timings,
-            frameclock_apple::AppleFeedbackMode::CommitOnly.submission(self.submitted_at()),
-        );
+                self.presenter
+                    .present_scene(
+                        prepared.scene(),
+                        || self.time_map.map_host_time(frameclock_apple::now()),
+                        prepared.render_id(),
+                    )
+                    .map(WgpuPresentResult::submission)
+            })?;
+        if attempted {
+            self.sync_accessibility();
+        }
         Ok(())
     }
 }

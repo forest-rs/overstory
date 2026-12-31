@@ -15,6 +15,17 @@ use crate::text::TextLayoutCacheStats;
 use frameclock::{FrameDemand, FrameTimingSummary};
 use understory_property_binding::TwoWayReport;
 
+/// Stable identity supplied by the host for asynchronous renderer measurements.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RenderFrameId {
+    /// Host/window frame stream.
+    pub stream: u32,
+    /// Stream generation after its numbering was reset.
+    pub generation: u32,
+    /// Frame index within the stream and generation.
+    pub index: u64,
+}
+
 /// Outcome of one bounded layout-stabilization attempt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LayoutOutcome {

@@ -458,10 +458,6 @@ impl WindowState {
             .and_then(super::time::refresh_interval_from_millihertz)
     }
 
-    fn submitted_at(&self) -> HostTime {
-        self.time_map.now()
-    }
-
     fn render(&mut self, now: HostTime, synchronous: bool) -> HostResult<()> {
         let (width, height) = self.size();
         if width == 0 || height == 0 {
@@ -484,7 +480,11 @@ impl WindowState {
                 "requested frames should carry non-empty planned demand"
             );
             (
-                self.presenter.present_scene(prepared.scene()),
+                self.presenter.present_scene(
+                    prepared.scene(),
+                    || self.time_map.now(),
+                    prepared.render_id(),
+                ),
                 prepared.demand(),
                 prepared.plan().expect("scheduled frame").frame_index,
             )
@@ -497,8 +497,7 @@ impl WindowState {
                 return Err(Box::new(err));
             }
         };
-        let submitted_at = self.submitted_at();
-        let WgpuPresentResult::Presented(timings) = present else {
+        let WgpuPresentResult::Presented(timings, mut submission) = present else {
             self.sync_accessibility();
             self.display.reset(&mut self.host);
             // Avoid an immediate paint loop on an occluded or lost surface.
@@ -506,14 +505,19 @@ impl WindowState {
                 WgpuPresentResult::SurfaceReconfigured => self.refresh_interval,
                 _ => FrameDuration(100_000_000),
             };
-            self.retry_at = Some(retry_frame(&mut self.host, demand, submitted_at, delay));
+            self.retry_at = Some(retry_frame(
+                &mut self.host,
+                demand,
+                self.time_map.now(),
+                delay,
+            ));
             return Ok(());
         };
-        let submission = self.display.submission(
+        submission.presentation = self.display.presentation(
             &self.presenter,
             &mut self.host,
             index,
-            submitted_at,
+            submission.submitted_at,
             self.refresh_interval,
         );
         self.host.record_frame_submission(timings, submission);
