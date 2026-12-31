@@ -13,7 +13,8 @@ impl Ui {
     /// Attaches `tooltip` to `target`.
     ///
     /// The tooltip appears when `target` or one of its descendants is hovered
-    /// or focused. Passing a stale target is a no-op.
+    /// or focused. Tooltips are hidden during a drag so that they cannot
+    /// obscure drop targets. Passing a stale target is a no-op.
     pub fn set_tooltip(&mut self, target: ElementId, tooltip: Tooltip) {
         if self.get(target).is_none() {
             return;
@@ -57,6 +58,9 @@ impl Ui {
     }
 
     fn sync_tooltip(&mut self, requested: Option<ElementId>) -> bool {
+        if self.events.is_dragging() {
+            return self.hide_active_tooltip();
+        }
         let active_overlay = self.overlays.topmost_non_tooltip();
         let requested = requested.filter(|target| {
             active_overlay.is_none_or(|active| self.is_descendant_or_self(*target, active.element))

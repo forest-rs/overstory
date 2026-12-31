@@ -52,6 +52,28 @@ fn tooltip_shows_as_overlay_for_hovered_target() {
 }
 
 #[test]
+fn dragging_hides_the_tooltip_until_release() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let target = ui.insert_child(root);
+    ui.set_layout(target, Layout::new().logical_size(100., 80.));
+    ui.set_tooltip(target, crate::Tooltip::new("Drop here"));
+    let size = Size::new(220., 120.);
+    ui.compute_layout(size);
+    let start = Point::new(10., 12.);
+    ui.dispatch_pointer_event(&pointer_move(start, 1, false));
+    assert!(ui.overlays.active_tooltip().is_some());
+    ui.compute_layout(size);
+    ui.dispatch_pointer_event(&pointer_down(start, 2));
+    ui.dispatch_pointer_event(&pointer_move(Point::new(150., 20.), 3, true));
+    assert!(ui.overlays.active_tooltip().is_none());
+    ui.dispatch_pointer_event(&pointer_move(start, 4, true));
+    assert!(ui.overlays.active_tooltip().is_none());
+    ui.dispatch_pointer_event(&pointer_up(start, 5));
+    assert_eq!(ui.overlays.active_tooltip().unwrap().target, target);
+}
+
+#[test]
 fn tooltip_padding_writes_surface_padding_not_layout_padding() {
     let mut ui = Ui::new();
     let root = ui.root();
