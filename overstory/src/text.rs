@@ -21,7 +21,7 @@
 use alloc::{collections::VecDeque, rc::Rc, string::String, vec::Vec};
 use hashbrown::{Equivalent, HashMap};
 use imaging::{GlyphPixelSnap, PaintSink, Painter, record::Glyph};
-use kurbo::Affine;
+use kurbo::{Affine, Size};
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFeatures, FontVariations, Layout, LayoutContext,
     LineHeight, PlainEditor, PlainEditorDriver, PositionedLayoutItem, StyleProperty,
@@ -32,6 +32,8 @@ use understory_presentation::{
     BaseDirection, TextAlign, TextLayout as PresentationTextLayout, TextLineHeight,
     TextStyle as PresentationTextStyle,
 };
+
+use crate::{MeasureResult, MeasureSpace};
 
 // Indices are local to a paint call. Plain text has one entry, the
 // current foreground, so cached geometry never owns a paint resource.
@@ -318,6 +320,32 @@ impl TextEngine {
         self.layout_cache.insert(key, layout)
     }
 
+    /// Measures a label for [`Widget::measure`](crate::Widget::measure).
+    ///
+    /// Pass [`MeasureConstraints::width`](crate::MeasureConstraints::width)
+    /// to compute the size and first and last baselines. Soft breaks follow
+    /// the style's wrap mode. Explicit newlines always break a line.
+    pub fn measure(
+        &mut self,
+        text: &str,
+        style: &PresentationTextStyle,
+        text_layout: PresentationTextLayout,
+        width: MeasureSpace,
+    ) -> MeasureResult {
+        if text.is_empty() {
+            return MeasureResult::default();
+        }
+        let wrap_width = match (style.text_wrap_mode, width) {
+            (parley::TextWrapMode::NoWrap, _) | (_, MeasureSpace::MaxContent) => None,
+            (_, MeasureSpace::MinContent) => {
+                let natural = self.shape(text, style, text_layout, None);
+                Some(f64::from(natural.calculate_content_widths().min))
+            }
+            (_, MeasureSpace::Exact(width) | MeasureSpace::AtMost(width)) => Some(width),
+        };
+        text_measurement(&self.shape(text, style, text_layout, wrap_width))
+    }
+
     /// Clears all cached text layouts.
     pub fn clear_layout_cache(&mut self) {
         self.layout_cache.clear();
@@ -384,6 +412,14 @@ impl TextEngine {
     ) -> R {
         let mut driver = editor.driver(&mut self.font_context, &mut self.layout_context);
         f(&mut driver)
+    }
+}
+
+pub(crate) fn text_measurement(layout: &Layout<BrushIndex>) -> MeasureResult {
+    MeasureResult {
+        size: Size::new(f64::from(layout.width()), f64::from(layout.height())),
+        first_baseline: layout.first_baseline().map(f64::from),
+        last_baseline: layout.last_baseline().map(f64::from),
     }
 }
 
@@ -691,7 +727,7 @@ fn parley_max_advance(wrap_width: Option<f64>, mode: parley::TextWrapMode) -> Op
     const WRAP_WIDTH_TOLERANCE: f32 = 0.5;
 
     let width = wrap_width?;
-    if width.is_finite() && width > 0.0 {
+    if width.is_finite() && width >= 0.0 {
         let width = parley_scalar(width);
         Some(match mode {
             parley::TextWrapMode::Wrap => width + WRAP_WIDTH_TOLERANCE,
@@ -763,6 +799,37 @@ pub(crate) fn render_text<S>(
 mod tests {
     use super::{FontRegistrationError, TextEngine, TextResources};
     use understory_presentation::{BaseDirection, FontWeight, TextAlign, TextLayout, TextStyle};
+
+    #[cfg(feature = "system-fonts")]
+    #[test]
+    fn intrinsic_text_sizes_follow_wrap_mode_and_report_both_baselines() {
+        use crate::MeasureSpace::{AtMost, Exact, MaxContent, MinContent};
+
+        let mut engine = TextEngine::new();
+        let mut style = TextStyle {
+            text_wrap_mode: parley::TextWrapMode::Wrap,
+            ..TextStyle::default()
+        };
+        let layout = TextLayout::default();
+        let text = "one two three four";
+        let min = engine.measure(text, &style, layout, MinContent);
+        let max = engine.measure(text, &style, layout, MaxContent);
+        assert!(min.size.width < max.size.width);
+        assert!(min.first_baseline.unwrap() < min.last_baseline.unwrap());
+        assert_eq!(max.first_baseline, max.last_baseline);
+        assert_eq!(
+            engine.measure(text, &style, layout, Exact(min.size.width)),
+            min
+        );
+        assert_eq!(
+            engine.measure(text, &style, layout, AtMost(min.size.width)),
+            min
+        );
+        assert!(engine.measure(text, &style, layout, Exact(0.)).size.height >= min.size.height);
+        style.text_wrap_mode = parley::TextWrapMode::NoWrap;
+        assert_eq!(engine.measure(text, &style, layout, MinContent), max);
+        assert_eq!(engine.measure(text, &style, layout, Exact(0.)), max);
+    }
 
     #[test]
     fn text_resources_reject_invalid_font_data() {

@@ -509,8 +509,12 @@ impl Ui {
         let style = &self.style;
         self.layout
             .compute_layout(root_taffy, viewport, |id, constraints| {
-                let element = self.elements.get(id)?;
-                let widget = element.widget()?;
+                let Some(element) = self.elements.get(id) else {
+                    return crate::MeasureResult::default();
+                };
+                let Some(widget) = element.widget() else {
+                    return crate::MeasureResult::default();
+                };
                 self.frame_stats.measured_widgets += 1;
                 let measure_ctx = crate::behavior::MeasureContext {
                     registry: &self.registry,

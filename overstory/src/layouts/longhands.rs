@@ -108,6 +108,8 @@ impl LayoutWrap {
 }
 
 /// Cross-axis alignment mode.
+///
+/// When updating exhaustive matches, include [`Self::Baseline`] for text rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutAlign {
     /// Pack toward the start of the axis.
@@ -116,6 +118,8 @@ pub enum LayoutAlign {
     Center,
     /// Pack toward the end of the axis.
     End,
+    /// Align children on their first text baseline where supported.
+    Baseline,
     /// Stretch to fill the available cross-axis space.
     Stretch,
 }
@@ -126,6 +130,7 @@ impl LayoutAlign {
             Self::Start => "start",
             Self::Center => "center",
             Self::End => "end",
+            Self::Baseline => "baseline",
             Self::Stretch => "stretch",
         }
     }
@@ -135,6 +140,7 @@ impl LayoutAlign {
             Self::Start => taffy::AlignItems::START,
             Self::Center => taffy::AlignItems::CENTER,
             Self::End => taffy::AlignItems::END,
+            Self::Baseline => taffy::AlignItems::BASELINE,
             Self::Stretch => taffy::AlignItems::STRETCH,
         }
     }

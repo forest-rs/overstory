@@ -352,8 +352,8 @@ fn numeric_value_only_runs_measure_for_widgets_that_need_it() {
             element: &Element,
             ctx: &crate::MeasureContext<'_>,
             _: crate::MeasureConstraints,
-        ) -> Option<Size> {
-            Some(Size::new(
+        ) -> crate::MeasureResult {
+            crate::MeasureResult::new(Size::new(
                 100. * ctx.get_value(element, ctx.properties.value),
                 8.,
             ))
@@ -450,8 +450,8 @@ fn replacing_widget_retires_measurement_inputs() {
             element: &Element,
             ctx: &crate::MeasureContext<'_>,
             _: crate::MeasureConstraints,
-        ) -> Option<Size> {
-            Some(Size::new(
+        ) -> crate::MeasureResult {
+            crate::MeasureResult::new(Size::new(
                 100. * ctx.get_value(element, ctx.properties.value),
                 8.,
             ))
@@ -739,13 +739,13 @@ fn new_measurement_retires_inputs_from_evicted_constraints() {
             element: &Element,
             ctx: &crate::MeasureContext<'_>,
             _: crate::MeasureConstraints,
-        ) -> Option<Size> {
+        ) -> crate::MeasureResult {
             let width = if ctx.get_value(element, ctx.properties.is_checked) {
                 ctx.get_value(element, ctx.properties.value) * 100.
             } else {
                 20.
             };
-            Some(Size::new(width, 8.))
+            crate::MeasureResult::new(Size::new(width, 8.))
         }
     }
     let mut ui = Ui::new();
@@ -849,9 +849,9 @@ fn arrangement_that_moves_a_measure_input_solves_in_the_same_frame() {
             _: &Element,
             ctx: &crate::MeasureContext<'_>,
             _: crate::MeasureConstraints,
-        ) -> Option<Size> {
+        ) -> crate::MeasureResult {
             let rect = ctx.get_value(ctx.element(self.0).unwrap(), ctx.properties.bounds);
-            Some(Size::new(100. + rect.x0, 8.))
+            crate::MeasureResult::new(Size::new(100. + rect.x0, 8.))
         }
     }
     let mut ui = Ui::new();

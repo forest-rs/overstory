@@ -50,7 +50,7 @@ use core::any::Any;
 
 use accesskit::{ActionRequest, Node, NodeId as AccessNodeId, Role};
 use cursor_icon::CursorIcon;
-use kurbo::{Size, Vec2};
+use kurbo::Vec2;
 use smallvec::SmallVec;
 use understory_property::{ErasedValue, Property, PropertyId};
 use understory_style::TypeTag;
@@ -59,7 +59,7 @@ use crate::accessibility::AccessibilityContext;
 use crate::activation::ActivationDeniedEvent;
 use crate::behavior::{
     ArrangeContext, ArrangeResult, ElementRealizeContext, ElementRealizeResult, MeasureConstraints,
-    MeasureContext, PaintContext, WidgetEventContext,
+    MeasureContext, MeasureResult, PaintContext, WidgetEventContext,
 };
 use crate::composition::CompositionPolicy;
 use crate::element::{Element, ElementId};
@@ -164,18 +164,25 @@ pub trait Widget: Any + core::fmt::Debug + 'static {
         ctx.paint_surface(element, painter);
     }
 
-    /// Optional custom measure for leaf-like controls (text, images,
-    /// custom-drawn primitives) that compute their own desired size.
-    /// Containers and most controls don't override this — the computed layout
-    /// from the `Layout` style is enough.
+    /// Measures the content of a leaf. Layout adds padding and borders.
+    ///
+    /// A parent can ask for intrinsic sizes before assigning a width.
+    /// Honor [`MeasureConstraints`] on every call and include baselines for
+    /// text that participates in [`Layout::align_baseline`]. The default
+    /// contributes zero intrinsic size, leaving sizing to the layout style.
+    /// [`TextEngine::measure`](crate::TextEngine::measure) handles text
+    /// wrapping and baselines for custom labels.
+    ///
+    /// To migrate from `Option<Size>`, replace `Some(size)` with
+    /// `MeasureResult::new(size)` and `None` with `MeasureResult::default()`.
+    /// Match [`crate::MeasureSpace`] on each axis instead of checking infinity.
     fn measure(
         &self,
-        element: &Element,
-        ctx: &MeasureContext<'_>,
-        constraints: MeasureConstraints,
-    ) -> Option<Size> {
-        let _ = (element, ctx, constraints);
-        None
+        _element: &Element,
+        _ctx: &MeasureContext<'_>,
+        _constraints: MeasureConstraints,
+    ) -> MeasureResult {
+        MeasureResult::default()
     }
 
     /// Returns whether retained descendants should route as semantic content
