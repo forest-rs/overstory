@@ -13,10 +13,13 @@
 //! - Preserve replaceability: if a future layout engine fits better, this
 //!   runtime should be the narrow adapter boundary.
 
+use kurbo::Size;
+use taffy::{NodeId, RoundTree, TaffyTree, TraversePartialTree, TraverseTree};
+
+use crate::behavior::{KnownDimensions, MeasureConstraints};
 use crate::element::ElementId;
 use crate::element_side_map::ElementSideMap;
-
-use taffy::{NodeId, RoundTree, TaffyTree, TraversePartialTree, TraverseTree};
+use crate::layouts::taffy_scalar;
 
 /// Only these four coordinates feed Overstory geometry. Keep them in the
 /// existing per-node measurement context so we can compare consecutive solves.
@@ -26,8 +29,8 @@ pub(crate) struct LayoutBox {
     pub(crate) size: taffy::Size<f32>,
 }
 
-pub(crate) struct LayoutNode {
-    pub(crate) element: ElementId,
+struct LayoutNode {
+    element: ElementId,
     rounded: LayoutBox,
 }
 
@@ -98,6 +101,15 @@ impl LayoutRuntime {
     }
 
     pub(crate) fn set_style(&mut self, node: NodeId, style: taffy::Style) {
+        // Rounding and world-space geometry both use the direct parent as
+        // the containing block. Keep this in sync with LayoutPlacement.
+        debug_assert!(
+            matches!(
+                style.position,
+                taffy::Position::Relative | taffy::Position::Absolute
+            ),
+            "rounding requires each parent to be its children's containing block"
+        );
         let _ = self.taffy.set_style(node, style);
     }
 
@@ -121,8 +133,54 @@ impl LayoutRuntime {
         rounding.visited
     }
 
-    pub(crate) fn taffy_mut(&mut self) -> &mut TaffyTree<LayoutNode> {
-        &mut self.taffy
+    /// Let Taffy handle leaf constraints, padding, borders and aspect ratios.
+    /// A missing intrinsic measurement contributes zero content size.
+    pub(crate) fn compute_layout(
+        &mut self,
+        root: NodeId,
+        viewport: Size,
+        mut measure: impl FnMut(ElementId, MeasureConstraints) -> Option<Size>,
+    ) {
+        let available = taffy::Size {
+            width: taffy::AvailableSpace::Definite(taffy_scalar(viewport.width)),
+            height: taffy::AvailableSpace::Definite(taffy_scalar(viewport.height)),
+        };
+        self.taffy
+            .compute_layout_with_measure(root, available, |inputs, _, node, style| {
+                taffy::compute_leaf_layout(
+                    inputs,
+                    style,
+                    // Overstory dimensions never contain CSS calc() expressions.
+                    |_, _| 0.,
+                    |known, avail| {
+                        let constraints = MeasureConstraints {
+                            available: Size::new(
+                                available_to_f64(avail.width),
+                                available_to_f64(avail.height),
+                            ),
+                            known: KnownDimensions {
+                                width: known.width.map(f64::from),
+                                height: known.height.map(f64::from),
+                            },
+                        };
+                        let id = node
+                            .expect("every retained layout node has a context")
+                            .element;
+                        measure(id, constraints).map_or(taffy::Size::ZERO, |size| taffy::Size {
+                            width: taffy_scalar(size.width),
+                            height: taffy_scalar(size.height),
+                        })
+                    },
+                )
+            })
+            .expect("retained root has a layout node");
+    }
+}
+
+fn available_to_f64(s: taffy::AvailableSpace) -> f64 {
+    match s {
+        taffy::AvailableSpace::Definite(v) => f64::from(v),
+        taffy::AvailableSpace::MinContent | taffy::AvailableSpace::MaxContent => f64::INFINITY,
     }
 }
 
@@ -159,6 +217,22 @@ impl<F> TraversePartialTree for Rounding<'_, F> {
 impl<F> TraverseTree for Rounding<'_, F> {}
 
 impl<F: FnMut(ElementId, bool)> RoundTree for Rounding<'_, F> {
+    // Every Overstory parent establishes a containing block. Its positioned
+    // children already appear at the correct depth in the retained tree.
+    // Round them there exactly once, including when a collapsed ancestor
+    // leaves them out of Taffy's list of hoisted boxes.
+    fn is_out_of_flow(&self, _: NodeId) -> bool {
+        false
+    }
+
+    fn hoisted_child_count(&self, _: NodeId) -> usize {
+        0
+    }
+
+    fn get_hoisted_child_id(&self, _: NodeId, _: usize) -> NodeId {
+        unreachable!("rounding visits positioned children through their parent")
+    }
+
     #[inline]
     fn get_unrounded_layout(&self, id: NodeId) -> taffy::Layout {
         *self.tree.unrounded_layout(id)

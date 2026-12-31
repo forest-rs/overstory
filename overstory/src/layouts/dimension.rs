@@ -30,11 +30,11 @@ impl LayoutDimension {
         }
     }
 
-    pub(super) fn to_taffy(self) -> taffy::Dimension {
+    pub(super) fn to_taffy(self) -> taffy::LengthPercentageAuto {
         match self {
-            Self::Auto => taffy::Dimension::auto(),
-            Self::Logical(value) => taffy::Dimension::length(taffy_scalar(value)),
-            Self::Percent(value) => taffy::Dimension::percent(taffy_scalar(value)),
+            Self::Auto => taffy::LengthPercentageAuto::auto(),
+            Self::Logical(value) => taffy::LengthPercentageAuto::length(taffy_scalar(value)),
+            Self::Percent(value) => taffy::LengthPercentageAuto::percent(taffy_scalar(value)),
         }
     }
 }
