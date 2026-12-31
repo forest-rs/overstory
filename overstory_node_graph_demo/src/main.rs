@@ -3,24 +3,23 @@
 
 //! Element-based node graph showcase.
 
-extern crate alloc;
+mod view;
+use view::GraphView;
 
-use alloc::rc::Rc;
-use core::cell::{Cell, RefCell};
 use kurbo::{Point, Rect, Size, Vec2};
 use overstory::{
-    ClickEvent, CursorIcon, DragEvent, ElementId, ElementSpecExt, Layout, Panel, Phase,
-    PointerEventKind, PointerRoutedEvent, ScrollEvent, SurfaceSpecExt, Text, TextSpecExt, Tooltip,
-    Ui, Viewport, theme,
+    ActionSender, CursorIcon, ElementId, ElementSpecExt, Layout, Panel, Phase, PointerEventKind,
+    SurfaceSpecExt, Text, TextSpecExt, Ui, Viewport, theme,
 };
 use overstory_host_winit::WindowOptions;
 use peniko::{Brush, Color};
 use understory_node_graph::{
-    EdgePreviewTarget, GraphComputed, GraphDoc, GraphElementId, GraphInvalidation, GraphProjection,
-    GraphSession, HitTarget, InteractionState, NodeData, NodeId, NodeView, NoopGraphDeriveObserver,
-    OrthogonalEdgeRouter, PortDirection, PortId, PortView, RejectDuplicateConnections,
+    EdgeId, EdgeRouter, GraphComputed, GraphDoc, GraphElementId, GraphInvalidation,
+    GraphProjection, GraphSession, HitTarget, InteractionState, NodeData, NodeId, NodeView,
+    NoopGraphDeriveObserver, OrthogonalEdgeRouter, PortDirection, PortId, PortView,
+    RejectDuplicateConnections, RouteContext, RoutedEdge, ViewHitTestOptions,
 };
-use understory_view2d::{ClampMode, FitMode};
+use understory_view2d::{ClampMode, FitMode, Viewport2DPose};
 
 const INITIAL_SIZE: (u32, u32) = (1480, 820);
 const GRAPH_VIEW: Rect = Rect::new(0.0, 0.0, 1040.0, 640.0);
@@ -29,10 +28,27 @@ const GRID_LINE_LIMIT: usize = 240;
 const PORT_RADIUS: f64 = 7.0;
 const ZOOM_SENSITIVITY: f64 = 0.0015;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum GraphGesture {
-    DragNode(NodeId),
-    CreateEdge(PortId),
+enum Action {
+    Select(Point),
+    Disconnect(EdgeId),
+    Drag { press: Point, point: Point },
+    Release(Point),
+    Cancel,
+    Zoom { anchor: Point, factor: f64 },
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Drag {
+    gesture: Gesture,
+    press: Point,
+    last: Point,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Gesture {
+    Move { node: NodeId, origin: Point },
+    Connect(PortId),
+    Pan(Viewport2DPose),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,42 +109,53 @@ struct DemoGraph {
     projection: DemoProjection,
     session: GraphSession,
     computed: GraphComputed,
-    selected: NodeId,
+    drag: Option<Drag>,
 }
 
 impl DemoGraph {
     fn rebuild_computed(&mut self) {
         let mut invalidation = GraphInvalidation::new();
-        invalidation.mark_viewport();
         let mut observer = NoopGraphDeriveObserver;
         self.computed.rebuild_with_compatibility(
             &self.doc,
             &self.projection,
             &self.session,
             &mut invalidation,
-            &OrthogonalEdgeRouter {
-                min_horizontal_run: 44.0,
-            },
+            &FrameRouter,
             &RejectDuplicateConnections,
             &mut observer,
         );
     }
 }
 
-#[derive(Debug)]
-struct GraphDemoRuntime {
-    graph: RefCell<DemoGraph>,
-    selected_element: Cell<Option<ElementId>>,
-    active_gesture: Cell<Option<GraphGesture>>,
-}
+// A backward connection must leave the right side and approach from the
+// left. Routing through a single shared column would hide both ends.
+struct FrameRouter;
 
-impl GraphDemoRuntime {
-    fn new(graph: DemoGraph) -> Self {
-        Self {
-            graph: RefCell::new(graph),
-            selected_element: Cell::new(None),
-            active_gesture: Cell::new(None),
+impl EdgeRouter for FrameRouter {
+    fn route(&self, edge: Option<EdgeId>, cx: &RouteContext) -> RoutedEdge {
+        let (a, b) = (cx.output_anchor, cx.input_anchor);
+        if a.x < b.x {
+            return OrthogonalEdgeRouter {
+                min_horizontal_run: 0.,
+            }
+            .route(edge, cx);
         }
+        let y = if (a.y - b.y).abs() < 1. {
+            a.y - 100.
+        } else {
+            a.y.midpoint(b.y)
+        };
+        let right = a.x + 44.;
+        let left = b.x - 44.;
+        RoutedEdge::from_points(vec![
+            a,
+            Point::new(right, a.y),
+            Point::new(right, y),
+            Point::new(left, y),
+            Point::new(left, b.y),
+            b,
+        ])
     }
 }
 
@@ -153,8 +180,6 @@ fn build_ui() -> Ui {
         0.0,
         0.0,
     );
-
-    let runtime = Rc::new(GraphDemoRuntime::new(build_demo_graph()));
 
     let title_panel = ui.append(
         root,
@@ -211,9 +236,11 @@ fn build_ui() -> Ui {
         14.0,
     );
 
-    install_viewport_interaction(&mut ui, graph_host, sidebar, Rc::clone(&runtime));
-    refresh_graph_view(&mut ui, graph_host, sidebar, Rc::clone(&runtime));
-
+    let mut graph = build_demo_graph();
+    let mut view = GraphView::new(&mut ui, graph_host, sidebar, &graph);
+    let actions =
+        ui.action_handler(move |ui, action, sender| graph.update(ui, &mut view, action, sender));
+    install_viewport_interaction(&mut ui, graph_host, actions);
     ui
 }
 
@@ -321,6 +348,7 @@ fn build_demo_graph() -> DemoGraph {
     let mut session = GraphSession::new(GRAPH_VIEW);
     let world_bounds = projection_bounds(&projection).inflate(72.0, 72.0);
     session.update_viewport(|viewport| {
+        viewport.set_zoom_limits(0.25, 3.);
         viewport.set_fit_mode(FitMode::Center);
         viewport.set_clamp_mode(ClampMode::KeepSomeVisible);
         viewport.set_world_bounds(Some(world_bounds.inflate(220.0, 180.0)));
@@ -330,28 +358,15 @@ fn build_demo_graph() -> DemoGraph {
         let _ = selection.select_only(GraphElementId::Node(presentation));
     });
 
-    let mut computed = GraphComputed::new();
-    let mut invalidation = GraphInvalidation::new();
-    let mut observer = NoopGraphDeriveObserver;
-    computed.rebuild_with_compatibility(
-        &doc,
-        &projection,
-        &session,
-        &mut invalidation,
-        &OrthogonalEdgeRouter {
-            min_horizontal_run: 44.0,
-        },
-        &RejectDuplicateConnections,
-        &mut observer,
-    );
-
-    DemoGraph {
+    let mut graph = DemoGraph {
         doc,
         projection,
         session,
-        computed,
-        selected: presentation,
-    }
+        computed: GraphComputed::new(),
+        drag: None,
+    };
+    graph.rebuild_computed();
+    graph
 }
 
 fn add_node(doc: &mut DemoDoc, meta: NodeMeta) -> NodeId {
@@ -368,657 +383,245 @@ fn output(doc: &mut DemoDoc, node: NodeId, label: &'static str, kind: ValueKind)
         .expect("node exists")
 }
 
-fn install_viewport_interaction(
-    ui: &mut Ui,
-    graph_host: ElementId,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    let drag_runtime = Rc::clone(&runtime);
-    ui.events(graph_host).drag(move |ui, event| {
-        drag_graph_view(ui, event, graph_host, sidebar, Rc::clone(&drag_runtime));
+fn install_viewport_interaction(ui: &mut Ui, host: ElementId, actions: ActionSender<Action>) {
+    let click = actions.clone();
+    ui.events(host).click(move |ui, event| {
+        click.send(ui, Action::Select(local_point(ui, host, event.position)));
     });
-
-    let scroll_runtime = Rc::clone(&runtime);
-    ui.events(graph_host).scroll(move |ui, event| {
-        zoom_graph_view(ui, event, graph_host, sidebar, Rc::clone(&scroll_runtime));
+    let drag = actions.clone();
+    ui.events(host).drag(move |ui, event| {
+        if !matches!(event.phase(), Phase::Capture | Phase::Target) || event.delta == Vec2::ZERO {
+            return;
+        }
+        ui.capture_pointer(host);
+        drag.send(
+            ui,
+            Action::Drag {
+                press: local_point(ui, host, event.press_position),
+                point: local_point(ui, host, event.position),
+            },
+        );
+        event.mark_handled();
+        event.stop_propagation();
     });
-
-    let up_runtime = Rc::clone(&runtime);
-    ui.events(graph_host)
-        .pointer(PointerEventKind::Up, move |ui, event| {
-            finish_graph_gesture(ui, event, graph_host, sidebar, Rc::clone(&up_runtime));
+    for kind in [PointerEventKind::Up, PointerEventKind::Cancel] {
+        let end = actions.clone();
+        ui.events(host).pointer(kind, move |ui, event| {
+            if event.phase() == Phase::Target {
+                let action = match (kind, event.position) {
+                    (PointerEventKind::Up, Some(point)) => {
+                        Action::Release(local_point(ui, host, point))
+                    }
+                    _ => Action::Cancel,
+                };
+                end.send(ui, action);
+            }
         });
-
-    let cancel_runtime = Rc::clone(&runtime);
-    ui.events(graph_host)
-        .pointer(PointerEventKind::Cancel, move |ui, event| {
-            cancel_graph_gesture(ui, event, graph_host, sidebar, Rc::clone(&cancel_runtime));
-        });
-}
-
-fn refresh_graph_view(
-    ui: &mut Ui,
-    graph_host: ElementId,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    runtime.selected_element.set(None);
-    clear_children(ui, graph_host);
-    clear_children(ui, sidebar);
-
-    {
-        let graph = runtime.graph.borrow();
-        append_grid(ui, graph_host, &graph);
-        append_graph_edges(ui, graph_host, &graph);
-        append_graph_preview(ui, graph_host, &graph);
     }
-    append_graph_nodes(ui, graph_host, sidebar, Rc::clone(&runtime));
-    append_graph_ports(ui, graph_host, sidebar, Rc::clone(&runtime));
-    {
-        let graph = runtime.graph.borrow();
-        append_inspector(ui, sidebar, &graph);
-    }
-}
-
-fn refresh_inspector(ui: &mut Ui, sidebar: ElementId, graph: &DemoGraph) {
-    clear_children(ui, sidebar);
-    append_inspector(ui, sidebar, graph);
-}
-
-fn clear_children(ui: &mut Ui, parent: ElementId) {
-    let children = ui
-        .get(parent)
-        .map(|element| element.children().to_vec())
-        .unwrap_or_default();
-    for child in children {
-        if ui.get(child).is_some() {
-            ui.remove(child);
+    ui.events(host).scroll(move |ui, event| {
+        if !matches!(event.phase(), Phase::Capture | Phase::Target)
+            || ui.pointer_capture().is_some()
+        {
+            return;
         }
-    }
+        let delta = event.logical_delta(Vec2::new(48.0, 48.0), Vec2::new(260.0, 260.0));
+        let amount = if delta.y.abs() >= delta.x.abs() {
+            delta.y
+        } else {
+            delta.x
+        };
+        if amount.abs() <= 0.01 {
+            return;
+        }
+        let anchor = local_point(ui, host, event.position);
+        let factor = (-amount * ZOOM_SENSITIVITY).exp().clamp(0.2, 5.0);
+        actions.send(ui, Action::Zoom { anchor, factor });
+        event.mark_handled();
+        event.stop_propagation();
+    });
 }
 
-fn drag_graph_view(
-    ui: &mut Ui,
-    event: DragEvent<'_>,
-    graph_host: ElementId,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    if !matches!(event.phase(), Phase::Capture | Phase::Target) {
-        return;
-    }
-    if event.delta.hypot() <= 0.0 {
-        return;
-    }
-
-    let _ = ui.capture_pointer(graph_host);
-    match runtime.active_gesture.get() {
-        Some(GraphGesture::DragNode(node)) => {
-            let mut graph = runtime.graph.borrow_mut();
-            move_node_by_view_delta(&mut graph, node, event.delta);
-            graph.rebuild_computed();
-        }
-        Some(GraphGesture::CreateEdge(port)) => {
-            let pointer = local_point(ui, graph_host, event.position);
-            let mut graph = runtime.graph.borrow_mut();
-            let hover = graph.computed.hit_test_view(
-                &graph.doc,
-                &graph.projection,
-                &graph.session,
-                pointer,
-            );
-            graph.session.set_hover(hover);
-            graph.session.set_interaction(InteractionState::CreateEdge {
-                from: port,
-                pointer,
-            });
-            graph.rebuild_computed();
-        }
-        None => {
-            let mut graph = runtime.graph.borrow_mut();
-            graph
-                .session
-                .update_viewport(|viewport| viewport.pan_by_view(event.delta));
-            graph.rebuild_computed();
-        }
-    }
-    refresh_graph_view(ui, graph_host, sidebar, runtime);
-    event.mark_handled();
-    event.stop_propagation();
-}
-
-fn zoom_graph_view(
-    ui: &mut Ui,
-    event: ScrollEvent<'_>,
-    graph_host: ElementId,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    if !matches!(event.phase(), Phase::Capture | Phase::Target) {
-        return;
-    }
-    if runtime.active_gesture.get().is_some() {
-        return;
-    }
-    let delta = event.logical_delta(Vec2::new(48.0, 48.0), Vec2::new(260.0, 260.0));
-    let amount = if delta.y.abs() >= delta.x.abs() {
-        delta.y
-    } else {
-        delta.x
-    };
-    if amount.abs() <= 0.01 {
-        return;
+impl DemoGraph {
+    fn hit(&self, point: Point) -> Option<HitTarget> {
+        self.computed.hit_test_view_with_options(
+            &self.doc,
+            &self.projection,
+            &self.session,
+            point,
+            ViewHitTestOptions {
+                port_radius: PORT_RADIUS,
+                ..Default::default()
+            },
+        )
     }
 
-    let anchor = local_point(ui, graph_host, event.position);
-    let factor = (-amount * ZOOM_SENSITIVITY).exp().clamp(0.2, 5.0);
-    {
-        let mut graph = runtime.graph.borrow_mut();
-        graph
+    fn selected(&self) -> GraphElementId {
+        *self
             .session
-            .update_viewport(|viewport| viewport.zoom_about_view_point(anchor, factor));
-        graph.rebuild_computed();
+            .selection()
+            .primary()
+            .expect("the graph always selects a node or wire")
     }
-    refresh_graph_view(ui, graph_host, sidebar, runtime);
-    event.mark_handled();
-    event.stop_propagation();
-}
 
-fn move_node_by_view_delta(graph: &mut DemoGraph, node: NodeId, delta: Vec2) {
-    let scale = graph.session.viewport().world_units_per_pixel();
-    graph.projection.translate_node(node, delta * scale);
-}
-
-fn finish_graph_gesture(
-    ui: &mut Ui,
-    event: PointerRoutedEvent<'_>,
-    graph_host: ElementId,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    if !matches!(event.phase(), Phase::Target) {
-        return;
+    fn select(
+        &mut self,
+        ui: &mut Ui,
+        view: &mut GraphView,
+        target: GraphElementId,
+        actions: &ActionSender<Action>,
+    ) {
+        let old = self.selected();
+        if target != old {
+            self.session
+                .update_selection(|selection| selection.select_only(target));
+            view.select(ui, self, old, actions);
+        }
     }
-    let Some(gesture) = runtime.active_gesture.replace(None) else {
-        return;
-    };
 
-    match gesture {
-        GraphGesture::CreateEdge(from) => {
-            let mut graph = runtime.graph.borrow_mut();
-            if let Some(position) = event.position {
-                let point = local_point(ui, graph_host, position);
-                let target = graph.computed.hit_test_view(
-                    &graph.doc,
-                    &graph.projection,
-                    &graph.session,
-                    point,
-                );
-                if let Some(HitTarget::Port(to)) = target
-                    && from != to
-                {
-                    let _ = graph
-                        .doc
-                        .add_edge_with(from, to, (), &RejectDuplicateConnections);
+    fn begin(
+        &mut self,
+        ui: &mut Ui,
+        view: &mut GraphView,
+        press: Point,
+        actions: &ActionSender<Action>,
+    ) -> Gesture {
+        match self.hit(press) {
+            Some(HitTarget::Node(node)) => {
+                self.select(ui, view, node.into(), actions);
+                self.session.set_interaction(InteractionState::DragNode {
+                    node,
+                    pointer_origin: press,
+                });
+                Gesture::Move {
+                    node,
+                    origin: self.projection.node_view(node).unwrap().origin,
                 }
             }
-            graph.session.set_hover(None);
-            graph.session.set_interaction(InteractionState::Idle);
-            graph.rebuild_computed();
-        }
-        GraphGesture::DragNode(_) => {
-            let mut graph = runtime.graph.borrow_mut();
-            graph.session.set_hover(None);
-            graph.session.set_interaction(InteractionState::Idle);
-            graph.rebuild_computed();
+            Some(HitTarget::Port(port))
+                if self.doc.port(port).unwrap().direction == PortDirection::Output =>
+            {
+                Gesture::Connect(port)
+            }
+            _ => Gesture::Pan(self.session.viewport().pose()),
         }
     }
 
-    refresh_graph_view(ui, graph_host, sidebar, runtime);
-    event.mark_handled();
-}
+    fn update(
+        &mut self,
+        ui: &mut Ui,
+        view: &mut GraphView,
+        action: Action,
+        actions: &ActionSender<Action>,
+    ) {
+        match action {
+            Action::Select(point) => {
+                if let Some(hit @ (HitTarget::Node(_) | HitTarget::Edge(_))) = self.hit(point) {
+                    self.select(ui, view, hit.element_id(), actions);
+                }
+            }
+            Action::Disconnect(edge) => {
+                if self.selected() != GraphElementId::Edge(edge) {
+                    return;
+                }
+                let output = self.doc.edge(edge).unwrap().output;
+                let owner = self.doc.port(output).unwrap().owner;
+                self.select(ui, view, owner.into(), actions);
+                self.doc.remove_edge(edge);
+                self.rebuild_computed();
+                view.remove_edge(ui, self, edge);
+            }
+            Action::Zoom { anchor, factor } => {
+                self.session
+                    .update_viewport(|viewport| viewport.zoom_about_view_point(anchor, factor));
+                self.rebuild_computed();
+                view.viewport(ui, self);
+            }
+            Action::Drag { press, point } => {
+                let gesture = self
+                    .drag
+                    .map_or_else(|| self.begin(ui, view, press, actions), |drag| drag.gesture);
+                let drag = Drag {
+                    gesture,
+                    press,
+                    last: point,
+                };
+                self.drag = Some(drag);
+                self.apply_drag(ui, view, drag, point);
+            }
+            Action::Release(_) | Action::Cancel => {
+                // Other contacts and buttons leave the primary capture in place.
+                if ui.pointer_capture().is_some() {
+                    return;
+                }
+                let Some(drag) = self.drag.take() else { return };
+                self.session.set_hover(None);
+                self.session.set_interaction(InteractionState::Idle);
+                if let Gesture::Connect(from) = drag.gesture {
+                    let mut added = None;
+                    if let Action::Release(point) = action
+                        && GRAPH_VIEW.contains(point)
+                        && let Some(HitTarget::Port(to)) = self.hit(point)
+                    {
+                        added = self
+                            .doc
+                            .add_edge_with(from, to, (), &RejectDuplicateConnections)
+                            .ok()
+                            .flatten();
+                    }
+                    self.rebuild_computed();
+                    view.preview(ui, self);
+                    if let Some(edge) = added {
+                        view.add_edge(ui, self, edge);
+                    }
+                } else {
+                    // A release can carry a newer position than the last move.
+                    let point = if let Action::Release(p) = action {
+                        p
+                    } else {
+                        drag.press
+                    };
+                    if point != drag.last {
+                        self.apply_drag(ui, view, drag, point);
+                    }
+                }
+            }
+        }
+    }
 
-fn cancel_graph_gesture(
-    ui: &mut Ui,
-    event: PointerRoutedEvent<'_>,
-    graph_host: ElementId,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    if !matches!(event.phase(), Phase::Target) {
-        return;
+    fn apply_drag(&mut self, ui: &mut Ui, view: &GraphView, drag: Drag, point: Point) {
+        let delta = point - drag.press;
+        match drag.gesture {
+            Gesture::Move { node, origin } => {
+                let offset = self.session.viewport().view_to_world_vec(delta);
+                self.projection
+                    .update_node_view(node, |v| v.origin = origin + offset);
+                self.rebuild_computed();
+                view.moved(ui, self, node);
+            }
+            Gesture::Pan(initial) => {
+                self.session.update_viewport(|viewport| {
+                    viewport.set_pose(initial);
+                    viewport.pan_by_view(delta);
+                });
+                self.rebuild_computed();
+                view.viewport(ui, self);
+            }
+            Gesture::Connect(from) => {
+                self.session.set_hover(self.hit(point));
+                self.session.set_interaction(InteractionState::CreateEdge {
+                    from,
+                    pointer: point,
+                });
+                self.rebuild_computed();
+                view.preview(ui, self);
+            }
+        }
     }
-    if runtime.active_gesture.replace(None).is_none() {
-        return;
-    }
-    {
-        let mut graph = runtime.graph.borrow_mut();
-        graph.session.set_hover(None);
-        graph.session.set_interaction(InteractionState::Idle);
-        graph.rebuild_computed();
-    }
-    refresh_graph_view(ui, graph_host, sidebar, runtime);
-    event.mark_handled();
 }
 
 fn local_point(ui: &Ui, parent: ElementId, position: Point) -> Point {
     let bounds = ui.effective_bounds(parent);
     Point::new(position.x - bounds.x0, position.y - bounds.y0)
-}
-
-fn append_grid(ui: &mut Ui, parent: ElementId, graph: &DemoGraph) {
-    let viewport = graph.session.viewport();
-    let visible = graph.session.visible_world_rect();
-    let spacing = viewport.suggest_grid_spacing(48.0).max(1.0);
-    append_grid_axis(ui, parent, graph, visible.x0, visible.x1, spacing, true);
-    append_grid_axis(ui, parent, graph, visible.y0, visible.y1, spacing, false);
-}
-
-fn append_grid_axis(
-    ui: &mut Ui,
-    parent: ElementId,
-    graph: &DemoGraph,
-    start: f64,
-    end: f64,
-    spacing: f64,
-    vertical: bool,
-) {
-    let mut world = (start / spacing).floor() * spacing;
-    let mut count = 0;
-    while world <= end && count < GRID_LINE_LIMIT {
-        let index = (world / spacing).round();
-        let major = ((index / 5.0) - (index / 5.0).round()).abs() <= 0.001;
-        let color = if major {
-            Color::from_rgba8(0x46, 0x48, 0x58, 0x92)
-        } else {
-            Color::from_rgba8(0x31, 0x31, 0x3d, 0x72)
-        };
-        let view = if vertical {
-            graph
-                .session
-                .viewport()
-                .world_to_view_point(Point::new(world, 0.0))
-                .x
-        } else {
-            graph
-                .session
-                .viewport()
-                .world_to_view_point(Point::new(0.0, world))
-                .y
-        };
-        let rect = if vertical {
-            Rect::new(view, GRAPH_VIEW.y0, view + 1.0, GRAPH_VIEW.y1)
-        } else {
-            Rect::new(GRAPH_VIEW.x0, view, GRAPH_VIEW.x1, view + 1.0)
-        };
-        append_rect(ui, parent, rect, color, 0.0);
-        world += spacing;
-        count += 1;
-    }
-}
-
-fn append_graph_edges(ui: &mut Ui, parent: ElementId, graph: &DemoGraph) {
-    for edge in graph.computed.visible_edges() {
-        let Some(route) = graph.computed.edge_route(*edge) else {
-            continue;
-        };
-        for (start, end) in route.segments() {
-            let start = graph.session.viewport().world_to_view_point(start);
-            let end = graph.session.viewport().world_to_view_point(end);
-            if (start - end).hypot() <= 0.5 {
-                continue;
-            }
-            append_edge_segment(ui, parent, start, end);
-        }
-    }
-}
-
-fn append_graph_nodes(
-    ui: &mut Ui,
-    parent: ElementId,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    let nodes = {
-        let graph = runtime.graph.borrow();
-        graph.computed.visible_nodes().to_vec()
-    };
-    for node in nodes {
-        let (rect, meta, selected) = {
-            let graph = runtime.graph.borrow();
-            let world = graph
-                .computed
-                .node_bounds(node)
-                .expect("visible node has bounds");
-            let rect = graph.session.viewport().world_to_view_rect(world);
-            let meta = graph.doc.node(node).expect("visible node is live").meta;
-            let selected = graph
-                .session
-                .selection()
-                .contains(&GraphElementId::Node(node));
-            (rect, meta, selected)
-        };
-        let node_element = ui.append(
-            parent,
-            Panel::column(8.0).padding_all(14.0).layout(
-                Layout::column(8.0)
-                    .absolute_at(rect.x0, rect.y0)
-                    .logical_size(rect.width(), rect.height()),
-            ),
-        );
-        style_node(ui, node_element, meta.accent, selected);
-        if selected {
-            runtime.selected_element.set(Some(node_element));
-        }
-        ui.set_tooltip(
-            node_element,
-            Tooltip::new(format!("GraphDoc node: {}", meta.title)),
-        );
-        let runtime_for_handler = Rc::clone(&runtime);
-        ui.events(node_element)
-            .pointer(PointerEventKind::Down, move |ui, event| {
-                start_node_drag(
-                    ui,
-                    event,
-                    parent,
-                    sidebar,
-                    node,
-                    meta.accent,
-                    Rc::clone(&runtime_for_handler),
-                );
-            });
-        let runtime_for_handler = Rc::clone(&runtime);
-        ui.events(node_element).click(move |ui, event| {
-            select_node(
-                ui,
-                event,
-                node,
-                meta.accent,
-                sidebar,
-                Rc::clone(&runtime_for_handler),
-            );
-        });
-
-        ui.append(
-            node_element,
-            Text::new(meta.title)
-                .font_size(15.0)
-                .foreground(Color::from_rgba8(0xf8, 0xf7, 0xff, 0xff)),
-        );
-        ui.append(
-            node_element,
-            Text::new(meta.subtitle)
-                .font_size(11.0)
-                .foreground(Color::from_rgba8(0xb9, 0xbb, 0xca, 0xff)),
-        );
-    }
-}
-
-fn append_graph_ports(
-    ui: &mut Ui,
-    parent: ElementId,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    let ports = {
-        let graph = runtime.graph.borrow();
-        graph
-            .doc
-            .iter_ports()
-            .map(|(port, data)| (port, data.direction, data.meta))
-            .collect::<Vec<_>>()
-    };
-    for (port, direction, meta) in ports {
-        let view = {
-            let graph = runtime.graph.borrow();
-            let Some(anchor) = graph.computed.port_anchor(port) else {
-                continue;
-            };
-            graph.session.viewport().world_to_view_point(anchor)
-        };
-        let color = meta.kind.color();
-        let port_element = append_rect(
-            ui,
-            parent,
-            Rect::new(
-                view.x - PORT_RADIUS,
-                view.y - PORT_RADIUS,
-                view.x + PORT_RADIUS,
-                view.y + PORT_RADIUS,
-            ),
-            color,
-            PORT_RADIUS,
-        );
-        ui.set_tooltip(
-            port_element,
-            Tooltip::new(format!("{} {}", meta.kind, meta.label)),
-        );
-        if matches!(direction, PortDirection::Output) {
-            let runtime_for_handler = Rc::clone(&runtime);
-            ui.events(port_element)
-                .pointer(PointerEventKind::Down, move |ui, event| {
-                    start_port_drag(
-                        ui,
-                        event,
-                        parent,
-                        sidebar,
-                        port,
-                        Rc::clone(&runtime_for_handler),
-                    );
-                });
-        }
-    }
-}
-
-fn append_graph_preview(ui: &mut Ui, parent: ElementId, graph: &DemoGraph) {
-    let Some(preview) = graph.computed.preview() else {
-        return;
-    };
-    let color = match preview.target {
-        EdgePreviewTarget::Port {
-            compatible: true, ..
-        } => Color::from_rgba8(0x70, 0xe2, 0x9a, 0xff),
-        EdgePreviewTarget::Port {
-            compatible: false, ..
-        } => Color::from_rgba8(0xff, 0x66, 0x78, 0xff),
-        EdgePreviewTarget::Pointer(_) => Color::from_rgba8(0xf2, 0xf4, 0xff, 0xc8),
-    };
-    for (start, end) in preview.route.segments() {
-        let start = graph.session.viewport().world_to_view_point(start);
-        let end = graph.session.viewport().world_to_view_point(end);
-        if (start - end).hypot() <= 0.5 {
-            continue;
-        }
-        append_edge_segment_with_color(ui, parent, start, end, color);
-    }
-}
-
-fn start_node_drag(
-    ui: &mut Ui,
-    event: PointerRoutedEvent<'_>,
-    graph_host: ElementId,
-    sidebar: ElementId,
-    node: NodeId,
-    accent: Color,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    if !matches!(event.phase(), Phase::Target | Phase::Bubble) {
-        return;
-    }
-    let Some(position) = event.position else {
-        return;
-    };
-    runtime
-        .active_gesture
-        .set(Some(GraphGesture::DragNode(node)));
-    let _ = ui.capture_pointer(graph_host);
-
-    let previous_node = runtime.graph.borrow().selected;
-    if let Some(previous) = runtime.selected_element.replace(Some(event.current()))
-        && ui.get(previous).is_some()
-        && let Some(previous_data) = runtime.graph.borrow().doc.node(previous_node)
-    {
-        style_node(ui, previous, previous_data.meta.accent, false);
-    }
-    {
-        let mut graph = runtime.graph.borrow_mut();
-        graph.selected = node;
-        graph.session.update_selection(|selection| {
-            let _ = selection.select_only(GraphElementId::Node(node));
-        });
-        graph.session.set_interaction(InteractionState::DragNode {
-            node,
-            pointer_origin: local_point(ui, graph_host, position),
-        });
-        refresh_inspector(ui, sidebar, &graph);
-    }
-    style_node(ui, event.current(), accent, true);
-}
-
-fn start_port_drag(
-    ui: &mut Ui,
-    event: PointerRoutedEvent<'_>,
-    graph_host: ElementId,
-    sidebar: ElementId,
-    port: PortId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    if !matches!(event.phase(), Phase::Target) {
-        return;
-    }
-    let Some(position) = event.position else {
-        return;
-    };
-    runtime
-        .active_gesture
-        .set(Some(GraphGesture::CreateEdge(port)));
-    let _ = ui.capture_pointer(graph_host);
-    {
-        let mut graph = runtime.graph.borrow_mut();
-        graph.session.set_interaction(InteractionState::CreateEdge {
-            from: port,
-            pointer: local_point(ui, graph_host, position),
-        });
-        graph.rebuild_computed();
-    }
-    refresh_graph_view(ui, graph_host, sidebar, runtime);
-}
-
-fn append_inspector(ui: &mut Ui, parent: ElementId, graph: &DemoGraph) {
-    ui.append(
-        parent,
-        Text::new("Frame Inspector")
-            .font_size(20.0)
-            .foreground(Color::from_rgba8(0xf7, 0xf3, 0xff, 0xff)),
-    );
-    let visible_world = graph.session.visible_world_rect();
-    let zoom = graph.session.viewport().zoom();
-    let selected = graph
-        .doc
-        .node(graph.selected)
-        .map(|node| node.meta.title)
-        .unwrap_or("none");
-    for line in [
-        format!("selected: {selected}"),
-        format!("nodes: {}", graph.doc.node_count()),
-        format!("ports: {}", graph.doc.port_count()),
-        format!("edges: {}", graph.doc.edge_count()),
-        format!("visible nodes: {}", graph.computed.visible_nodes().len()),
-        format!("visible edges: {}", graph.computed.visible_edges().len()),
-        format!("viewport zoom: {zoom:.2}"),
-        format!(
-            "world rect: {:.0},{:.0} - {:.0},{:.0}",
-            visible_world.x0, visible_world.y0, visible_world.x1, visible_world.y1
-        ),
-    ] {
-        ui.append(
-            parent,
-            Text::new(line)
-                .font_size(13.0)
-                .foreground(Color::from_rgba8(0xc8, 0xca, 0xd8, 0xff)),
-        );
-    }
-}
-
-fn select_node(
-    ui: &mut Ui,
-    event: ClickEvent<'_>,
-    node: NodeId,
-    accent: Color,
-    sidebar: ElementId,
-    runtime: Rc<GraphDemoRuntime>,
-) {
-    if !matches!(event.phase(), Phase::Target | Phase::Bubble) {
-        return;
-    }
-    let previous_node = runtime.graph.borrow().selected;
-    if let Some(previous) = runtime.selected_element.replace(Some(event.current()))
-        && ui.get(previous).is_some()
-        && let Some(previous_data) = runtime.graph.borrow().doc.node(previous_node)
-    {
-        style_node(ui, previous, previous_data.meta.accent, false);
-    }
-    {
-        let mut graph = runtime.graph.borrow_mut();
-        graph.selected = node;
-        graph.session.update_selection(|selection| {
-            let _ = selection.select_only(GraphElementId::Node(node));
-        });
-        refresh_inspector(ui, sidebar, &graph);
-    }
-    style_node(ui, event.current(), accent, true);
-    event.mark_handled();
-}
-
-fn append_edge_segment(ui: &mut Ui, parent: ElementId, start: Point, end: Point) {
-    append_edge_segment_with_color(
-        ui,
-        parent,
-        start,
-        end,
-        Color::from_rgba8(0x62, 0xd8, 0xff, 0xff),
-    );
-}
-
-fn append_edge_segment_with_color(
-    ui: &mut Ui,
-    parent: ElementId,
-    start: Point,
-    end: Point,
-    color: Color,
-) {
-    let horizontal = (start.x - end.x).abs() >= (start.y - end.y).abs();
-    let half = EDGE_THICKNESS * 0.5;
-    let rect = if horizontal {
-        Rect::new(
-            start.x.min(end.x),
-            start.y - half,
-            start.x.max(end.x),
-            start.y + half,
-        )
-    } else {
-        Rect::new(
-            start.x - half,
-            start.y.min(end.y),
-            start.x + half,
-            start.y.max(end.y),
-        )
-    };
-    append_rect(ui, parent, rect, color, EDGE_THICKNESS * 0.5);
-}
-
-fn append_rect(ui: &mut Ui, parent: ElementId, rect: Rect, color: Color, radius: f64) -> ElementId {
-    let element = ui.append(
-        parent,
-        Panel::new().layout(
-            Layout::new()
-                .absolute_at(rect.x0, rect.y0)
-                .logical_size(rect.width().max(1.0), rect.height().max(1.0)),
-        ),
-    );
-    style_surface(ui, element, Some(color), None, 0.0, radius);
-    element
 }
 
 fn style_node(ui: &mut Ui, element: ElementId, accent: Color, selected: bool) {
@@ -1069,3 +672,6 @@ fn projection_bounds(projection: &DemoProjection) -> Rect {
     }
     bounds.unwrap_or(Rect::new(0.0, 0.0, 1.0, 1.0))
 }
+
+#[cfg(test)]
+mod tests;

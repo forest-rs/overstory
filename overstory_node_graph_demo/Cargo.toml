@@ -16,5 +16,8 @@ peniko.workspace = true
 understory_node_graph.workspace = true
 understory_view2d.workspace = true
 
+[dev-dependencies]
+ui-events.workspace = true
+
 [lints]
 workspace = true
