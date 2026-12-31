@@ -128,8 +128,8 @@ pub use accessibility::AccessibilityContext;
 pub use accesskit;
 pub use activation::{ActivationDeniedEvent, ActivationDeniedReason, ActivationSource};
 pub use behavior::{
-    ArrangeContext, ArrangeResult, ElementRealizeContext, ElementRealizeResult, KnownDimensions,
-    MeasureConstraints, MeasureContext, PaintContext, WidgetEventContext,
+    ArrangeContext, ArrangeResult, ElementRealizeContext, ElementRealizeResult, MeasureConstraints,
+    MeasureContext, MeasureResult, MeasureSpace, PaintContext, WidgetEventContext,
 };
 pub use binding::{BindingSpecExt, LocalState};
 pub use composition::{CompositionPolicy, CompositionSurface, SurfaceId};

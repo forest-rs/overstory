@@ -34,20 +34,6 @@ use crate::properties::BuiltInProperties;
 use crate::text::TextEngine;
 use crate::ui::Ui;
 
-/// Per-axis known dimensions handed to a behavior's `measure`
-/// callback.
-///
-/// `Some(value)` means the parent has already chosen that axis's
-/// size, and the behavior should respect it. `None` means the
-/// behavior is free to decide that axis.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
-pub struct KnownDimensions {
-    /// Pre-chosen width, in logical pixels.
-    pub width: Option<f64>,
-    /// Pre-chosen height, in logical pixels.
-    pub height: Option<f64>,
-}
-
 /// Context handed to a widget after layout has arranged element bounds.
 ///
 /// Widgets use this for derived geometry state that depends on both their own
@@ -310,14 +296,61 @@ impl ElementRealizeResult {
     }
 }
 
-/// Constraints passed to a widget's `measure` callback.
+/// Space offered to a widget's content on one axis, in logical pixels.
+///
+/// Intrinsic queries ask how small or large the content wants to be before
+/// the parent assigns space. For example, a wrapping label can shrink to
+/// the width of its longest unbreakable segment.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum MeasureSpace {
+    /// Measure with all available soft breaks.
+    MinContent,
+    /// Measure without soft breaks. Explicit line breaks still apply.
+    MaxContent,
+    /// The content can use this much space, or less.
+    AtMost(f64),
+    /// The parent has assigned this much space on the axis.
+    Exact(f64),
+}
+
+/// Content constraints passed to [`Widget::measure`](crate::Widget::measure).
+///
+/// Match each axis independently. These replace the old `available` and
+/// `known` fields and `KnownDimensions`. An intrinsic request that used to
+/// appear as infinity now distinguishes minimum from maximum content.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct MeasureConstraints {
-    /// Maximum size the parent can give. `f64::INFINITY` on an axis
-    /// means the parent imposes no upper bound.
-    pub available: Size,
-    /// Axes whose size the parent has already fixed.
-    pub known: KnownDimensions,
+    /// Horizontal space inside padding and borders.
+    pub width: MeasureSpace,
+    /// Vertical space inside padding and borders.
+    pub height: MeasureSpace,
+}
+
+/// Intrinsic content geometry returned by [`Widget::measure`](crate::Widget::measure).
+///
+/// Exclude padding and borders. All values are in logical pixels. For a
+/// single line, set both baselines to the same distance from the content top.
+/// A widget without text can return [`Self::new`] with just its desired size.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct MeasureResult {
+    /// Desired size of the content.
+    pub size: Size,
+    /// Offset from the top of the content to the first line's baseline.
+    pub first_baseline: Option<f64>,
+    /// Offset from the top of the content to the last line's baseline.
+    pub last_baseline: Option<f64>,
+}
+
+impl MeasureResult {
+    /// Creates a measurement without text baselines.
+    #[must_use]
+    pub const fn new(size: Size) -> Self {
+        Self {
+            size,
+            first_baseline: None,
+            last_baseline: None,
+        }
+    }
 }
 
 /// Resolved style and local bounds for [`crate::Widget::paint`].
@@ -346,10 +379,22 @@ pub struct PaintContext<'a> {
     pub(crate) reader: crate::widget_reads::Reader,
     /// Drawing bounds, with the origin at this element's top left.
     pub bounds: Rect,
+    pub(crate) layout: &'a crate::layout_runtime::LayoutRuntime,
     pub(crate) text: &'a RefCell<TextEngine>,
 }
 
 impl<'a> PaintContext<'a> {
+    /// Returns the local area inside the widget's padding and visible borders.
+    ///
+    /// Paint measured content relative to this origin so its baselines line
+    /// up with those returned by [`Widget::measure`](crate::Widget::measure).
+    #[must_use]
+    pub fn content_bounds(&self) -> Rect {
+        // Padding and visible border properties already invalidate paint,
+        // including when the outer size stays fixed.
+        self.layout.content_bounds(self.reader.element, self.bounds)
+    }
+
     /// Reads direct children in document order and tracks changes for this widget.
     #[must_use]
     pub fn child_ids<'e>(&self, element: &'e Element) -> &'e [ElementId] {

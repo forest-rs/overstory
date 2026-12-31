@@ -13,10 +13,11 @@
 //! - Preserve replaceability: if a future layout engine fits better, this
 //!   runtime should be the narrow adapter boundary.
 
-use kurbo::Size;
+use kurbo::{Rect, Size};
+use taffy::util::ResolveOrZero;
 use taffy::{NodeId, RoundTree, TaffyTree, TraversePartialTree, TraverseTree};
 
-use crate::behavior::{KnownDimensions, MeasureConstraints};
+use crate::behavior::{MeasureConstraints, MeasureResult, MeasureSpace};
 use crate::element::ElementId;
 use crate::element_side_map::ElementSideMap;
 use crate::layouts::taffy_scalar;
@@ -117,6 +118,22 @@ impl LayoutRuntime {
         self.taffy.get_node_context(node).map(|node| node.rounded)
     }
 
+    pub(crate) fn content_bounds(&self, id: ElementId, bounds: Rect) -> Rect {
+        let Some(node) = self.node_for(id) else {
+            return bounds;
+        };
+        // Overstory folds visible borders into the layout padding.
+        let inset = self.taffy.unrounded_layout(node).padding;
+        let x = bounds.x0 + f64::from(inset.left);
+        let y = bounds.y0 + f64::from(inset.top);
+        Rect::new(
+            x,
+            y,
+            (bounds.x1 - f64::from(inset.right)).max(x),
+            (bounds.y1 - f64::from(inset.bottom)).max(y),
+        )
+    }
+
     /// Returns the number of boxes rounded. For each changed box, indicate
     /// whether its local origin moved as well.
     pub(crate) fn round_layout(
@@ -139,7 +156,7 @@ impl LayoutRuntime {
         &mut self,
         root: NodeId,
         viewport: Size,
-        mut measure: impl FnMut(ElementId, MeasureConstraints) -> Option<Size>,
+        mut measure: impl FnMut(ElementId, MeasureConstraints) -> MeasureResult,
     ) {
         let available = taffy::Size {
             width: taffy::AvailableSpace::Definite(taffy_scalar(viewport.width)),
@@ -147,40 +164,59 @@ impl LayoutRuntime {
         };
         self.taffy
             .compute_layout_with_measure(root, available, |inputs, _, node, style| {
-                taffy::compute_leaf_layout(
+                let mut baselines = taffy::Baselines::NONE;
+                let mut output = taffy::compute_leaf_layout(
                     inputs,
                     style,
                     // Overstory dimensions never contain CSS calc() expressions.
                     |_, _| 0.,
-                    |known, avail| {
+                    |_, available| {
+                        // During final layout the callback's known dimensions are
+                        // empty. Take the assignment from the outer inputs and
+                        // its content-box length from Taffy's adjusted space.
+                        let known = inputs.known_dimensions;
                         let constraints = MeasureConstraints {
-                            available: Size::new(
-                                available_to_f64(avail.width),
-                                available_to_f64(avail.height),
-                            ),
-                            known: KnownDimensions {
-                                width: known.width.map(f64::from),
-                                height: known.height.map(f64::from),
-                            },
+                            width: measure_space(available.width, known.width),
+                            height: measure_space(available.height, known.height),
                         };
                         let id = node
                             .expect("every retained layout node has a context")
                             .element;
-                        measure(id, constraints).map_or(taffy::Size::ZERO, |size| taffy::Size {
-                            width: taffy_scalar(size.width),
-                            height: taffy_scalar(size.height),
-                        })
+                        let result = measure(id, constraints);
+                        let baseline = |offset| {
+                            let top = style
+                                .padding
+                                .top
+                                .resolve_or_zero(inputs.parent_size.width, |_, _| 0.);
+                            top + taffy_scalar(offset)
+                        };
+                        baselines.first = result.first_baseline.map(baseline);
+                        baselines.last = result.last_baseline.map(baseline);
+                        taffy::Size {
+                            width: taffy_scalar(result.size.width),
+                            height: taffy_scalar(result.size.height),
+                        }
                     },
-                )
+                );
+                output.baselines = baselines;
+                output
             })
             .expect("retained root has a layout node");
     }
 }
 
-fn available_to_f64(s: taffy::AvailableSpace) -> f64 {
-    match s {
-        taffy::AvailableSpace::Definite(v) => f64::from(v),
-        taffy::AvailableSpace::MinContent | taffy::AvailableSpace::MaxContent => f64::INFINITY,
+fn measure_space(space: taffy::AvailableSpace, known: Option<f32>) -> MeasureSpace {
+    match space {
+        taffy::AvailableSpace::MinContent => MeasureSpace::MinContent,
+        taffy::AvailableSpace::MaxContent => MeasureSpace::MaxContent,
+        taffy::AvailableSpace::Definite(value) => {
+            let length = f64::from(value.max(0.));
+            if known.is_some() {
+                MeasureSpace::Exact(length)
+            } else {
+                MeasureSpace::AtMost(length)
+            }
+        }
     }
 }
 

@@ -398,6 +398,7 @@ impl Ui {
                     return;
                 };
                 let ctx = PaintContext {
+                    layout: &self.layout,
                     registry: &self.registry,
                     properties: &self.properties,
                     theme: self.style.theme(),

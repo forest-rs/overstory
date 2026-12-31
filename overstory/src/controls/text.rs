@@ -18,18 +18,17 @@
 use alloc::boxed::Box;
 use alloc::string::String;
 
-use kurbo::Size;
 use peniko::Brush;
 use understory_presentation::{BaseDirection, TextAlign, TextLayout, TextStyle, TextWrapMode};
 use understory_style::TypeTag;
 
 use crate::AccessibilityContext;
 use crate::TextSpecExt;
-use crate::behavior::{MeasureConstraints, MeasureContext, PaintContext};
+use crate::behavior::{MeasureConstraints, MeasureContext, MeasureResult, PaintContext};
 use crate::element::{Element, ElementId};
 use crate::paragraph_direction::paragraph_base_direction;
 use crate::resolved_properties::ResolvedPropertySource;
-use crate::text::parley_scalar;
+use crate::text::{parley_scalar, text_measurement};
 use crate::ui::Ui;
 use crate::widget::{AppendSpec, ElementConfig, ElementSpec, Widget};
 
@@ -112,6 +111,9 @@ impl Widget for TextWidget {
         let rendered_text: String = ctx.get_value(element, ctx.properties.text);
         if let Some(layout) = super::text_input::prepared_layout(element, ctx, &rendered_text) {
             let brush = ctx.get_value(element, ctx.properties.foreground);
+            // The editor positions the whole text slot at the field inset.
+            // Its glyphs, caret and selection share that origin and scroll
+            // offset. Applying label padding here would separate them.
             crate::text::render_text(
                 painter,
                 kurbo::Affine::IDENTITY,
@@ -129,15 +131,12 @@ impl Widget for TextWidget {
         element: &Element,
         ctx: &MeasureContext<'_>,
         constraints: MeasureConstraints,
-    ) -> Option<Size> {
+    ) -> MeasureResult {
         let text: String = ctx.get_value(element, ctx.properties.text);
         if let Some(layout) = super::text_input::prepared_layout(element, ctx, &text) {
-            return Some(Size::new(
-                f64::from(layout.width()),
-                f64::from(layout.height()),
-            ));
+            return text_measurement(layout);
         }
-        Some(measure_plain_text(element, ctx, constraints, &text))
+        measure_plain_text(element, ctx, constraints, &text)
     }
 }
 
@@ -171,13 +170,13 @@ impl Widget for ContentPresenterWidget {
         element: &Element,
         ctx: &MeasureContext<'_>,
         constraints: MeasureConstraints,
-    ) -> Option<Size> {
+    ) -> MeasureResult {
         if !ctx.child_ids(element).is_empty() {
-            return None;
+            return MeasureResult::default();
         }
 
         let content = content_presenter_text(element, ctx);
-        Some(measure_plain_text(element, ctx, constraints, &content))
+        measure_plain_text(element, ctx, constraints, &content)
     }
 
     fn routes_descendants_to_template_owner(&self, _element: &Element) -> bool {
@@ -195,10 +194,11 @@ fn paint_plain_text(
         return;
     }
     let foreground: Brush = ctx.get_value(element, ctx.properties.foreground);
-    let shaped = ctx.shape_text(element, content, ctx.bounds.width());
+    let bounds = ctx.content_bounds();
+    let shaped = ctx.shape_text(element, content, bounds.width());
     shaped.draw(
         painter,
-        kurbo::Affine::IDENTITY,
+        kurbo::Affine::translate(bounds.origin().to_vec2()),
         &foreground,
         imaging::GlyphPixelSnap::Hinted,
     );
@@ -208,8 +208,9 @@ impl PaintContext<'_> {
     /// Shapes a label with this element's resolved typography, paragraph
     /// direction, alignment and wrapping, using the same cache as [`Text`].
     ///
-    /// `width` is the available line width in logical pixels. A nonpositive or
-    /// non-finite width requests unconstrained text. Use the returned layout's
+    /// `width` is the available line width in logical pixels. Zero now means
+    /// zero available width. Use `f64::INFINITY` for unconstrained text.
+    /// Negative and non-finite widths are unconstrained. Use the layout's
     /// metrics to position it, then [draw](crate::TextLayout::draw) it into
     /// the widget's scene. Drawing alone creates no accessibility node.
     /// Report meaningful content in [`Widget::configure_accessibility`].
@@ -246,21 +247,15 @@ fn measure_plain_text(
     ctx: &MeasureContext<'_>,
     constraints: MeasureConstraints,
     content: &str,
-) -> Size {
+) -> MeasureResult {
     if content.is_empty() {
-        return Size::ZERO;
+        return MeasureResult::default();
     }
     let style = text_style(element, ctx);
     let text_layout = text_layout(element, ctx);
-    let wrap_width = match style.text_wrap_mode {
-        TextWrapMode::NoWrap => None,
-        TextWrapMode::Wrap => constraints.known.width,
-    };
-    let layout = ctx
-        .text
+    ctx.text
         .borrow_mut()
-        .shape(content, &style, text_layout, wrap_width);
-    Size::new(f64::from(layout.width()), f64::from(layout.height()))
+        .measure(content, &style, text_layout, constraints.width)
 }
 
 fn content_presenter_text(element: &Element, source: &impl ResolvedPropertySource) -> String {

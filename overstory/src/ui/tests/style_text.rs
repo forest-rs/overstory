@@ -944,3 +944,116 @@ fn custom_labels_share_shaping_but_choose_their_own_transform_and_snapping() {
     assert!(runs.contains(&(Affine::IDENTITY, GlyphPixelSnap::Hinted)));
     assert!(runs.contains(&(Affine::translate((4., 24.5)), GlyphPixelSnap::None)));
 }
+
+#[test]
+fn wrapping_label_can_shrink_below_its_unwrapped_width() {
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let viewport = Size::new(96., 300.);
+    ui.set_layout(root, Layout::row(0.).align_center().logical_size(96., 300.));
+    let label = ui.append(
+        root,
+        crate::Text::new("one two three four five six")
+            .wrap()
+            .font_size(16.),
+    );
+    ui.compute_layout(viewport);
+    let wrapped = ui.effective_bounds(label);
+    assert!(
+        wrapped.width() <= viewport.width,
+        "wrapped label escaped the row: {wrapped:?}"
+    );
+    ui.set_local(
+        label,
+        ui.properties().text_wrap_mode,
+        crate::TextWrapMode::NoWrap,
+    );
+    ui.compute_layout(viewport);
+    let natural = ui.effective_bounds(label);
+    assert!(
+        natural.width() > wrapped.width(),
+        "expected the unwrapped intrinsic width: {natural:?}"
+    );
+    assert!(
+        natural.height() < wrapped.height(),
+        "expected more than one measured line: {wrapped:?}"
+    );
+}
+
+#[test]
+fn baseline_row_aligns_padded_presenter_with_first_line_of_text() {
+    use crate::{
+        Button,
+        controls::button::SLOT_BUTTON_CONTENT,
+        template::{TemplateNode, TemplateSpec},
+    };
+    use imaging::record::{Command, Draw};
+
+    let mut ui = Ui::new();
+    let root = ui.root();
+    let viewport = Size::new(320., 160.);
+    ui.set_layout(
+        root,
+        Layout::row(8.).align_baseline().logical_size(320., 160.),
+    );
+    ui.append(root, crate::Text::new("12\n34").font_size(32.));
+    let template = TemplateSpec::from_nodes([TemplateNode::content_presenter(SLOT_BUTTON_CONTENT)]);
+    let button = ui.append(root, Button::new("units").template(template));
+    let label = ui.slot(button, SLOT_BUTTON_CONTENT).unwrap();
+    ui.set_local(label, ui.properties().font_size, 14.);
+    ui.set_box_padding(label, understory_presentation::Edges::all(7.));
+    ui.compute_layout(viewport);
+
+    let mut output = Scene::new();
+    ui.paint(&mut output);
+    let mut baselines = output.commands().iter().filter_map(|cmd| {
+        let Command::Draw(id) = cmd else { return None };
+        let Draw::GlyphRun(run) = output.draw_op(*id) else {
+            return None;
+        };
+        Some(run.transform.translation().y + f64::from(run.glyphs.first()?.y))
+    });
+    let first = baselines.next().unwrap();
+    let second = baselines.next().unwrap();
+    let units = baselines.next().unwrap();
+    assert!(
+        second > first + 10.,
+        "explicit newline must survive no-wrap"
+    );
+    assert!(
+        (first - units).abs() <= 1.,
+        "first line at {first}, label at {units}"
+    );
+}
+
+#[test]
+fn padding_repositions_retained_glyphs_at_fixed_outer_size() {
+    let mut ui = Ui::new();
+    let viewport = Size::new(200., 96.);
+    let text = ui.append(
+        ui.root(),
+        crate::Text::new("label").layout(Layout::new().logical_size(120., 64.)),
+    );
+    let glyph_origin = |ui: &mut Ui| {
+        ui.compute_layout(viewport);
+        ui.refresh_presentation_surfaces();
+        let mut scene = Scene::new();
+        ui.render_composition(&mut scene);
+        scene
+            .commands()
+            .iter()
+            .find_map(|cmd| {
+                let Command::Draw(id) = cmd else { return None };
+                let imaging::record::Draw::GlyphRun(run) = scene.draw_op(*id) else {
+                    return None;
+                };
+                Some(run.transform.translation())
+            })
+            .unwrap()
+    };
+    let initial = glyph_origin(&mut ui);
+    let bounds = ui.effective_bounds(text);
+    ui.set_box_padding(text, understory_presentation::Edges::all(8.));
+    assert_eq!(glyph_origin(&mut ui), initial + Vec2::new(8., 8.));
+    assert_eq!(ui.effective_bounds(text), bounds);
+}

@@ -207,6 +207,16 @@ impl Layout {
         self
     }
 
+    /// Aligns children of a row on their first baseline, for example
+    /// `Layout::row(8.).align_baseline()` for a label and a larger number.
+    /// The layout engine synthesizes a baseline when the child has none.
+    #[must_use]
+    pub fn align_baseline(mut self) -> Self {
+        self.alignment
+            .merge_from(LayoutAlignment::new().align_items(LayoutAlign::Baseline));
+        self
+    }
+
     /// Stretches this element in its parent's cross axis.
     #[must_use]
     pub fn align_self_stretch(mut self) -> Self {
